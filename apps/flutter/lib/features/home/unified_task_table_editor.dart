@@ -1387,6 +1387,16 @@ class _UnifiedPdfPreviewDialog extends StatelessWidget {
   final _UnifiedPdfTexts initialTexts;
   final Future<Uint8List> Function(_UnifiedPdfTexts texts) buildPdf;
 
+  String _pdfFileName() {
+    var title = reportPdfSafeText(initialTexts.title).replaceAll(
+      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
+      ' ',
+    );
+    title = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    title = title.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+    return '${title.isEmpty ? 'الجدول الموحد' : title}.pdf';
+  }
+
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
         child: Directionality(
@@ -1403,7 +1413,7 @@ class _UnifiedPdfPreviewDialog extends StatelessWidget {
                     canChangePageFormat: false,
                     allowPrinting: true,
                     allowSharing: true,
-                    pdfFileName: 'unified-task-table.pdf',
+                    pdfFileName: _pdfFileName(),
                     build: (_) => buildPdf(initialTexts),
                   ),
                 ),
