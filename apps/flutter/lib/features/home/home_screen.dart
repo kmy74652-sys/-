@@ -56,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _Module('report-designer', 'مصمم التقارير', 'إدارة قوالب التقارير وإصداراتها', Icons.dashboard_customize_outlined, '/admin/report-designer'),
     _Module('hr', 'الموارد البشرية', 'اتفاقيات الموظفين وبيانات الموارد البشرية', Icons.badge_outlined, '/hr'),
     _Module('settings', 'الإعدادات', 'إعدادات الحساب والتطبيق', Icons.settings_outlined, '/settings'),
+    _Module('attachments', 'مكتبة المرفقات', 'ملفات التقارير المحفوظة بحسب الموظف', Icons.folder_copy_outlined, '/attachments'),
   ];
   static const _metrics = <_Metric>[
     _Metric(
@@ -129,6 +130,8 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'permissions':
       case 'settings':
         return _employeeManager;
+      case 'attachments':
+        return Supabase.instance.client.auth.currentUser != null;
       default:
         return false;
     }
@@ -500,9 +503,6 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _settingsPanel() {
-    if (!AppCustomizer.instance.isVisible('adminSections')) {
-      return const SizedBox.shrink();
-    }
     final visible = _adminModules.where((item) => _allowed(item.key)).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
     return SectionCard(

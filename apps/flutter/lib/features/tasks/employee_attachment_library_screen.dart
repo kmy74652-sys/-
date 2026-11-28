@@ -23,6 +23,10 @@ class _EmployeeAttachmentLibraryScreenState
   String? _error;
   List<Map<String, dynamic>> _attachments = const [];
   Map<String, String> _taskTitles = const {};
+  List<Map<String, dynamic>> _employees = const [];
+  String? _selectedEmployeeId;
+  String? _currentUserId;
+  bool _canChooseEmployee = false;
 
   @override
   void initState() {
@@ -35,31 +39,37 @@ class _EmployeeAttachmentLibraryScreenState
     try {
       final user = _db.auth.currentUser;
       if (user == null) throw Exception('سجّل الدخول مجددًا.');
-      final rows = await _db
-          .from('task_attachments')
-          .select('id,task_id,file_name,storage_path,mime_type,size_bytes,created_at')
-          .eq('uploaded_by', user.id)
+      _currentUserId = user.id;
+      await _loadEmployees(user.id);
+      final employeeId = _selectedEmployeeId ?? user.id;
+      final taskRows = await _db
+          .from('tasks')
+          .select('id,title,assigned_to')
+          .eq('assigned_to', employeeId)
+          .isFilter('deleted_at', null)
           .order('created_at', ascending: false)
           .limit(500);
-      final attachments = (rows as List)
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-      final taskIds = attachments
-          .map((row) => '${row['task_id'] ?? ''}')
-          .where((id) => id.isNotEmpty)
-          .toSet()
-          .toList();
       final titles = <String, String>{};
+      final taskIds = <String>[];
+      for (final task in (taskRows as List).whereType<Map>()) {
+        final id = '${task['id'] ?? ''}';
+        if (id.isEmpty) continue;
+        taskIds.add(id);
+        titles[id] = '${task['title'] ?? 'مهمة'}';
+      }
+      final attachments = <Map<String, dynamic>>[];
       if (taskIds.isNotEmpty) {
-        final tasks = await _db
-            .from('tasks')
-            .select('id,title')
-            .inFilter('id', taskIds)
+        final rows = await _db
+            .from('task_attachments')
+            .select('id,task_id,report_id,uploaded_by,file_name,storage_path,mime_type,size_bytes,created_at')
+            .inFilter('task_id', taskIds)
+            .order('created_at', ascending: false)
             .limit(500);
-        for (final task in (tasks as List).whereType<Map>()) {
-          titles['${task['id']}'] = '${task['title'] ?? 'مهمة'}';
-        }
+        attachments.addAll(
+          (rows as List)
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row)),
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -74,6 +84,62 @@ class _EmployeeAttachmentLibraryScreenState
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadEmployees(String userId) async {
+    try {
+      final raw = await _db.rpc('mobile_my_profile');
+      final root = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+      final employee = root['employee'];
+      if (employee is! Map) {
+        _selectedEmployeeId ??= userId;
+        return;
+      }
+      final profile = Map<String, dynamic>.from(employee);
+      final permissions = profile['permissions'] is List
+          ? (profile['permissions'] as List).map((value) => '$value').toSet()
+          : <String>{};
+      final canChoose = permissions.contains('tasks.manage') ||
+          permissions.contains('tasks.review') ||
+          permissions.contains('reports.read_all');
+      final organization = (profile['institutionId'] ??
+              profile['institution_id'] ??
+              profile['organization_id'])
+          ?.toString();
+      var employees = <Map<String, dynamic>>[];
+      if (canChoose && organization != null && organization.isNotEmpty) {
+        final rows = await _db
+            .from('organization_memberships')
+            .select('user_id,display_name,employee_no')
+            .eq('organization_id', organization)
+            .eq('is_active', true)
+            .order('display_name');
+        employees = (rows as List)
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .where((row) => '${row['user_id'] ?? ''}'.isNotEmpty)
+            .toList();
+      }
+      _canChooseEmployee = canChoose && employees.isNotEmpty;
+      _employees = employees;
+      _selectedEmployeeId ??= userId;
+    } catch (_) {
+      _canChooseEmployee = false;
+      _employees = const [];
+      _selectedEmployeeId ??= userId;
+    }
+  }
+
+  String _employeeName(String id) {
+    for (final employee in _employees) {
+      if ('${employee['user_id']}' == id) {
+        final name = '${employee['display_name'] ?? ''}'.trim();
+        if (name.isNotEmpty) return name;
+        final number = '${employee['employee_no'] ?? ''}'.trim();
+        if (number.isNotEmpty) return number;
+      }
+    }
+    return id == _currentUserId ? 'موظفي' : 'الموظف المحدد';
   }
 
   String _date(Object? value) {
@@ -192,8 +258,10 @@ class _EmployeeAttachmentLibraryScreenState
 
   @override
   Widget build(BuildContext context) => AppShell(
-        title: 'مكتبة مرفقاتي',
-        subtitle: 'كل الملفات التي أرفقتها في تقاريرك محفوظة باسمك',
+        title: _canChooseEmployee ? 'مكتبة مرفقات الموظفين' : 'مكتبة مرفقاتي',
+        subtitle: _canChooseEmployee
+            ? 'اختر الموظف لعرض مرفقاته وتقاريره'
+            : 'مرفقات تقاريرك محفوظة ومنظمة باسمك',
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
@@ -211,9 +279,40 @@ class _EmployeeAttachmentLibraryScreenState
                       ],
                     ),
                   )
-                : RefreshIndicator(
-                    onRefresh: _load,
-                    child: _attachments.isEmpty
+                : Column(
+                    children: [
+                      if (_canChooseEmployee)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                          child: DropdownButtonFormField<String>(
+                            value: _selectedEmployeeId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'مكتبة الموظف',
+                              prefixIcon: Icon(Icons.person_outline),
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              for (final employee in _employees)
+                                DropdownMenuItem<String>(
+                                  value: '${employee['user_id']}',
+                                  child: Text(
+                                    _employeeName('${employee['user_id']}'),
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) {
+                              if (value == null || value == _selectedEmployeeId) return;
+                              setState(() => _selectedEmployeeId = value);
+                              _load();
+                            },
+                          ),
+                        ),
+                      Expanded(
+                        child: RefreshIndicator(
+                          onRefresh: _load,
+                          child: _attachments.isEmpty
                         ? ListView(
                             children: const [
                               SizedBox(height: 180),
@@ -247,6 +346,9 @@ class _EmployeeAttachmentLibraryScreenState
                               );
                             },
                           ),
+                        ),
+                      ),
+                    ],
                   ),
       );
 }

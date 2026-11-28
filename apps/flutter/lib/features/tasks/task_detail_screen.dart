@@ -2126,14 +2126,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => context.push('/attachments'),
-                  icon: const Icon(Icons.folder_copy_outlined),
-                  label: const Text('مكتبة مرفقاتي'),
-                ),
-              ),
               _taskOverviewCard(),
               _unifiedTable('${_task?['description'] ?? ''}'),
               if ('${_task?['task_instructions'] ?? ''}'.trim().isNotEmpty)
