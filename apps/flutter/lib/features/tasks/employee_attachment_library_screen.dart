@@ -27,11 +27,22 @@ class _EmployeeAttachmentLibraryScreenState
   String? _selectedEmployeeId;
   String? _currentUserId;
   bool _canChooseEmployee = false;
+  final _searchController = TextEditingController();
+  String _search = '';
 
   @override
   void initState() {
     super.initState();
+    _searchController.addListener(() {
+      if (mounted) setState(() => _search = _searchController.text.trim().toLowerCase());
+    });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -140,6 +151,21 @@ class _EmployeeAttachmentLibraryScreenState
       }
     }
     return id == _currentUserId ? 'موظفي' : 'الموظف المحدد';
+  }
+
+  List<Map<String, dynamic>> get _visibleAttachments {
+    if (_search.isEmpty) return _attachments;
+    return _attachments.where((item) {
+      final taskId = '${item['task_id'] ?? ''}';
+      final fileName = '${item['file_name'] ?? ''}'.toLowerCase();
+      final taskTitle = (_taskTitles[taskId] ?? '').toLowerCase();
+      return fileName.contains(_search) || taskTitle.contains(_search);
+    }).toList();
+  }
+
+  String _selectedEmployeeLabel() {
+    final id = _selectedEmployeeId ?? _currentUserId ?? '';
+    return _canChooseEmployee ? _employeeName(id) : 'مرفقاتي الشخصية';
   }
 
   String _date(Object? value) {
@@ -309,31 +335,92 @@ class _EmployeeAttachmentLibraryScreenState
                             },
                           ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          color: const Color(0xFFEAF3FB),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            child: Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                const CircleAvatar(
+                                  backgroundColor: Color(0xFF0A2E63),
+                                  child: Icon(Icons.folder_copy_outlined, color: Colors.white),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        _selectedEmployeeLabel(),
+                                        textAlign: TextAlign.right,
+                                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                                      ),
+                                      Text(
+                                        '${_attachments.length} مرفق محفوظ',
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        child: TextField(
+                          controller: _searchController,
+                          textDirection: TextDirection.rtl,
+                          decoration: InputDecoration(
+                            labelText: 'البحث في المرفقات',
+                            hintText: 'اسم الملف أو المهمة',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _search.isEmpty
+                                ? null
+                                : IconButton(
+                                    onPressed: _searchController.clear,
+                                    icon: const Icon(Icons.clear),
+                                  ),
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
                       Expanded(
                         child: RefreshIndicator(
                           onRefresh: _load,
-                          child: _attachments.isEmpty
+                          child: _visibleAttachments.isEmpty
                         ? ListView(
                             children: const [
                               SizedBox(height: 180),
                               Icon(Icons.folder_open_outlined, size: 64),
                               SizedBox(height: 12),
-                              Text('لا توجد مرفقات محفوظة بعد.', textAlign: TextAlign.center),
+                              Text(
+                                _attachments.isEmpty
+                                    ? 'لا توجد مرفقات محفوظة لهذا الموظف بعد.'
+                                    : 'لا توجد نتائج مطابقة للبحث.',
+                                textAlign: TextAlign.center,
+                              ),
                             ],
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
-                            itemCount: _attachments.length,
+                            itemCount: _visibleAttachments.length,
                             separatorBuilder: (_, __) => const SizedBox(height: 8),
                             itemBuilder: (context, index) {
-                              final item = _attachments[index];
+                              final item = _visibleAttachments[index];
                               final taskId = '${item['task_id'] ?? ''}';
                               return Card(
                                 child: ListTile(
                                   leading: Icon(_icon(item)),
                                   title: Text('${item['file_name'] ?? 'مرفق'}', textAlign: TextAlign.right),
                                   subtitle: Text(
-                                    'المهمة: ${_taskTitles[taskId] ?? 'مهمة'}\n${_date(item['created_at'])} · ${_size(item['size_bytes'])}',
+                                    'المهمة: ${_taskTitles[taskId] ?? 'مهمة'}\n${item['report_id'] == null ? 'مرفق تنفيذ' : 'مرفق تقرير'} · ${_date(item['created_at'])} · ${_size(item['size_bytes'])}',
                                     textAlign: TextAlign.right,
                                   ),
                                   isThreeLine: true,
