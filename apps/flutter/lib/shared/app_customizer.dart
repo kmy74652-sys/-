@@ -55,7 +55,7 @@ class AppCustomizer extends ChangeNotifier {
 
   static const defaults = <String, String>{
     'appName': 'NEXORA', 'organizationName': 'مؤسسة الشاعري للتجارة العامة', 'tagline': 'Smart Business Management', 'time': 'وقت التنفيذ',
-    'home': 'الرئيسية', 'tasks': 'المهام الحالية', 'independentTasks': 'المهام المستقلة', 'employees': 'الموظفون', 'activity': 'سجل النشاط', 'report-designer': 'مصمم التقارير', 'hr': 'الموارد البشرية', 'workSection': 'العمل والمتابعة', 'unifiedTable': 'إنشاء المهام بالجدول الموحد', 'taskManagement': 'إدارة مهام الجدول الموحد', 'reports': 'مراجعة التقارير', 'performance': 'تحليلات أداء الموظفين والفروع', 'dailyReports': 'التقارير اليومية المصممة', 'employeeReports': 'تقاريري اليومية', 'adminSections': 'أقسام الإدارة', 'settings': 'إعدادات التطبيق والحساب', 'totalTasks': 'إجمالي المهام', 'inProgress': 'قيد التنفيذ', 'submitted': 'بانتظار المراجعة', 'lateTasks': 'مهام متأخرة',
+    'home': 'الرئيسية', 'tasks': 'المهام الحالية', 'independentTasks': 'المهام المستقلة', 'employees': 'الموظفون', 'activity': 'سجل النشاط', 'report-designer': 'مصمم التقارير', 'hr': 'الموارد البشرية', 'workSection': 'العمل والمتابعة', 'unifiedTable': 'إنشاء المهام بالجدول الموحد', 'taskManagement': 'إدارة مهام الجدول الموحد', 'reports': 'مراجعة التقارير', 'performance': 'تحليلات أداء الموظفين والفروع', 'dailyReports': 'التقارير اليومية المصممة', 'employeeReports': 'تقاريري اليومية', 'adminSections': 'أقسام الإدارة', 'settings': 'إعدادات التطبيق والحساب', 'attachments': 'مكتبة المرفقات', 'totalTasks': 'إجمالي المهام', 'inProgress': 'قيد التنفيذ', 'submitted': 'بانتظار المراجعة', 'lateTasks': 'مهام متأخرة',
   };
 
   Future<void> load() => _loaded ? Future<void>.value() : (_loadFuture ??= _loadOnce());
