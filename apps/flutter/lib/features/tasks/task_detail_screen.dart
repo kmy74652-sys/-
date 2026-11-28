@@ -1364,6 +1364,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return '$value';
   }
 
+  String _taskPdfFileName(String title) {
+    var fileTitle = reportPdfSafeText(title).replaceAll(
+      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
+      ' ',
+    );
+    fileTitle = fileTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+    fileTitle = fileTitle.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+    if (fileTitle.isEmpty) fileTitle = 'تقرير المهمة';
+    return '$fileTitle.pdf';
+  }
+
   bool _pdfLooksLikeSignature(dynamic value) {
     if (value is! Map) return false;
     return value['strokes'] is List ||
@@ -1443,7 +1454,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
       await Printing.sharePdf(
         bytes: await document.save(),
-        filename: 'nexora-task-report-${DateTime.now().millisecondsSinceEpoch}.pdf',
+        filename: _taskPdfFileName(title),
       );
     } catch (_) {
       if (mounted) {
