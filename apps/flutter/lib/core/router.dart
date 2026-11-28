@@ -147,19 +147,27 @@ void initializeRouter() {
           );
         },
         routes: [
-          GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+          GoRoute(
+            path: '/',
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: HomeScreen()),
+          ),
           GoRoute(
             path: '/tasks',
-            builder: (context, state) => TasksScreen(
-              initialStatus: state.uri.queryParameters['status'],
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: TasksScreen(
+                initialStatus: state.uri.queryParameters['status'],
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/unified-tasks',
-            builder: (context, state) => _PermissionGate(
-              permissions: {'tasks.manage'},
-              child: UnifiedTaskTableScreen(
-                employeeUserId: state.uri.queryParameters['employee'],
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: _PermissionGate(
+                permissions: {'tasks.manage'},
+                child: UnifiedTaskTableScreen(
+                  employeeUserId: state.uri.queryParameters['employee'],
+                ),
               ),
             ),
           ),
@@ -170,8 +178,9 @@ void initializeRouter() {
           ),
           GoRoute(
             path: '/attachments',
-            builder: (context, state) =>
-                const EmployeeAttachmentLibraryScreen(),
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: EmployeeAttachmentLibraryScreen(),
+            ),
           ),
           GoRoute(
             path: '/admin',
@@ -244,7 +253,9 @@ void initializeRouter() {
           GoRoute(path: '/hr', builder: (context, state) => const HrScreen()),
           GoRoute(
             path: '/settings',
-            builder: (context, state) => const SettingsScreen(),
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: SettingsScreen(),
+            ),
           ),
           GoRoute(
             path: '/agreement',
