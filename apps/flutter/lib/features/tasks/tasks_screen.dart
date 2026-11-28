@@ -563,6 +563,18 @@ class _TasksScreenState extends State<TasksScreen>
                   child: ListView(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                   children: [
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.folder_copy_outlined),
+                        title: const Text('مكتبة مرفقاتي', textAlign: TextAlign.right),
+                        subtitle: const Text(
+                          'عرض الملفات التي أرفقتها في التقارير ومعاينتها داخل التطبيق',
+                          textAlign: TextAlign.right,
+                        ),
+                        trailing: const Icon(Icons.chevron_left),
+                        onTap: () => context.push('/attachments'),
+                      ),
+                    ),
                     if (_showingCachedTasks)
                       Card(
                         color: Colors.amber.shade50,

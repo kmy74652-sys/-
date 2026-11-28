@@ -1,0 +1,252 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
+import 'package:printing/printing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../shared/app_shell.dart';
+
+class EmployeeAttachmentLibraryScreen extends StatefulWidget {
+  const EmployeeAttachmentLibraryScreen({super.key});
+
+  @override
+  State<EmployeeAttachmentLibraryScreen> createState() =>
+      _EmployeeAttachmentLibraryScreenState();
+}
+
+class _EmployeeAttachmentLibraryScreenState
+    extends State<EmployeeAttachmentLibraryScreen> {
+  final _db = Supabase.instance.client;
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _attachments = const [];
+  Map<String, String> _taskTitles = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      final user = _db.auth.currentUser;
+      if (user == null) throw Exception('سجّل الدخول مجددًا.');
+      final rows = await _db
+          .from('task_attachments')
+          .select('id,task_id,file_name,storage_path,mime_type,size_bytes,created_at')
+          .eq('uploaded_by', user.id)
+          .order('created_at', ascending: false)
+          .limit(500);
+      final attachments = (rows as List)
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      final taskIds = attachments
+          .map((row) => '${row['task_id'] ?? ''}')
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+      final titles = <String, String>{};
+      if (taskIds.isNotEmpty) {
+        final tasks = await _db
+            .from('tasks')
+            .select('id,title')
+            .inFilter('id', taskIds)
+            .limit(500);
+        for (final task in (tasks as List).whereType<Map>()) {
+          titles['${task['id']}'] = '${task['title'] ?? 'مهمة'}';
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _attachments = attachments;
+        _taskTitles = titles;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'تعذر تحميل مكتبة المرفقات. $error';
+        _loading = false;
+      });
+    }
+  }
+
+  String _date(Object? value) {
+    final parsed = DateTime.tryParse('${value ?? ''}')?.toLocal();
+    if (parsed == null) return 'تاريخ غير محدد';
+    return '${parsed.year}/${parsed.month.toString().padLeft(2, '0')}/${parsed.day.toString().padLeft(2, '0')} · ${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _size(Object? value) {
+    final bytes = int.tryParse('${value ?? 0}') ?? 0;
+    if (bytes < 1024) return '$bytes بايت';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} كيلوبايت';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} ميجابايت';
+  }
+
+  bool _isImage(Map<String, dynamic> item) =>
+      '${item['mime_type'] ?? ''}'.startsWith('image/');
+
+  bool _isPdf(Map<String, dynamic> item) =>
+      '${item['mime_type'] ?? ''}'.toLowerCase() == 'application/pdf' ||
+      '${item['file_name'] ?? ''}'.toLowerCase().endsWith('.pdf');
+
+  Future<Uint8List?> _bytes(Map<String, dynamic> item) async {
+    try {
+      final url = await _db.storage
+          .from('task-attachments')
+          .createSignedUrl('${item['storage_path']}', 3600);
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      return response.bodyBytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _preview(Map<String, dynamic> item) async {
+    final bytes = await _bytes(item);
+    if (!mounted) return;
+    if (bytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة.')),
+      );
+      return;
+    }
+    final name = '${item['file_name'] ?? 'مرفق'}';
+    if (_isImage(item)) {
+      final normalized = _normalizeImage(bytes);
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(name),
+              leading: IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            body: Center(
+              child: InteractiveViewer(
+                child: Image.memory(normalized, fit: BoxFit.contain),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (_isPdf(item)) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(name),
+              leading: IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            body: PdfPreview(
+              canChangeOrientation: false,
+              canChangePageFormat: false,
+              allowPrinting: true,
+              allowSharing: true,
+              pdfFileName: name,
+              build: (_) async => bytes,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('المعاينة الداخلية غير متاحة لهذا النوع من الملفات.')),
+      );
+    }
+  }
+
+  Uint8List _normalizeImage(Uint8List bytes) {
+    try {
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return bytes;
+      return Uint8List.fromList(img.encodePng(img.bakeOrientation(decoded)));
+    } catch (_) {
+      return bytes;
+    }
+  }
+
+  IconData _icon(Map<String, dynamic> item) {
+    if (_isImage(item)) return Icons.image_outlined;
+    if (_isPdf(item)) return Icons.picture_as_pdf_outlined;
+    return Icons.insert_drive_file_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) => AppShell(
+        title: 'مكتبة مرفقاتي',
+        subtitle: 'كل الملفات التي أرفقتها في تقاريرك محفوظة باسمك',
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('إعادة المحاولة'),
+                        ),
+                      ],
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: _attachments.isEmpty
+                        ? ListView(
+                            children: const [
+                              SizedBox(height: 180),
+                              Icon(Icons.folder_open_outlined, size: 64),
+                              SizedBox(height: 12),
+                              Text('لا توجد مرفقات محفوظة بعد.', textAlign: TextAlign.center),
+                            ],
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
+                            itemCount: _attachments.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final item = _attachments[index];
+                              final taskId = '${item['task_id'] ?? ''}';
+                              return Card(
+                                child: ListTile(
+                                  leading: Icon(_icon(item)),
+                                  title: Text('${item['file_name'] ?? 'مرفق'}', textAlign: TextAlign.right),
+                                  subtitle: Text(
+                                    'المهمة: ${_taskTitles[taskId] ?? 'مهمة'}\n${_date(item['created_at'])} · ${_size(item['size_bytes'])}',
+                                    textAlign: TextAlign.right,
+                                  ),
+                                  isThreeLine: true,
+                                  trailing: IconButton(
+                                    tooltip: 'معاينة',
+                                    onPressed: () => _preview(item),
+                                    icon: const Icon(Icons.visibility_outlined),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+      );
+}

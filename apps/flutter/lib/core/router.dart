@@ -10,6 +10,7 @@ import '../features/home/home_screen.dart';
 import '../features/home/unified_task_table_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../features/tasks/task_detail_screen.dart';
+import '../features/tasks/employee_attachment_library_screen.dart';
 import '../features/admin/report_designer_screen.dart';
 import '../features/admin/task_management_screen.dart';
 import '../features/admin/admin_screen.dart';
@@ -143,6 +144,10 @@ void initializeRouter() {
         path: '/tasks/:taskId',
         builder: (context, state) =>
             TaskDetailScreen(taskId: state.pathParameters['taskId']!),
+      ),
+      GoRoute(
+        path: '/attachments',
+        builder: (context, state) => const EmployeeAttachmentLibraryScreen(),
       ),
       GoRoute(
         path: '/admin',

@@ -1474,7 +1474,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         final bytes = await file.readAsBytes();
         final safe = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
         final path =
-            '${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
+            'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
         try {
           await db.storage
               .from('task-attachments')
@@ -1868,7 +1868,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       ownerUid = user.id;
       final safeName = selectedFile.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
       storagePath =
-          '${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
+          'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
       mime = switch (selectedFile.extension?.toLowerCase()) {
         'pdf' => 'application/pdf',
         'png' => 'image/png',
@@ -2126,6 +2126,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => context.push('/attachments'),
+                  icon: const Icon(Icons.folder_copy_outlined),
+                  label: const Text('مكتبة مرفقاتي'),
+                ),
+              ),
               _taskOverviewCard(),
               _unifiedTable('${_task?['description'] ?? ''}'),
               if ('${_task?['task_instructions'] ?? ''}'.trim().isNotEmpty)
