@@ -27,6 +27,7 @@ class _EmployeeAttachmentLibraryScreenState
   String? _selectedEmployeeId;
   String? _currentUserId;
   bool _canChooseEmployee = false;
+  String? _openingAttachmentId;
   final _searchController = TextEditingController();
   String _search = '';
 
@@ -202,70 +203,78 @@ class _EmployeeAttachmentLibraryScreenState
   }
 
   Future<void> _preview(Map<String, dynamic> item) async {
-    final bytes = await _bytes(item);
-    if (!mounted) return;
-    if (bytes == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة.')),
-      );
-      return;
-    }
-    final name = '${item['file_name'] ?? 'مرفق'}';
-    if (_isImage(item)) {
-      final normalized = _normalizeImage(bytes);
-      await showDialog<void>(
-        context: context,
-        builder: (_) => Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(name),
-              leading: IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
+    final attachmentId = '${item['id'] ?? item['storage_path'] ?? ''}';
+    if (_openingAttachmentId != null) return;
+    if (mounted) setState(() => _openingAttachmentId = attachmentId);
+    try {
+        final bytes = await _bytes(item);
+        if (!mounted) return;
+        if (bytes == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة.')),
+          );
+          return;
+        }
+      final name = '${item['file_name'] ?? 'مرفق'}';
+      if (_isImage(item)) {
+        final normalized = _normalizeImage(bytes);
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name),
+                leading: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
               ),
-            ),
-            body: Center(
-              child: InteractiveViewer(
-                child: Image.memory(normalized, fit: BoxFit.contain),
+              body: Center(
+                child: InteractiveViewer(
+                  child: Image.memory(normalized, fit: BoxFit.contain),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      return;
-    }
-    if (_isPdf(item)) {
-      await showDialog<void>(
-        context: context,
-        builder: (_) => Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(name),
-              leading: IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
+        );
+        return;
+      }
+      if (_isPdf(item)) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name),
+                leading: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: PdfPreview(
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                allowPrinting: true,
+                allowSharing: true,
+                pdfFileName: name,
+                build: (_) async => bytes,
               ),
             ),
-            body: PdfPreview(
-              canChangeOrientation: false,
-              canChangePageFormat: false,
-              allowPrinting: true,
-              allowSharing: true,
-              pdfFileName: name,
-              build: (_) async => bytes,
-            ),
           ),
-        ),
-      );
-      return;
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('المعاينة الداخلية غير متاحة لهذا النوع من الملفات.')),
-      );
+        );
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('المعاينة الداخلية غير متاحة لهذا النوع من الملفات.')),
+        );
+      }
+    } finally {
+      if (mounted && _openingAttachmentId == attachmentId) {
+        setState(() => _openingAttachmentId = null);
+      }
     }
   }
-
   Uint8List _normalizeImage(Uint8List bytes) {
     try {
       final decoded = img.decodeImage(bytes);
@@ -424,11 +433,30 @@ class _EmployeeAttachmentLibraryScreenState
                                     textAlign: TextAlign.right,
                                   ),
                                   isThreeLine: true,
-                                  trailing: IconButton(
-                                    tooltip: 'معاينة',
-                                    onPressed: () => _preview(item),
-                                    icon: const Icon(Icons.visibility_outlined),
-                                  ),
+                                  trailing: _openingAttachmentId ==
+                                          '${item['id'] ?? item['storage_path'] ?? ''}'
+                                      ? const SizedBox(
+                                          width: 92,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              ),
+                                              SizedBox(width: 6),
+                                              Flexible(child: Text('جاري الفتح', textAlign: TextAlign.right)),
+                                            ],
+                                          ),
+                                        )
+                                      : IconButton(
+                                          tooltip: 'معاينة',
+                                          onPressed: _openingAttachmentId == null
+                                              ? () => _preview(item)
+                                              : null,
+                                          icon: const Icon(Icons.visibility_outlined),
+                                        ),
                                 ),
                               );
                             },
