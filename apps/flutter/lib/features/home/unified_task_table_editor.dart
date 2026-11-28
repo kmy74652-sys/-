@@ -246,8 +246,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(textDirection: TextDirection.rtl, children: [
-                  Expanded(child: FilledButton.icon(onPressed: _sending || (_sent && widget.onSave == null) ? null : _submit, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(widget.onSave != null ? Icons.save_outlined : _sent ? Icons.check_circle_outline : Icons.send_outlined), label: Text(_sending ? 'جارٍ الحفظ...' : widget.approvedCycleCustomization ? 'حفظ للإصدار التلقائي القادم' : widget.onSave != null ? 'حفظ التعديلات' : _sent ? 'تم الإرسال' : 'حفظ الجدول وإرساله'))),
-                  const SizedBox(width: 8), Expanded(child: OutlinedButton.icon(onPressed: _exportPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('تصدير PDF'))),
+                  Expanded(flex: 3, child: FilledButton.icon(onPressed: _sending || (_sent && widget.onSave == null) ? null : _submit, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(widget.onSave != null ? Icons.save_outlined : _sent ? Icons.check_circle_outline : Icons.send_outlined), label: Text(_sending ? 'جارٍ الحفظ...' : widget.approvedCycleCustomization ? 'حفظ للإصدار القادم' : widget.onSave != null ? 'حفظ التعديلات' : _sent ? 'تم الإرسال' : 'حفظ وإرسال'))),
+                  const SizedBox(width: 8), Expanded(flex: 2, child: OutlinedButton.icon(onPressed: _exportPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('تصدير PDF'))),
                 ]),
               ),
             ),
@@ -706,22 +706,42 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     if (!visible.contains('priority')) visible.insert(2, 'priority');
     return _section(
       title,
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          columnSpacing: 18,
-          columns: [...visible.map((key) => DataColumn(label: Text(_scheduleColumnLabel(key)))), const DataColumn(label: Text('إجراءات'))],
-          rows: source.asMap().entries.map((entry) {
+      Scrollbar(
+        thumbVisibility: false,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            columnSpacing: 18,
+            columns: [
+              ...visible.map((key) => DataColumn(
+                    label: SizedBox(
+                      width: _scheduleFieldWidth(key),
+                      child: Text(
+                        _scheduleColumnLabel(key),
+                        softWrap: true,
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  )),
+              const DataColumn(
+                label: SizedBox(
+                  width: 96,
+                  child: Text('إجراءات', softWrap: true, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+            rows: source.asMap().entries.map((entry) {
             final i = entry.key;
             final row = entry.value;
             return DataRow(cells: [
               for (final key in visible) DataCell(SizedBox(width: _scheduleFieldWidth(key), child: _scheduleField(key, row))),
-              DataCell(Row(children: [
+              DataCell(SizedBox(width: 96, child: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(onPressed: () { widget.onChanged?.call(); setState(() => source.insert(i + 1, _UnifiedRow('', '', ''))); }, icon: const Icon(Icons.add, size: 19)),
                 IconButton(onPressed: source.isEmpty ? null : () { widget.onChanged?.call(); final removed = source.removeAt(i); removed.dispose(); setState(() {}); }, icon: const Icon(Icons.delete_outline, size: 19)),
-              ])),
+              ]))),
             ]);
-          }).toList(),
+            }).toList(),
+          ),
         ),
       ),
     );
@@ -941,7 +961,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
   double _scheduleFieldWidth(String key) {
     final span = '${AppCustomizer.instance.unifiedFieldLayout(key)['span'] ?? 'half'}';
-    return span == 'full' ? 300 : span == 'third' ? 110 : key == 'time' ? 235 : 220;
+    if (span == 'full') return 300;
+    if (span == 'third') return 130;
+    if (key == 'time') return 210;
+    if (key == 'appointment') return 150;
+    if (key == 'priority') return 130;
+    if (key == 'output') return 190;
+    return 230;
   }
 
   Widget _editableList(String title, List<TextEditingController> list) => _section(title, Column(children: [for (var i = 0; i < list.length; i++) Row(children: [Expanded(child: TextField(controller: list[i], onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, hintText: 'أضف بندًا'))), IconButton(onPressed: () { widget.onChanged?.call(); _removeTextRow(list, i); }, icon: const Icon(Icons.delete_outline))]), Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () { widget.onChanged?.call(); _addTextRow(list); }, icon: const Icon(Icons.add), label: const Text('إضافة بند')))]));
