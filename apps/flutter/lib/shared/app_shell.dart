@@ -452,8 +452,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _navigate(String route) async {
-    final current = GoRouterState.of(context).uri.path;
-    if (route == current) return;
+    final currentUri = GoRouterState.of(context).uri;
+    final targetUri = Uri.parse(route);
+    // قارن الرابط كاملًا، وليس المسار فقط؛ حتى ينتقل زر «المهام» من
+    // /tasks?status=late أو أي فلتر آخر إلى شاشة المهام الأساسية فعليًا.
+    if (currentUri.toString() == targetUri.toString()) return;
     final allowed = await widget.onBeforeNavigate?.call() ?? true;
     if (allowed && mounted) context.go(route);
   }
