@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -28,6 +29,7 @@ class _EmployeeAttachmentLibraryScreenState
   String? _currentUserId;
   bool _canChooseEmployee = false;
   String? _openingAttachmentId;
+  final _bytesCache = <String, Uint8List>{};
   final _searchController = TextEditingController();
   String _search = '';
 
@@ -189,14 +191,41 @@ class _EmployeeAttachmentLibraryScreenState
       '${item['mime_type'] ?? ''}'.toLowerCase() == 'application/pdf' ||
       '${item['file_name'] ?? ''}'.toLowerCase().endsWith('.pdf');
 
+  String _cacheKey(Map<String, dynamic> item) {
+    final path = '${item['storage_path'] ?? item['id'] ?? ''}';
+    return base64Url.encode(utf8.encode(path)).replaceAll('=', '');
+  }
+
   Future<Uint8List?> _bytes(Map<String, dynamic> item) async {
+    final key = _cacheKey(item);
+    final memory = _bytesCache[key];
+    if (memory != null) return memory;
     try {
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/alshaeri_attachment_$key');
+      if (await file.exists()) {
+        final cached = await file.readAsBytes();
+        if (cached.isNotEmpty) {
+          _bytesCache[key] = cached;
+          return cached;
+        }
+      }
       final url = await _db.storage
           .from('task-attachments')
           .createSignedUrl('${item['storage_path']}', 3600);
-      final response = await http.get(Uri.parse(url));
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 25));
       if (response.statusCode < 200 || response.statusCode >= 300) return null;
-      return response.bodyBytes;
+      final bytes = response.bodyBytes;
+      if (bytes.isEmpty) return null;
+      _bytesCache[key] = bytes;
+      try {
+        await file.writeAsBytes(bytes, flush: false);
+      } catch (_) {
+        // The in-memory cache still keeps the current session fast.
+      }
+      return bytes;
     } catch (_) {
       return null;
     }
@@ -207,14 +236,14 @@ class _EmployeeAttachmentLibraryScreenState
     if (_openingAttachmentId != null) return;
     if (mounted) setState(() => _openingAttachmentId = attachmentId);
     try {
-        final bytes = await _bytes(item);
-        if (!mounted) return;
-        if (bytes == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة.')),
-          );
-          return;
-        }
+      final bytes = await _bytes(item);
+      if (!mounted) return;
+      if (bytes == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة.')),
+        );
+        return;
+      }
       final name = '${item['file_name'] ?? 'مرفق'}';
       if (_isImage(item)) {
         final normalized = _normalizeImage(bytes);
@@ -264,11 +293,9 @@ class _EmployeeAttachmentLibraryScreenState
         );
         return;
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('المعاينة الداخلية غير متاحة لهذا النوع من الملفات.')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('المعاينة الداخلية غير متاحة لهذا النوع من الملفات.')),
+      );
     } finally {
       if (mounted && _openingAttachmentId == attachmentId) {
         setState(() => _openingAttachmentId = null);
