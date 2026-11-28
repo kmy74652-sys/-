@@ -359,6 +359,56 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String _statusLabel(String status) => UiLabels.reportStatus(status);
 
+  static const Map<String, String> _technicalReportFieldLabels = {
+    'notes': 'ملاحظات',
+    'note': 'ملاحظة',
+    'actual_result': 'النتيجة الفعلية',
+    'execution_status': 'حالة التنفيذ',
+    'execution_date': 'تاريخ التنفيذ',
+    'execution_time': 'وقت التنفيذ',
+    'evidence_completion': 'إثبات الإنجاز',
+    'completion_evidence': 'إثبات الإنجاز',
+    'task_result': 'نتيجة المهمة',
+    'result': 'النتيجة',
+    'status': 'الحالة',
+    'priority': 'الأولوية',
+    'due_at': 'موعد الاستحقاق',
+    'start_time': 'وقت البدء',
+    'end_time': 'وقت الانتهاء',
+    'attachments': 'المرفقات',
+    'attachment': 'المرفق',
+    'signature': 'التوقيع',
+    'employee_signature': 'توقيع الموظف',
+  };
+
+  String _reportFieldLabel(Map<String, dynamic> row, Object? key) {
+    final rawKey = key?.toString() ?? '';
+    final schemaLabel = _taskReportFieldLabel(row, rawKey);
+    if (schemaLabel != 'حقل التقرير') return schemaLabel;
+    return _technicalReportFieldLabels[rawKey] ?? rawKey;
+  }
+
+  bool _isLeftToRightPdfValue(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    // File names, identifiers, URLs and JSON-like values must not be reordered
+    // by the RTL paragraph direction.
+    return RegExp(r'^[\x00-\x7F]+$').hasMatch(trimmed) &&
+        (trimmed.contains(RegExp(r'[A-Za-z0-9_.:/\\-]')) ||
+            trimmed.contains('{') ||
+            trimmed.contains('['));
+  }
+
+  String _pdfFileName(List<Map<String, dynamic>> rows) {
+    final titles = rows.map(_label).map((value) => value.trim()).where((value) => value.isNotEmpty).toSet();
+    final title = titles.length == 1 ? titles.single : 'تقارير الموظفين';
+    final safe = title
+        .replaceAll(RegExp(r'[\\/:*?"<>|\n\r]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return '${safe.isEmpty ? 'تقارير الموظفين' : safe}.pdf';
+  }
+
   Widget _statusBadge(String status) {
     final color = switch (status) {
       'approved' => Colors.green,
@@ -490,14 +540,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                       children: [
                                         pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
                                         pw.SizedBox(width: 8),
-                                        pw.Text(_pdfSafeText('${entry.key}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
+                                        pw.Text(
+                                          _pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'),
+                                          textDirection: pw.TextDirection.rtl,
+                                          textAlign: pw.TextAlign.right,
+                                        ),
                                       ],
                                     ),
                                   )
-                                : pw.Text(
-                                    _pdfSafeText('${entry.key}: ${_displayValue(entry.value)}'),
-                                    textDirection: pw.TextDirection.rtl,
-                                    textAlign: pw.TextAlign.right,
+                                : _pdfReportField(
+                                    _reportFieldLabel(rows[index], entry.key),
+                                    _displayValue(entry.value),
                                   ),
                       ],
                     ),
@@ -512,7 +565,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final bytes = await document.save();
     final path = await FilePicker.saveFile(
       dialogTitle: 'حفظ تقارير NEXORA بصيغة PDF',
-      fileName: 'nexora-reports-${DateTime.now().millisecondsSinceEpoch}.pdf',
+      fileName: _pdfFileName(rows),
       type: FileType.custom,
       allowedExtensions: ['pdf'],
       bytes: bytes,
@@ -845,6 +898,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String _pdfSafeText(String value) {
     return reportPdfSafeText(value);
+  }
+
+  pw.Widget _pdfReportField(String label, String value) {
+    final safeLabel = _pdfSafeText(label);
+    final safeValue = _pdfSafeText(value);
+    final valueDirection = _isLeftToRightPdfValue(safeValue)
+        ? pw.TextDirection.ltr
+        : pw.TextDirection.rtl;
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 2),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(
+            child: pw.Text(
+              safeValue,
+              textDirection: valueDirection,
+              textAlign: valueDirection == pw.TextDirection.ltr
+                  ? pw.TextAlign.left
+                  : pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          ),
+          pw.SizedBox(width: 8),
+          pw.Text(
+            '$safeLabel:',
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+          ),
+        ],
+      ),
+    );
   }
 
   String _taskReportFieldLabel(Map<String, dynamic> row, Object? key) {
