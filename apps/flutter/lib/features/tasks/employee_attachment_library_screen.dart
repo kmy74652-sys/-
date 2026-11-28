@@ -396,10 +396,10 @@ class _EmployeeAttachmentLibraryScreenState
                           onRefresh: _load,
                           child: _visibleAttachments.isEmpty
                         ? ListView(
-                            children: const [
-                              SizedBox(height: 180),
-                              Icon(Icons.folder_open_outlined, size: 64),
-                              SizedBox(height: 12),
+                            children: [
+                              const SizedBox(height: 180),
+                              const Icon(Icons.folder_open_outlined, size: 64),
+                              const SizedBox(height: 12),
                               Text(
                                 _attachments.isEmpty
                                     ? 'لا توجد مرفقات محفوظة لهذا الموظف بعد.'
