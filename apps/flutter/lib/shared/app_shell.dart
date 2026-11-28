@@ -477,6 +477,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         textDirection: Directionality.of(context),
         child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FD),
+        // يبقى الشريط السفلي مثبتًا في أسفل الشاشة ولا يعاد تحجيمه
+        // عند فتح لوحة المفاتيح أو انتقال المحتوى بين الصفحات.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           bottom: false,
           child: Center(
@@ -511,30 +514,37 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ),
           ),
         ),
-        bottomNavigationBar: widget.immersive ? null : Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0B3458),
-            border: Border(top: BorderSide(color: Color(0xFFDBA62A), width: 2)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 62,
-              child: Row(
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    Expanded(
-                      child: _BottomTab(
-                        tab: tabs[i],
-                        selected: selected == i,
-                        onTap: () => _navigate(tabs[i].route),
+        bottomNavigationBar: widget.immersive
+            ? null
+            : RepaintBoundary(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0B3458),
+                    border: Border(
+                      top: BorderSide(color: Color(0xFFDBA62A), width: 2),
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    maintainBottomViewPadding: true,
+                    child: SizedBox(
+                      height: 62,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < tabs.length; i++)
+                            Expanded(
+                              child: _BottomTab(
+                                tab: tabs[i],
+                                selected: selected == i,
+                                onTap: () => _navigate(tabs[i].route),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                ],
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
         ),
         ),
         );
