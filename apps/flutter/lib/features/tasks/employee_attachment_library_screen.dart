@@ -322,7 +322,7 @@ class _EmployeeAttachmentLibraryScreenState
 
   @override
   Widget build(BuildContext context) => AppShell(
-        title: _canChooseEmployee ? 'مكتبة مرفقات الموظفين' : 'مكتبة مرفقاتي',
+        title: 'مكتبة المرفقات',
         subtitle: _canChooseEmployee
             ? 'اختر الموظف لعرض مرفقاته وتقاريره'
             : 'مرفقات تقاريرك محفوظة ومنظمة باسمك',

@@ -20,6 +20,7 @@ import '../features/reports/independent_reports_screen.dart';
 import '../features/hr/hr_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/agreements/agreements_screen.dart';
+import '../shared/app_shell.dart';
 
 class _AuthRefreshNotifier extends ChangeNotifier {
   _AuthRefreshNotifier() {
@@ -37,6 +38,18 @@ class _AuthRefreshNotifier extends ChangeNotifier {
 }
 
 late final GoRouter appRouter;
+
+String _shellTitle(Uri uri) {
+  final path = uri.path;
+  if (path == '/') return 'الرئيسية';
+  if (path == '/tasks' || path.startsWith('/tasks/')) return 'المهام والمتابعة';
+  if (path == '/admin/unified-tasks') return 'إنشاء المهام';
+  if (path == '/attachments') return 'مكتبة المرفقات';
+  if (path == '/settings') return 'إعدادات التطبيق والحساب';
+  if (path.startsWith('/reports')) return 'مراجعة التقارير';
+  if (path == '/hr') return 'الموارد البشرية';
+  return 'الرئيسية';
+}
 
 class _PermissionGate extends StatefulWidget {
   const _PermissionGate({required this.permissions, required this.child});
@@ -123,108 +136,121 @@ void initializeRouter() {
       return null;
     },
     routes: [
-      GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(
-        path: '/tasks',
-        builder: (context, state) => TasksScreen(
-          initialStatus: state.uri.queryParameters['status'],
-        ),
-      ),
-      GoRoute(
-        path: '/admin/unified-tasks',
-        builder: (context, state) => _PermissionGate(
-          permissions: {'tasks.manage'},
-          child: UnifiedTaskTableScreen(
-            employeeUserId: state.uri.queryParameters['employee'],
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/tasks/:taskId',
-        builder: (context, state) =>
-            TaskDetailScreen(taskId: state.pathParameters['taskId']!),
-      ),
-      GoRoute(
-        path: '/attachments',
-        builder: (context, state) => const EmployeeAttachmentLibraryScreen(),
-      ),
-      GoRoute(
-        path: '/admin',
-        redirect: (context, state) {
-          final section = state.uri.queryParameters['section'];
-          // لا توجد شاشة عامة مستقلة للوحة الإدارة؛ افتح الأقسام الفعلية
-          // فقط، وأعد أي رابط قديم للوحة العامة إلى الرئيسية.
-          return section == null || section.isEmpty || section == 'overview'
-              ? '/'
-              : null;
+      ShellRoute(
+        builder: (context, state, child) {
+          final controller = AppShellRouteController();
+          return AppShell(
+            title: _shellTitle(state.uri),
+            routeController: controller,
+            child: AppShellRouteScope(controller: controller, child: child),
+          );
         },
-        builder: (context, state) => AdminScreen(
-          initialSection: state.uri.queryParameters['section'],
-        ),
-      ),
-      GoRoute(
-        path: '/admin/tasks',
-        builder: (context, state) => _PermissionGate(
-          permissions: {'tasks.manage'},
-          child: TaskManagementScreen(
-            unifiedOnly: true,
-            initialTaskFilter: state.uri.queryParameters['status'],
+        routes: [
+          GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+          GoRoute(
+            path: '/tasks',
+            builder: (context, state) => TasksScreen(
+              initialStatus: state.uri.queryParameters['status'],
+            ),
           ),
-        ),
-      ),
-      GoRoute(
-        path: '/admin/unified-task-management',
-        builder: (context, state) => const _PermissionGate(
-          permissions: {'tasks.manage'},
-          child: TaskManagementScreen(unifiedOnly: true),
-        ),
-      ),
-      GoRoute(
-        path: '/admin/report-designer',
-        builder: (context, state) => const _PermissionGate(
-          permissions: {'tasks.manage'},
-          child: ReportDesignerScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/admin/performance',
-        builder: (context, state) => const _PermissionGate(
-          permissions: {'tasks.review', 'reports.read_all'},
-          child: PerformanceAnalyticsScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/reports',
-        builder: (context, state) => _PermissionGate(
-          permissions: {
-            'reports.read_all',
-            'tasks.review',
-            'tasks.manage',
-            'report_submissions.review',
-            'report_submissions.approve',
-          },
-          child: ReportsScreen(
-            initialFilter: state.uri.queryParameters['status'],
+          GoRoute(
+            path: '/admin/unified-tasks',
+            builder: (context, state) => _PermissionGate(
+              permissions: {'tasks.manage'},
+              child: UnifiedTaskTableScreen(
+                employeeUserId: state.uri.queryParameters['employee'],
+              ),
+            ),
           ),
-        ),
-      ),
-      GoRoute(
-        path: '/reports/daily',
-        redirect: (context, state) => '/reports/independent',
-      ),
-      GoRoute(
-        path: '/reports/independent',
-        builder: (context, state) => const IndependentReportsScreen(),
-      ),
-      GoRoute(path: '/hr', builder: (context, state) => const HrScreen()),
-      GoRoute(
-        path: '/settings',
-        builder: (context, state) => const SettingsScreen(),
-      ),
-      GoRoute(
-        path: '/agreement',
-        builder: (context, state) => const AgreementsScreen(),
+          GoRoute(
+            path: '/tasks/:taskId',
+            builder: (context, state) =>
+                TaskDetailScreen(taskId: state.pathParameters['taskId']!),
+          ),
+          GoRoute(
+            path: '/attachments',
+            builder: (context, state) =>
+                const EmployeeAttachmentLibraryScreen(),
+          ),
+          GoRoute(
+            path: '/admin',
+            redirect: (context, state) {
+              final section = state.uri.queryParameters['section'];
+              // لا توجد شاشة عامة مستقلة للوحة الإدارة؛ افتح الأقسام الفعلية
+              // فقط، وأعد أي رابط قديم للوحة العامة إلى الرئيسية.
+              return section == null || section.isEmpty || section == 'overview'
+                  ? '/'
+                  : null;
+            },
+            builder: (context, state) => AdminScreen(
+              initialSection: state.uri.queryParameters['section'],
+            ),
+          ),
+          GoRoute(
+            path: '/admin/tasks',
+            builder: (context, state) => _PermissionGate(
+              permissions: {'tasks.manage'},
+              child: TaskManagementScreen(
+                unifiedOnly: true,
+                initialTaskFilter: state.uri.queryParameters['status'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/unified-task-management',
+            builder: (context, state) => const _PermissionGate(
+              permissions: {'tasks.manage'},
+              child: TaskManagementScreen(unifiedOnly: true),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/report-designer',
+            builder: (context, state) => const _PermissionGate(
+              permissions: {'tasks.manage'},
+              child: ReportDesignerScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/performance',
+            builder: (context, state) => const _PermissionGate(
+              permissions: {'tasks.review', 'reports.read_all'},
+              child: PerformanceAnalyticsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/reports',
+            builder: (context, state) => _PermissionGate(
+              permissions: {
+                'reports.read_all',
+                'tasks.review',
+                'tasks.manage',
+                'report_submissions.review',
+                'report_submissions.approve',
+              },
+              child: ReportsScreen(
+                initialFilter: state.uri.queryParameters['status'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/reports/daily',
+            redirect: (context, state) => '/reports/independent',
+          ),
+          GoRoute(
+            path: '/reports/independent',
+            builder: (context, state) => const IndependentReportsScreen(),
+          ),
+          GoRoute(path: '/hr', builder: (context, state) => const HrScreen()),
+          GoRoute(
+            path: '/settings',
+            builder: (context, state) => const SettingsScreen(),
+          ),
+          GoRoute(
+            path: '/agreement',
+            builder: (context, state) => const AgreementsScreen(),
+          ),
+        ],
       ),
     ],
   );

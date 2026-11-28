@@ -564,11 +564,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return '$value';
   }
 
-  Future<String?> _snapshotAttachmentUrl(Map<String, dynamic> item) async {
-    final direct = '${item['url'] ?? item['publicUrl'] ?? ''}'.trim();
-    if (direct.startsWith('http://') || direct.startsWith('https://')) {
-      return direct;
-    }
+  Future<String?> _snapshotAttachmentPath(Map<String, dynamic> item) async {
     var path = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
     final attachmentId = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
     if (path.isEmpty && attachmentId.isNotEmpty) {
@@ -587,6 +583,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (path.startsWith('task-attachments/')) {
       path = path.substring('task-attachments/'.length);
     }
+    return path.isEmpty ? null : path;
+  }
+
+  Future<String?> _snapshotAttachmentUrl(Map<String, dynamic> item) async {
+    final direct = '${item['url'] ?? item['publicUrl'] ?? ''}'.trim();
+    if (direct.startsWith('http://') || direct.startsWith('https://')) {
+      return direct;
+    }
+    final path = await _snapshotAttachmentPath(item);
+    if (path == null) return null;
     try {
       return await Supabase.instance.client.storage
           .from('task-attachments')
@@ -636,6 +642,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final cached = _snapshotBytesCache[key];
     if (cached != null) return cached;
     try {
+      final path = await _snapshotAttachmentPath(item);
+      if (path != null) {
+        try {
+          final bytes = await Supabase.instance.client.storage
+              .from('task-attachments')
+              .download(path)
+              .timeout(const Duration(seconds: 30));
+          _snapshotBytesCache[key] = bytes;
+          return bytes;
+        } catch (_) {
+          // Fall back to the signed URL for older storage policies/sessions.
+        }
+      }
       final response = await http
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 30));

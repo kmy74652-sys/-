@@ -20,6 +20,7 @@ class AppShell extends StatefulWidget {
     this.subtitle,
     this.onBeforeNavigate,
     this.immersive = false,
+    this.routeController,
   });
 
   final String title;
@@ -27,18 +28,45 @@ class AppShell extends StatefulWidget {
   final Widget child;
   final Future<bool> Function()? onBeforeNavigate;
   final bool immersive;
+  final AppShellRouteController? routeController;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
+class AppShellRouteController {
+  Future<bool> Function()? onBeforeNavigate;
+}
+
+class AppShellRouteScope extends InheritedWidget {
+  const AppShellRouteScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final AppShellRouteController controller;
+
+  static bool isHosted(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppShellRouteScope>() != null;
+
+  static AppShellRouteController? controllerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppShellRouteScope>()?.controller;
+
+  @override
+  bool updateShouldNotify(AppShellRouteScope oldWidget) => false;
+}
+
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _unreadCount = 0;
   Set<String> _permissions = <String>{};
+  bool _isHostedByShellRoute = false;
+  AppShellRouteController? _routeController;
 
   @override
   void initState() {
     super.initState();
+    _routeController = widget.routeController;
     WidgetsBinding.instance.addObserver(this);
     AppCustomizer.instance.load();
     _loadNavigationAccess();
@@ -69,8 +97,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    NotificationsRuntime.stop();
+    if (_isHostedByShellRoute) {
+      if (identical(_routeController?.onBeforeNavigate, widget.onBeforeNavigate)) {
+        _routeController?.onBeforeNavigate = null;
+      }
+    } else {
+      NotificationsRuntime.stop();
+    }
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isHostedByShellRoute = AppShellRouteScope.isHosted(context);
+    if (_isHostedByShellRoute) {
+      _routeController = AppShellRouteScope.controllerOf(context);
+      _routeController?.onBeforeNavigate = widget.onBeforeNavigate;
+    }
   }
 
   void _openTaskFromNotification(String? taskId) {
@@ -156,7 +200,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _goBack(String path) async {
-    final allowed = await widget.onBeforeNavigate?.call() ?? true;
+    final allowed =
+        await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
+        true;
     if (!allowed || !mounted) return;
     if ((path.startsWith('/tasks/') || path == '/admin/unified-tasks') &&
         context.canPop()) {
@@ -457,12 +503,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // قارن الرابط كاملًا، وليس المسار فقط؛ حتى ينتقل زر «المهام» من
     // /tasks?status=late أو أي فلتر آخر إلى شاشة المهام الأساسية فعليًا.
     if (currentUri.toString() == targetUri.toString()) return;
-    final allowed = await widget.onBeforeNavigate?.call() ?? true;
+    final allowed =
+        await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
+        true;
     if (allowed && mounted) context.go(route);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isHostedByShellRoute) return widget.child;
     final location = GoRouterState.of(context).uri;
     final path = location.path;
     final selected = _selectedIndex(path);

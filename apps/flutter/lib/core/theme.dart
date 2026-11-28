@@ -1,5 +1,18 @@
 import 'package:flutter/material.dart';
 
+class _StablePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _StablePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
 abstract final class AppColors {
   static const navy = Color(0xFF17324D);
   static const green = Color(0xFF2F6654);
@@ -22,6 +35,16 @@ ThemeData appTheme() => ThemeData(
     bodyMedium: TextStyle(height: 1.45),
     bodySmall: TextStyle(height: 1.4),
     titleMedium: TextStyle(height: 1.3, fontWeight: FontWeight.w700),
+  ),
+  pageTransitionsTheme: const PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: _StablePageTransitionsBuilder(),
+      TargetPlatform.iOS: _StablePageTransitionsBuilder(),
+      TargetPlatform.linux: _StablePageTransitionsBuilder(),
+      TargetPlatform.macOS: _StablePageTransitionsBuilder(),
+      TargetPlatform.windows: _StablePageTransitionsBuilder(),
+      TargetPlatform.fuchsia: _StablePageTransitionsBuilder(),
+    },
   ),
   appBarTheme: const AppBarTheme(
     backgroundColor: AppColors.canvas,
