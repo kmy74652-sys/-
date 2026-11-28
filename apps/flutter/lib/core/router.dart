@@ -92,30 +92,29 @@ class _PermissionGateState extends State<_PermissionGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
     }
     if (_allowed) return widget.child;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('الوصول غير مسموح')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.lock_outline, size: 48),
-                const SizedBox(height: 12),
-                const Text('لا تملك الصلاحية اللازمة لفتح هذه الشاشة.', textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => context.go('/'),
-                  icon: const Icon(Icons.home_outlined),
-                  label: const Text('العودة إلى الرئيسية'),
-                ),
-              ],
-            ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 48),
+              const SizedBox(height: 12),
+              const Text('لا تملك الصلاحية اللازمة لفتح هذه الشاشة.', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => context.go('/'),
+                icon: const Icon(Icons.home_outlined),
+                label: const Text('العودة إلى الرئيسية'),
+              ),
+            ],
           ),
         ),
       ),
@@ -150,11 +149,12 @@ void initializeRouter() {
           GoRoute(
             path: '/',
             pageBuilder: (context, state) =>
-                const NoTransitionPage(child: HomeScreen()),
+                NoTransitionPage(key: state.pageKey, child: const HomeScreen()),
           ),
           GoRoute(
             path: '/tasks',
             pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
               child: TasksScreen(
                 initialStatus: state.uri.queryParameters['status'],
               ),
@@ -163,22 +163,26 @@ void initializeRouter() {
           GoRoute(
             path: '/admin/unified-tasks',
             pageBuilder: (context, state) => NoTransitionPage(
-              child: _PermissionGate(
-                permissions: {'tasks.manage'},
-                child: UnifiedTaskTableScreen(
-                  employeeUserId: state.uri.queryParameters['employee'],
-                ),
+              key: state.pageKey,
+              // شاشة الجدول الموحد تفحص صلاحية tasks.manage ضمن تحميلها
+              // وتعرض رسالة الخطأ المناسبة؛ لا نكرر RPC هنا حتى لا تظهر
+              // طبقة تحميل ثانية بين الرئيسية وشاشة إنشاء المهام.
+              child: UnifiedTaskTableScreen(
+                employeeUserId: state.uri.queryParameters['employee'],
               ),
             ),
           ),
           GoRoute(
             path: '/tasks/:taskId',
-            builder: (context, state) =>
-                TaskDetailScreen(taskId: state.pathParameters['taskId']!),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: TaskDetailScreen(taskId: state.pathParameters['taskId']!),
+            ),
           ),
           GoRoute(
             path: '/attachments',
-            pageBuilder: (context, state) => const NoTransitionPage(
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
               child: EmployeeAttachmentLibraryScreen(),
             ),
           ),
@@ -192,53 +196,71 @@ void initializeRouter() {
                   ? '/'
                   : null;
             },
-            builder: (context, state) => AdminScreen(
-              initialSection: state.uri.queryParameters['section'],
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: AdminScreen(
+                initialSection: state.uri.queryParameters['section'],
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/tasks',
-            builder: (context, state) => _PermissionGate(
-              permissions: {'tasks.manage'},
-              child: TaskManagementScreen(
-                unifiedOnly: true,
-                initialTaskFilter: state.uri.queryParameters['status'],
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: _PermissionGate(
+                permissions: {'tasks.manage'},
+                child: TaskManagementScreen(
+                  unifiedOnly: true,
+                  initialTaskFilter: state.uri.queryParameters['status'],
+                ),
               ),
             ),
           ),
           GoRoute(
             path: '/admin/unified-task-management',
-            builder: (context, state) => const _PermissionGate(
-              permissions: {'tasks.manage'},
-              child: TaskManagementScreen(unifiedOnly: true),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const _PermissionGate(
+                permissions: {'tasks.manage'},
+                child: TaskManagementScreen(unifiedOnly: true),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/report-designer',
-            builder: (context, state) => const _PermissionGate(
-              permissions: {'tasks.manage'},
-              child: ReportDesignerScreen(),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const _PermissionGate(
+                permissions: {'tasks.manage'},
+                child: ReportDesignerScreen(),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/performance',
-            builder: (context, state) => const _PermissionGate(
-              permissions: {'tasks.review', 'reports.read_all'},
-              child: PerformanceAnalyticsScreen(),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const _PermissionGate(
+                permissions: {'tasks.review', 'reports.read_all'},
+                child: PerformanceAnalyticsScreen(),
+              ),
             ),
           ),
           GoRoute(
             path: '/reports',
-            builder: (context, state) => _PermissionGate(
-              permissions: {
-                'reports.read_all',
-                'tasks.review',
-                'tasks.manage',
-                'report_submissions.review',
-                'report_submissions.approve',
-              },
-              child: ReportsScreen(
-                initialFilter: state.uri.queryParameters['status'],
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: _PermissionGate(
+                permissions: {
+                  'reports.read_all',
+                  'tasks.review',
+                  'tasks.manage',
+                  'report_submissions.review',
+                  'report_submissions.approve',
+                },
+                child: ReportsScreen(
+                  initialFilter: state.uri.queryParameters['status'],
+                ),
               ),
             ),
           ),
@@ -248,18 +270,31 @@ void initializeRouter() {
           ),
           GoRoute(
             path: '/reports/independent',
-            builder: (context, state) => const IndependentReportsScreen(),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const IndependentReportsScreen(),
+            ),
           ),
-          GoRoute(path: '/hr', builder: (context, state) => const HrScreen()),
+          GoRoute(
+            path: '/hr',
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const HrScreen(),
+            ),
+          ),
           GoRoute(
             path: '/settings',
-            pageBuilder: (context, state) => const NoTransitionPage(
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
               child: SettingsScreen(),
             ),
           ),
           GoRoute(
             path: '/agreement',
-            builder: (context, state) => const AgreementsScreen(),
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const AgreementsScreen(),
+            ),
           ),
         ],
       ),
