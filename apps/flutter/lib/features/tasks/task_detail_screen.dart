@@ -36,6 +36,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   final Map<String, List<String>> _evidenceIds = {};
   List<Map<String, dynamic>> _forms = [];
   final Map<String, TextEditingController> _formInputs = {};
+  final Map<String, Uint8List> _snapshotBytesCache = {};
   RealtimeChannel? _taskChannel;
   String _formInputKey(String snapshot, String field) => '$snapshot:$field';
 
@@ -568,8 +569,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (direct.startsWith('http://') || direct.startsWith('https://')) {
       return direct;
     }
-    final path = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
+    var path = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
+    final attachmentId = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
+    if (path.isEmpty && attachmentId.isNotEmpty) {
+      try {
+        final row = await Supabase.instance.client
+            .from('task_attachments')
+            .select('storage_path, file_name, mime_type')
+            .eq('id', attachmentId)
+            .limit(1)
+            .maybeSingle();
+        path = '${row?['storage_path'] ?? ''}'.trim();
+      } catch (_) {}
+    }
     if (path.isEmpty) return null;
+    path = path.replaceFirst(RegExp(r'^/+'), '');
+    if (path.startsWith('task-attachments/')) {
+      path = path.substring('task-attachments/'.length);
+    }
     try {
       return await Supabase.instance.client.storage
           .from('task-attachments')
@@ -606,14 +623,36 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<Uint8List?> _snapshotImageBytes(String url) async {
+  String _snapshotAttachmentCacheKey(Map<String, dynamic> item, String url) {
+    final id = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
+    return id.isEmpty ? url : id;
+  }
+
+  Future<Uint8List?> _snapshotBytes(
+    Map<String, dynamic> item,
+    String url,
+  ) async {
+    final key = _snapshotAttachmentCacheKey(item, url);
+    final cached = _snapshotBytesCache[key];
+    if (cached != null) return cached;
     try {
-      final response = await http.get(Uri.parse(url));
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) return null;
-      return _normalizeSnapshotImage(response.bodyBytes);
+      _snapshotBytesCache[key] = response.bodyBytes;
+      return response.bodyBytes;
     } catch (_) {
       return null;
     }
+  }
+
+  Future<Uint8List?> _snapshotImageBytes(
+    Map<String, dynamic> item,
+    String url,
+  ) async {
+    final bytes = await _snapshotBytes(item, url);
+    return bytes == null ? null : _normalizeSnapshotImage(bytes);
   }
 
   Future<void> _openSnapshotAttachment(
@@ -621,12 +660,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     String url,
   ) async {
     try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('attachment_download_failed');
-      }
+      final bytes = await _snapshotBytes(item, url);
+      if (bytes == null) throw Exception('attachment_download_failed');
       if (!mounted) return;
-      final bytes = response.bodyBytes;
       final name = '${item['name'] ?? 'المرفق'}'.trim();
       if (_snapshotAttachmentIsImage(item)) {
         final displayBytes = _normalizeSnapshotImage(bytes);
@@ -745,7 +781,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   child: Tooltip(
                     message: name.isEmpty ? 'عرض الصورة' : name,
                     child: FutureBuilder<Uint8List?>(
-                      future: _snapshotImageBytes(url),
+                      future: _snapshotImageBytes(item, url),
                       builder: (context, imageSnapshot) {
                         final imageBytes = imageSnapshot.data;
                         return ClipRRect(
