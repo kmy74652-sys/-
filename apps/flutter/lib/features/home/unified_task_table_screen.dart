@@ -713,6 +713,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       row.appointmentDate,
       row.priority,
       _timeSlot(row.time),
+      row.task.trim(),
+      row.output.trim(),
+      ...row.extras.entries.map((entry) => '${entry.key}=${entry.value}'),
     ].join('|');
     // Stable FNV-1a hash: no package or platform-specific hashCode is used.
     var hash = 2166136261;
@@ -1138,12 +1141,15 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     }
     final branchId = draft.branchId ?? _defaultBranchId;
     var skippedDuplicateCount = 0;
+    var sentCount = 0;
+    final failedRows = <String>[];
     for (final member in selected) {
       final userId = member['user_id']?.toString();
       if (userId == null || userId.isEmpty) continue;
       for (final rowEntry in draft.rows.asMap().entries) {
         final rowIndex = rowEntry.key;
         final row = rowEntry.value;
+        try {
         // التقرير العام يُرفق بسجل واحد فقط، بينما تبقى بقية صفوف الجدول مهامًا مستقلة.
         final isGeneralReportHost = draft.reportMode == 'general' && rowIndex == 0;
         final due = _dueForRow(
@@ -1160,13 +1166,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           row: row,
         );
         if (_successfulDispatches.contains(dispatchKey) ||
-            await _dispatchAlreadyExists(dispatchKey) ||
-            await _dispatchTimeAlreadyExists(
-              userId: userId,
-              branchId: branchId,
-              appointmentDate: row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
-              time: row.time,
-            )) {
+            await _dispatchAlreadyExists(dispatchKey)) {
           _successfulDispatches.add(dispatchKey);
           skippedDuplicateCount++;
           continue;
@@ -1244,9 +1244,14 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           });
         }
         _successfulDispatches.add(dispatchKey);
+        sentCount++;
+        } catch (error) {
+          failedRows.add('المهمة ${rowIndex + 1} (${row.task.trim()}): ${_dispatchErrorMessage(error)}');
+          continue;
+        }
       }
     }
-    if (mounted) setState(() => _hasUnsavedChanges = false);
+    if (mounted && failedRows.isEmpty) setState(() => _hasUnsavedChanges = false);
     if (skippedDuplicateCount > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1255,6 +1260,25 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 textAlign: TextAlign.right)),
       );
     }
+    if (failedRows.isNotEmpty) {
+      final details = failedRows.take(6).join('\n');
+      final more = failedRows.length > 6 ? '\nو${failedRows.length - 6} مهام أخرى.' : '';
+      throw Exception('تم إرسال $sentCount مهمة، وتعذر إرسال ${failedRows.length} مهمة:\n$details$more');
+    }
+  }
+
+  String _dispatchErrorMessage(Object error) {
+    final text = error.toString().replaceFirst('Exception: ', '');
+    if (text.contains('task_title_or_due_date_invalid')) {
+      return 'العنوان أو الموعد غير صالح';
+    }
+    if (text.contains('no_employee_for_role')) {
+      return 'الموظف غير مرتبط بهذا المسمى الوظيفي';
+    }
+    if (text.contains('invalid_task_priority')) {
+      return 'الأولوية غير صالحة';
+    }
+    return text.length > 180 ? '${text.substring(0, 180)}…' : text;
   }
 
   Future<bool> _confirmDiscardChanges() async {
