@@ -1253,9 +1253,18 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     _UnifiedPdfTexts texts,
   ) async {
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme(base: font, bold: boldFont));
-    final rows = [..._rows, ..._exceptionRows]
-        .map((row) => [_pdfSafeText(row.timeValue), _pdfSafeText(row.task.text), _pdfSafeText(row.output.text), 'جديدة'])
-        .toList();
+    final dailyRows = _rows
+        .where((row) => row.task.text.trim().isNotEmpty)
+        .map((row) => [row.timeValue, row.task.text, row.output.text, 'جديدة'])
+        .toList()
+      ..sort((left, right) => _pdfTimeSortValue(left.first).compareTo(_pdfTimeSortValue(right.first)));
+    final exceptionRows = _exceptionRows
+        .where((row) => row.task.text.trim().isNotEmpty)
+        .map((row) => [row.timeValue, row.task.text, row.output.text, 'جديدة'])
+        .toList()
+      ..sort((left, right) => _pdfTimeSortValue(left.first).compareTo(_pdfTimeSortValue(right.first)));
+    final hasExceptionRows = exceptionRows.isNotEmpty;
+    final rows = dailyRows;
     final store = AppCustomizer.instance;
 
     pw.Widget listContent(String title, List<TextEditingController> values) => pw.Column(
@@ -1275,14 +1284,19 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'purpose': _pdfSection(store.unifiedLabel('purpose'), pw.Text(_pdfSafeText(_purpose.text.trim().isEmpty ? 'لا يوجد' : _purpose.text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'hours': _pdfSection('مواعيد المهام الرئيسية', pw.Text(_pdfSafeText('نوع الدوام: $_workType   -   الأيام: $_days   -   الفترة الأولى: ${_firstPeriod.text.trim().isEmpty ? 'لا يوجد' : _firstPeriod.text}   -   الاستراحة: ${_breakPeriod.text.trim().isEmpty ? 'لا يوجد' : _breakPeriod.text}   -   الفترة الثانية: ${_secondPeriod.text.trim().isEmpty ? 'لا يوجد' : _secondPeriod.text}   -   الاستثناء: $_exception'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'daily': _pdfSection('الجدول الزمني اليومي', _pdfScheduleTable(rows)),
-      'exception': _pdfSection('المهام الاستثنائية', _pdfScheduleTable(_exceptionRows.map((row) => [_pdfSafeText(row.timeValue), _pdfSafeText(row.task.text), _pdfSafeText(row.output.text), 'جديدة']).toList())),
       'lists': _pdfSection('التعليمات والإرشادات', pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [listContent('المسؤوليات الأساسية', _responsibilities), pw.SizedBox(height: 7), listContent('الصلاحيات وحدود المسؤولية', _authorities), pw.SizedBox(height: 7), listContent('التوصيات والتعليمات الإدارية', _instructions)])),
       'kpi': _pdfSection('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
-      'report': _pdfSection(store.unifiedLabel('report'), pw.Text(_pdfSafeText(_selectedReport == null ? 'لا يوجد' : '${_selectedReport!.title} - الإصدار ${_selectedReport!.versionNumber} - ${_selectedReport!.fieldCount} حقول (${_selectedReport!.requiredFieldCount} إلزامية)'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'notes': _pdfSection('المهام السابقة', _pdfPreviousTasksTable()),
       'approval': _pdfApprovalCards(),
     };
-    final orderedKeys = store.unifiedSectionOrder.where(store.isUnifiedVisible).where((key) => key != 'employee').where(sections.containsKey).toList();
+    if (hasExceptionRows) {
+      sections['exception'] = _pdfSection('المهام الاستثنائية', _pdfScheduleTable(exceptionRows));
+    }
+    final orderedKeys = store.unifiedSectionOrder
+        .where(store.isUnifiedVisible)
+        .where((key) => key != 'employee' && key != 'report')
+        .where(sections.containsKey)
+        .toList();
     final orderedSections = orderedKeys.map((key) => sections[key]!).toList();
     document.addPage(
       pw.MultiPage(
@@ -1386,6 +1400,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       ...rows.map((row) => row.reversed.map((value) => _pdfTableCell(value)).toList()),
     ];
     return pw.Table(
+      columnWidths: const {
+        0: pw.FixedColumnWidth(52),
+        1: pw.FlexColumnWidth(1.7),
+        2: pw.FlexColumnWidth(3.8),
+        3: pw.FixedColumnWidth(62),
+      },
       border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .6),
       children: tableRows.asMap().entries.map((entry) => pw.TableRow(decoration: entry.key == 0 ? pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue) : null, children: entry.value)).toList(),
     );
@@ -1427,10 +1447,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   pw.Widget _pdfApprovalCards() => pw.Row(
-        children: ['اعتماد المدير', 'مراجعة المحاسب', 'إدارة الموظفين']
+        textDirection: pw.TextDirection.rtl,
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: ['إدارة الموظفين', 'مراجعة المحاسب', 'اعتماد المدير']
             .map(
-              (title) => pw.Expanded(
+              (title) {
+                final identity = _pdfApprovalIdentity(title);
+                return pw.Expanded(
                 child: pw.Container(
+                  height: 98,
                   margin: const pw.EdgeInsets.symmetric(horizontal: 3),
                   decoration: pw.BoxDecoration(
                     color: PdfColor.fromHex('#F3F7FC'),
@@ -1459,26 +1484,40 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           ),
                         ),
                       ),
-                      pw.SizedBox(height: 25),
-                      pw.Container(
-                        width: 72,
-                        height: .7,
-                        color: ReportPdfTheme.officialNavy,
-                      ),
-                      pw.SizedBox(height: 5),
+                      pw.SizedBox(height: 8),
                       pw.Text(
-                        'الاسم والتوقيع',
+                        'الاسم: ${_pdfSafeText(identity.$1)}',
                         textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.center,
                         style: const pw.TextStyle(fontSize: 7),
                       ),
-                      pw.SizedBox(height: 7),
+                      pw.Text(
+                        'الصفة: ${_pdfSafeText(identity.$2)}',
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.center,
+                        style: const pw.TextStyle(fontSize: 7),
+                      ),
+                      pw.SizedBox(height: 6),
+                      pw.Container(width: 72, height: .7, color: ReportPdfTheme.officialNavy),
+                      pw.SizedBox(height: 4),
+                      pw.Text('التوقيع', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 7)),
                     ],
                   ),
                 ),
-              ),
+              );
+              },
             )
             .toList(),
       );
+
+  (String, String) _pdfApprovalIdentity(String title) {
+    final employee = _employee.text.trim().isEmpty ? 'غير محدد' : _employee.text.trim();
+    final role = _role.text.trim().isEmpty ? 'غير محدد' : _role.text.trim();
+    if (title == 'إدارة الموظفين') return (employee, role);
+    if (title == 'مراجعة المحاسب' && role.contains('محاسب')) return (employee, role);
+    if (title == 'اعتماد المدير' && (role.contains('مدير') || role.contains('صاحب'))) return (employee, role);
+    return ('غير محدد', title);
+  }
 
   pw.Widget _pdfTableCell(String value, {bool bold = false}) => pw.Padding(
     padding: const pw.EdgeInsets.all(6),
@@ -1486,7 +1525,22 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   );
 
   String _pdfSafeText(String value) {
-    return reportPdfSafeText(value);
+    final safe = reportPdfSafeText(value);
+    // تثبيت اتجاه الأقواس وعلامات الترقيم المختلطة مع العربية، مع إبقاء
+    // الأرقام المتجاورة كتلة واحدة داخل النص من اليمين إلى اليسار.
+    return safe
+        .replaceAll('(', '\u200F(\u200F')
+        .replaceAll(')', '\u200F)\u200F')
+        .replaceAllMapped(RegExp(r'\d+(?:[.:/]\d+)*'), (match) => '\u200E${match.group(0)}\u200E');
+  }
+
+  int _pdfTimeSortValue(String value) {
+    final timeParts = _splitUnifiedTimeRange(value);
+    final first = timeParts.isEmpty ? value : timeParts.first;
+    final normalized = _standardUnifiedTime(first);
+    final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(normalized);
+    if (match == null) return 24 * 60 + 1;
+    return (int.tryParse(match.group(1)!) ?? 24) * 60 + (int.tryParse(match.group(2)!) ?? 60);
   }
 
 }
