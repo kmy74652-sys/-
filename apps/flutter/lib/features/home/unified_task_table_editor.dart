@@ -1333,17 +1333,30 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final rows = dailyRows;
     final store = AppCustomizer.instance;
 
-    pw.Widget listContent(String title, List<TextEditingController> values) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Text(_pdfSafeText(title), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
-            pw.SizedBox(height: 4),
-            ...values.asMap().entries.map((entry) => pw.Padding(
+    List<pw.Widget> listContent(String title, List<TextEditingController> values) => [
+          pw.Text(
+            _pdfSafeText(title),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              color: ReportPdfTheme.officialNavy,
+            ),
+          ),
+          pw.SizedBox(height: 4),
+          ...values.asMap().entries.map(
+                (entry) => pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Text(_pdfSafeText('${entry.key + 1}. ${entry.value.text.trim().isEmpty ? 'لا يوجد' : entry.value.text.trim()}'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
-                )),
-          ],
-        );
+                  child: pw.Text(
+                    _pdfSafeText(
+                      '${entry.key + 1}. ${entry.value.text.trim().isEmpty ? 'لا يوجد' : entry.value.text.trim()}',
+                    ),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                  ),
+                ),
+              ),
+        ];
 
     List<pw.Widget> sectionParts(String title, pw.Widget child) => [
           _pdfSectionHeader(title),
@@ -1355,7 +1368,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'purpose': sectionParts(store.unifiedLabel('purpose'), pw.Text(_pdfSafeText(_purpose.text.trim().isEmpty ? 'لا يوجد' : _purpose.text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'hours': sectionParts('مواعيد المهام الرئيسية', pw.Text(_pdfSafeText('نوع الدوام: $_workType   -   الأيام: $_days   -   الفترة الأولى: ${_firstPeriod.text.trim().isEmpty ? 'لا يوجد' : _firstPeriod.text}   -   الاستراحة: ${_breakPeriod.text.trim().isEmpty ? 'لا يوجد' : _breakPeriod.text}   -   الفترة الثانية: ${_secondPeriod.text.trim().isEmpty ? 'لا يوجد' : _secondPeriod.text}   -   الاستثناء: $_exception'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'daily': sectionParts('الجدول الزمني اليومي', _pdfScheduleTable(rows)),
-      'lists': sectionParts('التعليمات والإرشادات', pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [listContent('المسؤوليات الأساسية', _responsibilities), pw.SizedBox(height: 7), listContent('الصلاحيات وحدود المسؤولية', _authorities), pw.SizedBox(height: 7), listContent('التوصيات والتعليمات الإدارية', _instructions)])),
+      'lists': [
+        _pdfSectionHeader('التعليمات والإرشادات'),
+        ...listContent('المسؤوليات الأساسية', _responsibilities),
+        pw.SizedBox(height: 7),
+        ...listContent('الصلاحيات وحدود المسؤولية', _authorities),
+        pw.SizedBox(height: 7),
+        ...listContent('التوصيات والتعليمات الإدارية', _instructions),
+        pw.SizedBox(height: 7),
+      ],
       'kpi': sectionParts('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
       'notes': sectionParts('المهام السابقة', _pdfPreviousTasksTable()),
       'approval': [_pdfApprovalCards(), pw.SizedBox(height: 7)],
