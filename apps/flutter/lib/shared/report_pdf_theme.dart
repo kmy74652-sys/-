@@ -139,7 +139,9 @@ class ReportPdfTheme {
     final url = (organizationBranding.logoUrl ?? '').trim();
     if (url.isNotEmpty) {
       try {
-        final response = await http.get(Uri.parse(url));
+        final response = await http
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 8));
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
           logo = pw.MemoryImage(response.bodyBytes);
         }
