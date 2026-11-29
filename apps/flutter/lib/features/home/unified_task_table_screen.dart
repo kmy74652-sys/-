@@ -317,6 +317,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           : RegExp('$label\\s*:\\s*([^·]+)').firstMatch(hours);
       return match?.group(1)?.trim() ?? '';
     }
+    final hoursParts = hours
+        .split('·')
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    final workDays = hoursParts.length > 1 ? hoursParts[1] : '';
 
     String? branchId = _text(task['branch_id']);
     if (branchId.isEmpty) branchId = null;
@@ -346,7 +352,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           .where((value) => value.isNotEmpty)
           .toList(),
       workType: hoursValue(''),
-      workDays: '',
+      workDays: workDays,
       weeklyException: _lineValue(description, 'الاستثناء الأسبوعي'),
       firstPeriod: hoursValue('الفترة الأولى'),
       breakPeriod: hoursValue('الاستراحة'),

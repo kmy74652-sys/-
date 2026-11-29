@@ -1368,7 +1368,13 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Widget _officialTableCard(List<Map<String, dynamic>> tasks) {
-    final firstDescription = '${tasks.first['description'] ?? ''}';
+    // قد يكون أول سجل تقريرًا قديمًا لا يحتوي بيانات الجدول الموحد،
+    // بينما توجد البيانات كاملة في سجل آخر للموظف نفسه.
+    final sourceTask = tasks.firstWhere(
+      (task) => '${task['description'] ?? ''}'.contains('الجدول الموحد الرسمي:'),
+      orElse: () => tasks.first,
+    );
+    final firstDescription = '${sourceTask['description'] ?? ''}';
     String value(String label) {
       final line = firstDescription.split('\n').firstWhere(
         (item) => item.startsWith('$label:'),
