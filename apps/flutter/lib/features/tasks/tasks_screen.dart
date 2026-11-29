@@ -181,7 +181,11 @@ class _TasksScreenState extends State<TasksScreen>
         rows.addAll(List<Map<String, dynamic>>.from(page));
         if (page.length < 500) break;
       }
-        _tasks = rows;
+        // التقارير القديمة التي أُنشئت قبل فصل مصمم التقارير كانت تُحفظ
+        // كسجلات داخل tasks. لا نعرضها كمهمات، مع إبقاء السجلات في القاعدة
+        // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
+        final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
+        _tasks = _deduplicateVisibleTasks(visibleRows);
         _reportByTask.clear();
         if (rows.isNotEmpty) {
           final ids = rows.map((row) => '${row['id']}').toList();
@@ -221,6 +225,47 @@ class _TasksScreenState extends State<TasksScreen>
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  bool _isStandaloneReportTask(Map<String, dynamic> task) {
+    final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+    final description = '${task['description'] ?? ''}'.trim();
+    if (description.contains('الجدول الموحد الرسمي:') ||
+        title.startsWith('الجدول الموحد -')) {
+      return false;
+    }
+    return title.startsWith('تقرير') ||
+        title.startsWith('report') ||
+        (task['report_required'] == true &&
+            task['report_form_snapshot_id'] == null &&
+            description.contains('يرجى تعبئة التقرير'));
+  }
+
+  List<Map<String, dynamic>> _deduplicateVisibleTasks(
+      List<Map<String, dynamic>> tasks) {
+    final byKey = <String, Map<String, dynamic>>{};
+    for (final task in tasks) {
+      final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+      final assigned = '${task['assigned_to'] ?? ''}';
+      final due = '${task['due_at'] ?? ''}'.split('T').first;
+      final description = '${task['description'] ?? ''}';
+      final unified = description.contains('الجدول الموحد الرسمي:');
+      final key = '$assigned|$due|$title';
+      final current = byKey[key];
+      if (current == null) {
+        byKey[key] = task;
+        continue;
+      }
+      final currentDescription = '${current['description'] ?? ''}';
+      final currentUnified = currentDescription.contains('الجدول الموحد الرسمي:');
+      final incomingUpdated = '${task['updated_at'] ?? task['created_at'] ?? ''}';
+      final currentUpdated = '${current['updated_at'] ?? current['created_at'] ?? ''}';
+      if ((unified && !currentUnified) ||
+          (unified == currentUnified && incomingUpdated.compareTo(currentUpdated) > 0)) {
+        byKey[key] = task;
+      }
+    }
+    return byKey.values.toList();
   }
 
   Future<void> _loadTaskEditIdentity() async {
