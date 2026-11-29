@@ -88,11 +88,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     _secondPeriod.text = draft.secondPeriod;
     _reportTemplateId = draft.reportTemplateId;
     _reportVersionId = draft.reportVersionId;
-    _reportMode = !draft.reportRequired
-        ? 'none'
-        : draft.reportVersionId != null
-            ? 'ready'
-            : 'auto';
+    _reportMode = draft.reportMode != 'auto'
+        ? draft.reportMode
+        : !draft.reportRequired
+            ? 'none'
+            : draft.reportVersionId != null
+                ? 'ready'
+                : 'auto';
     _customReportSchemas
       ..clear()
       ..addAll(draft.reportSchemasByTask.map(
@@ -444,6 +446,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         {'key': 'actual_result', 'label': 'النتيجة الفعلية', 'type': 'textarea', 'required': true},
         {'key': 'execution_status', 'label': 'حالة التنفيذ', 'type': 'select', 'required': true, 'options': ['مكتملة', 'مكتملة جزئيًا', 'تعذر التنفيذ']},
       ];
+  List<Map<String, dynamic>> _generalSchemaFor(UnifiedTaskRowData row) =>
+      _customReportSchemas[unifiedTaskReportKey(row)] ??
+      [
+        {'key': 'execution_status', 'label': 'حالة التنفيذ', 'type': 'select', 'required': true, 'options': ['مكتملة', 'قيد التنفيذ', 'مكتملة جزئيًا', 'تعذر التنفيذ']},
+        {'key': 'actual_result', 'label': 'النتيجة الفعلية', 'type': 'textarea', 'required': true},
+        {'key': 'notes', 'label': 'ملاحظات مختصرة', 'type': 'textarea', 'required': false},
+        {'key': 'attachments', 'label': 'المرفقات', 'type': 'attachment', 'required': false},
+      ];
+  List<Map<String, dynamic>> _selectedReportSchemaFor(UnifiedTaskRowData row) =>
+      _reportMode == 'general' ? _generalSchemaFor(row) : _automaticSchemaFor(row);
 
   Widget _reportSelector() {
     final selected = _selectedReport;
@@ -462,6 +474,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
+              const DropdownMenuItem(value: 'general', child: Text('تقرير عام مختصر')),
               if (widget.reports.isEmpty)
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
@@ -475,6 +488,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 setState(() { _reportMode = 'none'; _reportVersionId = null; _reportTemplateId = null; });
               } else if (value == 'auto') {
                 setState(() { _reportMode = 'auto'; _reportVersionId = null; _reportTemplateId = null; });
+              } else if (value == 'general') {
+                setState(() { _reportMode = 'general'; _reportVersionId = null; _reportTemplateId = null; });
               } else if (value.startsWith('ready:')) {
                 final versionId = value.substring('ready:'.length);
                 final item = widget.reports.firstWhere((item) => item.versionId == versionId);
@@ -486,6 +501,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           Text(
             _reportMode == 'none'
                 ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
+                : _reportMode == 'general'
+                    ? 'سيُنشئ النظام نموذجًا موحّدًا مختصرًا لكل مهمة في الجدول: الحالة والنتيجة والملاحظات والمرفقات.'
                 : _reportMode == 'ready'
                     ? 'سيستخدم الموظف القالب الجاهز المحدد أعلاه.'
                     : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
@@ -511,17 +528,97 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ),
           ],
           if (tasks.isNotEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: () => _previewAutomaticReport(tasks),
-                icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('معاينة وتعديل تقرير المهمة قبل الإرسال'),
-              ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              textDirection: TextDirection.rtl,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => _previewAutomaticReport(tasks),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(_reportMode == 'general' ? 'معاينة التقرير العام المختصر' : 'معاينة وتعديل تقرير المهمة قبل الإرسال'),
+                ),
+                if (_reportMode == 'general')
+                  OutlinedButton.icon(
+                    onPressed: () => _shareGeneralReportPdf(tasks),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('تصدير PDF / مشاركة واتساب'),
+                  ),
+              ],
             ),
         ],
       ),
     );
+  }
+
+  Future<void> _shareGeneralReportPdf(List<UnifiedTaskRowData> tasks) async {
+    try {
+      final reportTheme = await ReportPdfTheme.load();
+      final regularFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+      final boldFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Bold.ttf');
+      final font = pw.Font.ttf(regularFontData);
+      final boldFont = pw.Font.ttf(boldFontData);
+      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme(base: font, bold: boldFont));
+      final texts = _UnifiedPdfTexts(
+        arabicOrganization: reportTheme.settings.reportCompanyName,
+        englishOrganization: reportTheme.settings.reportEnglishCompanyName,
+        title: 'التقرير العام المختصر للمهام',
+        footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'NEXORA' : reportTheme.settings.reportFooterText,
+      );
+      final reportFields = _generalSchemaFor(tasks.first)
+          .map((field) => '${field['label'] ?? 'حقل'}${field['required'] == true ? ' (إلزامي)' : ''}')
+          .join('، ');
+      final rows = tasks.map((row) => <String>[
+            row.task,
+            row.appointmentDate.isEmpty ? 'غير محدد' : row.appointmentDate,
+            row.time.isEmpty ? 'غير محدد' : row.time,
+            row.priority,
+          ]).toList();
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.fromLTRB(28, 24, 28, 34),
+          build: (context) => [
+            _classicPdfHeader(reportTheme, texts),
+            pw.SizedBox(height: 9),
+            _pdfSection('ملخص التقرير', pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                _pdfTableCell('عدد المهام: ${tasks.length}'),
+                _pdfTableCell('حقول التقرير الموحد: $reportFields'),
+              ],
+            )),
+            pw.SizedBox(height: 9),
+            _pdfSection('المهام الموجودة في الجدول الموحد', pw.Table(
+              border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .6),
+              children: [
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
+                  children: ['المهمة', 'التاريخ', 'الوقت', 'الأولوية']
+                      .map((value) => _pdfTableCell(value, bold: true))
+                      .toList(),
+                ),
+                ...rows.map((row) => pw.TableRow(
+                      children: row.reversed.map(_pdfTableCell).toList(),
+                    )),
+              ],
+            )),
+          ],
+          footer: (context) => reportTheme.footer(context, texts.footer),
+        ),
+      );
+      await Printing.sharePdf(
+        bytes: await document.save(),
+        filename: 'التقرير-العام-المختصر-للمهام.pdf',
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تصدير التقرير العام: $error', textAlign: TextAlign.right)),
+        );
+      }
+    }
   }
 
   Future<void> _previewAutomaticReport(List<UnifiedTaskRowData> tasks) async {
@@ -531,7 +628,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final row = tasks[selectedIndex];
-          final schema = _automaticSchemaFor(row)
+          final schema = _selectedReportSchemaFor(row)
               .map((field) => <String, dynamic>{
                     ...field,
                     if (field['options'] is List) 'options': [...field['options'] as List],
@@ -1101,6 +1198,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             .toList(),
         reportTemplateId: _reportTemplateId,
         reportVersionId: _reportVersionId,
+        reportMode: _reportMode,
         reportRequired: _reportMode != 'none',
         priority: 'normal',
         reportSchemasByTask: reportSchemasByTask,
@@ -1550,6 +1648,7 @@ class UnifiedTaskTableDraft {
     required this.reportSchemasByTask,
     this.reportTemplateId,
     this.reportVersionId,
+    this.reportMode = 'auto',
     this.reportRequired = true,
     this.priority = 'normal',
   });
@@ -1560,6 +1659,7 @@ class UnifiedTaskTableDraft {
   final List<String> responsibilities, authorities, instructions, kpis;
   final Map<String, List<Map<String, dynamic>>> reportSchemasByTask;
   final String? reportTemplateId, reportVersionId;
+  final String reportMode;
   final bool reportRequired;
   final String priority;
 }

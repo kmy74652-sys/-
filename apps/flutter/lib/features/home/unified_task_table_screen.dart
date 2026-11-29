@@ -947,6 +947,34 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return fields.length <= 30 ? fields : fields.take(30).toList();
   }
 
+  List<Map<String, dynamic>> _generalReportSchema(UnifiedTaskRowData row) => [
+        {
+          'key': 'execution_status',
+          'label': 'حالة التنفيذ',
+          'type': 'select',
+          'required': true,
+          'options': ['مكتملة', 'قيد التنفيذ', 'مكتملة جزئيًا', 'تعذر التنفيذ'],
+        },
+        {
+          'key': 'actual_result',
+          'label': 'النتيجة الفعلية',
+          'type': 'textarea',
+          'required': true,
+        },
+        {
+          'key': 'notes',
+          'label': 'ملاحظات مختصرة',
+          'type': 'textarea',
+          'required': false,
+        },
+        {
+          'key': 'attachments',
+          'label': 'المرفقات',
+          'type': 'attachment',
+          'required': false,
+        },
+      ];
+
   Future<void> _send(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
     if (organizationId == null || organizationId.isEmpty) {
@@ -1041,6 +1069,15 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             'التعليمات: ${draft.instructions.join('، ')}',
           if (draft.kpis.isNotEmpty) 'مؤشرات الأداء: ${draft.kpis.join('؛ ')}',
         ].join('\n');
+        final reportSchema = draft.reportMode == 'general'
+            ? _generalReportSchema(row)
+            : (draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
+                _automaticReportSchema(
+                  row,
+                  purpose: draft.purpose,
+                  instructions: draft.instructions,
+                  kpis: draft.kpis,
+                ));
         await _db.rpc('create_task_with_report_form', params: {
           'p_organization_id': organizationId,
           'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
@@ -1057,15 +1094,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
               draft.reportRequired ? draft.reportVersionId : null,
           'p_report_required': draft.reportRequired,
           'p_idempotency_key': dispatchKey,
-          'p_report_schema': draft.reportRequired
-              ? (draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
-                  _automaticReportSchema(
-                    row,
-                    purpose: draft.purpose,
-                    instructions: draft.instructions,
-                    kpis: draft.kpis,
-                  ))
-              : null,
+          'p_report_schema': draft.reportRequired ? reportSchema : null,
         });
         _successfulDispatches.add(dispatchKey);
       }
