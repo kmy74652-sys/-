@@ -1347,12 +1347,32 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ...values.asMap().entries.map(
                 (entry) => pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Text(
-                    _pdfSafeText(
-                      '${entry.key + 1}. ${entry.value.text.trim().isEmpty ? 'لا يوجد' : entry.value.text.trim()}',
-                    ),
+                  child: pw.Row(
                     textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.SizedBox(
+                        width: 22,
+                        child: pw.Text(
+                          '${entry.key + 1}.',
+                          textDirection: pw.TextDirection.ltr,
+                          textAlign: pw.TextAlign.right,
+                          style: const pw.TextStyle(fontSize: 9),
+                        ),
+                      ),
+                      pw.SizedBox(width: 4),
+                      pw.Expanded(
+                        child: pw.Text(
+                          _pdfSafeText(
+                            entry.value.text.trim().isEmpty
+                                ? 'لا يوجد'
+                                : entry.value.text.trim(),
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.right,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1549,7 +1569,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         children: ['إدارة الموظفين', 'مراجعة المحاسب', 'اعتماد المدير']
             .map(
               (title) {
-                final identity = _pdfApprovalIdentity(title);
                 return pw.Expanded(
                 child: pw.Container(
                   height: 98,
@@ -1581,23 +1600,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           ),
                         ),
                       ),
-                      pw.SizedBox(height: 8),
-                      pw.Text(
-                        'الاسم: ${_pdfSafeText(identity.$1)}',
-                        textDirection: pw.TextDirection.rtl,
-                        textAlign: pw.TextAlign.center,
-                        style: const pw.TextStyle(fontSize: 7),
-                      ),
-                      pw.Text(
-                        'الصفة: ${_pdfSafeText(identity.$2)}',
-                        textDirection: pw.TextDirection.rtl,
-                        textAlign: pw.TextAlign.center,
-                        style: const pw.TextStyle(fontSize: 7),
-                      ),
-                      pw.SizedBox(height: 6),
-                      pw.Container(width: 72, height: .7, color: ReportPdfTheme.officialNavy),
-                      pw.SizedBox(height: 4),
-                      pw.Text('التوقيع', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 7)),
                     ],
                   ),
                 ),
@@ -1606,15 +1608,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             )
             .toList(),
       );
-
-  (String, String) _pdfApprovalIdentity(String title) {
-    final employee = _employee.text.trim().isEmpty ? 'غير محدد' : _employee.text.trim();
-    final role = _role.text.trim().isEmpty ? 'غير محدد' : _role.text.trim();
-    if (title == 'إدارة الموظفين') return (employee, role);
-    if (title == 'مراجعة المحاسب' && role.contains('محاسب')) return (employee, role);
-    if (title == 'اعتماد المدير' && (role.contains('مدير') || role.contains('صاحب'))) return (employee, role);
-    return ('غير محدد', title);
-  }
 
   pw.Widget _pdfTableCell(String value, {bool bold = false}) => pw.Padding(
     padding: const pw.EdgeInsets.all(6),
