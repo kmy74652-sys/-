@@ -170,7 +170,7 @@ jobs:
 
   build-appbundle:
     name: Build release Android App Bundle
-    needs: analyze-and-test
+    needs: build-apk
     runs-on: ubuntu-24.04
     defaults:
       run:
