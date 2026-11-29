@@ -9,7 +9,6 @@ import 'package:printing/printing.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
-import '../../shared/ui_labels.dart';
 
 typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
   UnifiedTaskRowData row,
@@ -1347,32 +1346,34 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ...values.asMap().entries.map(
                 (entry) => pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Row(
+                  child: pw.Directionality(
                     textDirection: pw.TextDirection.rtl,
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.SizedBox(
-                        width: 22,
-                        child: pw.Text(
-                          '${entry.key + 1}.',
-                          textDirection: pw.TextDirection.ltr,
-                          textAlign: pw.TextAlign.right,
-                          style: const pw.TextStyle(fontSize: 9),
-                        ),
-                      ),
-                      pw.SizedBox(width: 4),
-                      pw.Expanded(
-                        child: pw.Text(
-                          _pdfSafeText(
-                            entry.value.text.trim().isEmpty
-                                ? 'لا يوجد'
-                                : entry.value.text.trim(),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.SizedBox(
+                          width: 22,
+                          child: pw.Text(
+                            '${entry.key + 1}.',
+                            textDirection: pw.TextDirection.ltr,
+                            textAlign: pw.TextAlign.right,
+                            style: const pw.TextStyle(fontSize: 9),
                           ),
-                          textDirection: pw.TextDirection.rtl,
-                          textAlign: pw.TextAlign.right,
                         ),
-                      ),
-                    ],
+                        pw.SizedBox(width: 4),
+                        pw.Expanded(
+                          child: pw.Text(
+                            _pdfSafeText(
+                              entry.value.text.trim().isEmpty
+                                  ? 'لا يوجد'
+                                  : entry.value.text.trim(),
+                            ),
+                            textDirection: pw.TextDirection.rtl,
+                            textAlign: pw.TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
