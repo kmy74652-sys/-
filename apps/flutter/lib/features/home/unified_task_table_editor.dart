@@ -1690,14 +1690,24 @@ String _displayUnifiedTime(String value) {
 String normalizeUnifiedTaskPriority(Object? value) {
   switch ('$value'.trim().toLowerCase()) {
     case 'low':
+    case 'منخفض':
+    case 'منخفضة':
       return 'low';
     case 'high':
     case 'important':
+    case 'عال':
+    case 'عالية':
+    case 'مرتفع':
+    case 'مرتفعة':
       return 'high';
     case 'urgent':
     case 'critical':
+    case 'عاجل':
+    case 'عاجلة':
       return 'urgent';
     case 'normal':
+    case 'عادي':
+    case 'عادية':
       return 'normal';
     default:
       return 'normal';

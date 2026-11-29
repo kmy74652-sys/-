@@ -1368,12 +1368,33 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Widget _officialTableCard(List<Map<String, dynamic>> tasks) {
-    // قد يكون أول سجل تقريرًا قديمًا لا يحتوي بيانات الجدول الموحد،
-    // بينما توجد البيانات كاملة في سجل آخر للموظف نفسه.
-    final sourceTask = tasks.firstWhere(
-      (task) => '${task['description'] ?? ''}'.contains('الجدول الموحد الرسمي:'),
-      orElse: () => tasks.first,
-    );
+    // قد يكون أول سجل تقريرًا قديمًا أو صفًا مختصرًا لا يحتوي بيانات الجدول
+    // الموحد، بينما توجد البيانات الكاملة في سجل آخر للموظف نفسه. اختر السجل
+    // الذي يحتوي أكبر عدد من الحقول الإدارية والدوام بدل الاعتماد على الترتيب.
+    int completeness(Map<String, dynamic> task) {
+      final description = '${task['description'] ?? ''}';
+      const labels = [
+        'الجدول الموحد الرسمي:',
+        'المسمى الوظيفي:',
+        'الفرع:',
+        'تاريخ بدء التطبيق:',
+        'الهدف من الوظيفة:',
+        'ساعات الدوام:',
+        'المسؤوليات:',
+        'الصلاحيات:',
+        'التوصيات الإدارية:',
+        'التعليمات:',
+        'مؤشرات الأداء:',
+        'ملاحظات وتعليمات إضافية:',
+      ];
+      return labels.where(description.contains).length * 10 +
+          (description.contains('الفترة الأولى:') ? 3 : 0) +
+          (description.contains('الاستراحة:') ? 2 : 0) +
+          (description.contains('الفترة الثانية:') ? 2 : 0);
+    }
+    final orderedSources = [...tasks]
+      ..sort((a, b) => completeness(b).compareTo(completeness(a)));
+    final sourceTask = orderedSources.isEmpty ? <String, dynamic>{} : orderedSources.first;
     final firstDescription = '${sourceTask['description'] ?? ''}';
     String value(String label) {
       final line = firstDescription.split('\n').firstWhere(

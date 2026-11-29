@@ -369,7 +369,29 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   UnifiedTaskTableDraft _draftFromEmployeeTasks(
       List<Map<String, dynamic>> tasks) {
-    final first = _draftFromExistingTask(tasks.first);
+    int completeness(Map<String, dynamic> task) {
+      final description = _text(task['description']);
+      const labels = [
+        'المسمى الوظيفي:',
+        'الفرع:',
+        'تاريخ بدء التطبيق:',
+        'الهدف من الوظيفة:',
+        'ساعات الدوام:',
+        'المسؤوليات:',
+        'الصلاحيات:',
+        'التوصيات الإدارية:',
+        'التعليمات:',
+        'مؤشرات الأداء:',
+        'ملاحظات وتعليمات إضافية:',
+      ];
+      return labels.where(description.contains).length * 10 +
+          (description.contains('الفترة الأولى:') ? 3 : 0) +
+          (description.contains('الاستراحة:') ? 2 : 0) +
+          (description.contains('الفترة الثانية:') ? 2 : 0);
+    }
+    final source = [...tasks]
+      ..sort((a, b) => completeness(b).compareTo(completeness(a)));
+    final first = _draftFromExistingTask(source.first);
     final rows = tasks
         .map(_draftFromExistingTask)
         .expand((draft) => draft.rows)
