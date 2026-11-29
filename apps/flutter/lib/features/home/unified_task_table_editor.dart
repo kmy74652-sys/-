@@ -1435,29 +1435,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ),
         ),
       );
-  pw.Widget _pdfSection(String title, pw.Widget child) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Container(
-            color: ReportPdfTheme.officialNavy,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: pw.Text(
-              _pdfSafeText(title),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                fontSize: 10,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-              ),
-            ),
-          ),
-          pw.SizedBox(height: 7),
-          child,
-          pw.SizedBox(height: 2),
-        ],
-      );
-
   pw.Widget _pdfInfoTable() {
     final store = AppCustomizer.instance;
     final fields = <String, String>{
