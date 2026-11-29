@@ -493,7 +493,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   Future<void> _updateSelectedEmployeeTasks(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
-    if (organizationId == null || _selectedEmployeeTasks.isEmpty) return;
+    if (organizationId == null) return;
     for (var index = 0;
         index < _selectedEmployeeTasks.length && index < draft.rows.length;
         index++) {
@@ -502,7 +502,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       await _db.rpc('admin_update_unified_task', params: {
         'p_organization_id': organizationId,
         'p_task_id': task['id'],
-        'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
+        'p_title': _dispatchTitle(row.task),
         'p_description': _descriptionForRow(draft, row),
         'p_due_at': _dueForRow(
           row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
@@ -514,6 +514,18 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         'p_role_code': _roleCode(draft.role),
         'p_priority': normalizeUnifiedTaskPriority(row.priority),
       });
+    }
+    final existingCount = _selectedEmployeeTasks.length;
+    if (draft.rows.length > existingCount) {
+      final newRows = draft.rows.skip(existingCount).toList();
+      await _send(
+        _copyDraftWithRows(
+          draft,
+          newRows,
+          // لا ننشئ تقريرًا عامًا ثانيًا عند إضافة صفوف إلى جدول قائم.
+          reportMode: draft.reportMode == 'general' ? 'auto' : draft.reportMode,
+        ),
+      );
     }
     if (!mounted) return;
     setState(() {
@@ -530,6 +542,38 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       );
     }
   }
+
+  UnifiedTaskTableDraft _copyDraftWithRows(
+    UnifiedTaskTableDraft draft,
+    List<UnifiedTaskRowData> rows, {
+    String? reportMode,
+  }) => UnifiedTaskTableDraft(
+        employee: draft.employee,
+        employeeUserId: draft.employeeUserId,
+        role: draft.role,
+        branch: draft.branch,
+        branchId: draft.branchId,
+        startDate: draft.startDate,
+        purpose: draft.purpose,
+        reportNotes: draft.reportNotes,
+        rows: rows,
+        responsibilities: draft.responsibilities,
+        authorities: draft.authorities,
+        instructions: draft.instructions,
+        workType: draft.workType,
+        workDays: draft.workDays,
+        weeklyException: draft.weeklyException,
+        firstPeriod: draft.firstPeriod,
+        breakPeriod: draft.breakPeriod,
+        secondPeriod: draft.secondPeriod,
+        kpis: draft.kpis,
+        reportSchemasByTask: draft.reportSchemasByTask,
+        reportTemplateId: draft.reportTemplateId,
+        reportVersionId: draft.reportVersionId,
+        reportMode: reportMode ?? draft.reportMode,
+        reportRequired: draft.reportRequired,
+        priority: draft.priority,
+      );
 
   String _descriptionForRow(
           UnifiedTaskTableDraft draft, UnifiedTaskRowData row) =>
