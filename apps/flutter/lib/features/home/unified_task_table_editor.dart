@@ -1333,13 +1333,17 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final store = AppCustomizer.instance;
 
     List<pw.Widget> listContent(String title, List<TextEditingController> values) => [
-          pw.Text(
-            _pdfSafeText(title),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold,
-              color: ReportPdfTheme.officialNavy,
+          pw.Container(
+            width: double.infinity,
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              _pdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: ReportPdfTheme.officialNavy,
+              ),
             ),
           ),
           pw.SizedBox(height: 4),
