@@ -1543,7 +1543,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   pw.Widget _pdfApprovalCards() => pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        // لا تستخدم stretch هنا: MultiPage يمرر ارتفاعًا غير محدود للصف،
+        // ومع Expanded ينتقل Infinity إلى البطاقات. الارتفاع ثابت داخل كل بطاقة.
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: ['إدارة الموظفين', 'مراجعة المحاسب', 'اعتماد المدير']
             .map(
               (title) {
