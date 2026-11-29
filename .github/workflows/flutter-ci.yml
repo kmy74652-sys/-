@@ -11,7 +11,8 @@ on:
     paths:
       - 'apps/flutter/**'
       - '.github/workflows/flutter-ci.yml'
-  workflow_dispatch:
+  # التشغيل تلقائي مع كل commit؛ لا نستخدم تشغيلًا يدويًا موازيًا حتى لا
+  # يلغي أحد التشغيلين الآخر بسبب cancel-in-progress.
 
 permissions:
   contents: read
