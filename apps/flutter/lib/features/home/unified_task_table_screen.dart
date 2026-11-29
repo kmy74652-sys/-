@@ -837,11 +837,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           config: const {'formula': '{sales_total} / {invoice_count}'});
       add('sales_evidence', 'كشف أو صورة المبيعات', 'attachment');
     }
-    if (_hasKeyword(text, ['حضور', 'انصراف', 'دوام', 'تأخير'])) {
+    final isEmployeePresenceTask =
+        _hasKeyword(text, ['حضور', 'انصراف', 'دوام', 'تأخير', 'غياب']) ||
+        (_hasKeyword(text, ['موظف', 'موظفين', 'عامل', 'عمال']) &&
+            _hasKeyword(text, ['موجود', 'موجودين', 'متواجد', 'متواجدين', 'تواجد', 'حاضر', 'حاضرين', 'غائب', 'غياب']));
+    if (isEmployeePresenceTask) {
       add('attendance_time', 'وقت الحضور', 'text', required: true);
       add('departure_time', 'وقت الانصراف', 'text');
       add('attendance_status', 'حالة الحضور', 'select',
           required: true, options: ['حاضر', 'متأخر', 'غائب', 'خروج مبكر']);
+      if (_hasKeyword(text, ['موظف', 'موظفين', 'عامل', 'عمال'])) {
+        add('present_employee_count', 'عدد الموظفين الحاضرين', 'number', required: true);
+        add('absent_employee_names', 'أسماء الموظفين الغائبين', 'textarea');
+        add('presence_verification', 'إثبات التواجد', 'attachment');
+      }
       add('delay_reason', 'سبب التأخير', 'textarea');
       add('attendance_evidence', 'إثبات الحضور', 'attachment');
     }
