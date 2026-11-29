@@ -726,6 +726,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return 'unified:$organizationId:${hash.toRadixString(16).padLeft(8, '0')}';
   }
 
+  String _dispatchTitle(String role, String task) {
+    const maxLength = 200;
+    final prefix = 'الجدول الموحد - ${role.trim()} · ';
+    final cleanTask = task.trim();
+    final available = maxLength - prefix.runes.length;
+    if (available <= 0) {
+      return prefix.runes.take(maxLength).map(String.fromCharCode).join();
+    }
+    final taskRunes = cleanTask.runes.toList();
+    if (taskRunes.length <= available) return '$prefix$cleanTask';
+    final shortened = String.fromCharCodes(taskRunes.take(available - 1));
+    return '$prefix$shortened…';
+  }
+
   Future<bool> _dispatchAlreadyExists(String key) async {
     final rows = await _db
         .from('tasks')
@@ -1191,7 +1205,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             : draft.reportRequired;
         final commonParams = <String, dynamic>{
           'p_organization_id': organizationId,
-          'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
+          'p_title': _dispatchTitle(draft.role, row.task),
           'p_description': description,
           'p_due_at': due.toIso8601String(),
           'p_priority': normalizeUnifiedTaskPriority(row.priority),
