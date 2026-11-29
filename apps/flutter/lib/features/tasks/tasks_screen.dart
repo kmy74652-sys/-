@@ -1199,6 +1199,7 @@ class _TasksScreenState extends State<TasksScreen>
           'p_title': values['title'],
           'p_description': description,
           'p_due_at': null,
+          'p_priority': task is Map ? '${task['priority'] ?? 'normal'}' : 'normal',
         },
       );
       await _load();
