@@ -599,12 +599,13 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
   if (!branchResult.data) return response({ error: 'branch_not_found' }, 400);
 
   const syntheticEmail = `employee-${owner.institutionId}-${employeeNo}@employee.invalid`;
-  const { data: authData, error: authError } = await clients.adminClient.auth.admin.createUser({
-    email: syntheticEmail,
+  const createAuthUser = (email: string) => clients.adminClient.auth.admin.createUser({
+    email,
     password: randomReplacementPassword(),
     email_confirm: true,
     user_metadata: { employee_no: employeeNo, organization_id: owner.institutionId },
   });
+  const { data: authData, error: authError } = await createAuthUser(syntheticEmail);
   let authUser = authData.user;
   let createdAuthUser = Boolean(authUser);
   if (!authUser && authError && !isAuthEmailConflict(authError)) {
@@ -618,7 +619,24 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
   if (!authUser && authError && isAuthEmailConflict(authError)) {
     const existingAuth = await findAuthUserByEmail(clients.adminClient, syntheticEmail);
     if (existingAuth.error) return response({ error: 'employee_auth_lookup_failed' }, 503);
-    if (!existingAuth.user) return response({ error: 'employee_auth_create_failed' }, 400);
+    if (!existingAuth.user) {
+      // Auth can retain an orphaned identity after a previous incomplete delete.
+      // The admin user list cannot return such a record, but createUser still
+      // rejects the original email. Use a deterministic recovery alias so the
+      // employee can be created without deleting or overwriting any Auth data.
+      const recoveryEmail = `employee-${owner.institutionId}-${employeeNo}-recovery@employee.invalid`;
+      const recovery = await createAuthUser(recoveryEmail);
+      authUser = recovery.data.user;
+      if (!authUser) {
+        console.error('employee_auth_orphan_recovery_failed', {
+          code: recovery.error?.code ?? null,
+          status: recovery.error?.status ?? null,
+          message: recovery.error?.message ?? 'unknown',
+        });
+        return response({ error: 'employee_auth_provider_failed' }, 503);
+      }
+      createdAuthUser = true;
+    } else {
     const { data: linkedMembership, error: linkedMembershipError } = await clients.adminClient
       .from('organization_memberships')
       .select('id,organization_id,employee_no')
@@ -657,6 +675,7 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
     } else {
       authUser = existingAuth.user;
       createdAuthUser = false;
+    }
     }
   }
   if (!authUser) return response({ error: 'employee_auth_create_failed' }, 400);
