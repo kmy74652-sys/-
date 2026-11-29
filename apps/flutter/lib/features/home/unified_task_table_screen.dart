@@ -1019,6 +1019,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'options': ['مكتملة', 'قيد التنفيذ', 'مكتملة جزئيًا', 'تعذر التنفيذ'],
         },
         {
+          'key': 'all_tasks_results',
+          'label': 'نتائج تنفيذ جميع المهام',
+          'type': 'textarea',
+          'required': true,
+        },
+        {
           'key': 'actual_result',
           'label': 'النتيجة الفعلية',
           'type': 'textarea',
@@ -1083,7 +1089,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     for (final member in selected) {
       final userId = member['user_id']?.toString();
       if (userId == null || userId.isEmpty) continue;
-      for (final row in draft.rows) {
+      for (final rowEntry in draft.rows.asMap().entries) {
+        final rowIndex = rowEntry.key;
+        final row = rowEntry.value;
+        final isGeneralReportHost = draft.reportMode == 'general' && rowIndex == 0;
         final due = _dueForRow(
           row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
           row.time,
@@ -1109,9 +1118,17 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           skippedDuplicateCount++;
           continue;
         }
+        final allTasksSummary = draft.rows.asMap().entries.map((entry) {
+          final task = entry.value;
+          return '${entry.key + 1}. ${task.task} | الموعد: ${task.appointmentDate.isEmpty ? draft.startDate : task.appointmentDate} | الوقت: ${task.time.isEmpty ? 'غير محدد' : task.time} | المخرج: ${task.output.isEmpty ? '—' : task.output}';
+        }).join('\n');
         final description = [
           'الجدول الموحد الرسمي: ${draft.role}',
           'صف الجدول: ${row.time.isEmpty ? 'غير محدد' : row.time} | ${row.task} | ${row.output.isEmpty ? '—' : row.output}',
+          if (isGeneralReportHost) ...[
+            'هذا تقرير واحد شامل لجميع مهام الجدول الموحد، وليس تقريرًا مستقلًا لكل مهمة.',
+            'المهام المشمولة في التقرير العام:\n$allTasksSummary',
+          ],
           if (row.extras.isNotEmpty)
             'الأعمدة الإضافية: ${row.extras.entries.map((entry) => '${entry.key}: ${entry.value.isEmpty ? '—' : entry.value}').join(' · ')}',
           'المسمى الوظيفي: ${draft.role}',
@@ -1141,7 +1158,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                   instructions: draft.instructions,
                   kpis: draft.kpis,
                 ));
-        await _db.rpc('create_task_with_report_form', params: {
+        final reportRequired = draft.reportMode == 'general'
+            ? isGeneralReportHost
+            : draft.reportRequired;
+        final commonParams = <String, dynamic>{
           'p_organization_id': organizationId,
           'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
           'p_description': description,
@@ -1151,14 +1171,24 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_role_code': roleCode,
           'p_template_id': draft.reportTemplateId,
           'p_assigned_to': userId,
-          'p_report_template_id':
-              draft.reportRequired ? draft.reportTemplateId : null,
-          'p_report_version_id':
-              draft.reportRequired ? draft.reportVersionId : null,
-          'p_report_required': draft.reportRequired,
-          'p_idempotency_key': dispatchKey,
-          'p_report_schema': draft.reportRequired ? reportSchema : null,
-        });
+        };
+        if (!reportRequired) {
+          await _db.rpc('create_task_with_report_form', params: {
+            ...commonParams,
+            'p_report_template_id': null,
+            'p_report_version_id': null,
+            'p_report_required': false,
+          });
+        } else {
+          await _db.rpc('create_task_with_report_form', params: {
+            ...commonParams,
+            'p_report_template_id': reportRequired ? draft.reportTemplateId : null,
+            'p_report_version_id': reportRequired ? draft.reportVersionId : null,
+            'p_report_required': reportRequired,
+            'p_idempotency_key': dispatchKey,
+            'p_report_schema': reportRequired ? reportSchema : null,
+          });
+        }
         _successfulDispatches.add(dispatchKey);
       }
     }

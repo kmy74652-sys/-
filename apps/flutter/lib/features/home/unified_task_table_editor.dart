@@ -449,6 +449,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       _customReportSchemas[unifiedTaskReportKey(row)] ??
       [
         {'key': 'execution_status', 'label': 'حالة التنفيذ', 'type': 'select', 'required': true, 'options': ['مكتملة', 'قيد التنفيذ', 'مكتملة جزئيًا', 'تعذر التنفيذ']},
+        {'key': 'all_tasks_results', 'label': 'نتائج تنفيذ جميع المهام', 'type': 'textarea', 'required': true},
         {'key': 'actual_result', 'label': 'النتيجة الفعلية', 'type': 'textarea', 'required': true},
         {'key': 'notes', 'label': 'ملاحظات مختصرة', 'type': 'textarea', 'required': false},
         {'key': 'attachments', 'label': 'المرفقات', 'type': 'attachment', 'required': false},
@@ -501,7 +502,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             _reportMode == 'none'
                 ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
                 : _reportMode == 'general'
-                    ? 'سيُنشئ النظام نموذجًا موحّدًا مختصرًا لكل مهمة في الجدول: الحالة والنتيجة والملاحظات والمرفقات.'
+                    ? 'سيُنشئ النظام تقريرًا واحدًا موحّدًا يشمل جميع مهام الجدول: الحالة والنتائج والملاحظات والمرفقات.'
                 : _reportMode == 'ready'
                     ? 'سيستخدم الموظف القالب الجاهز المحدد أعلاه.'
                     : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
@@ -768,7 +769,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'نموذج تقرير واحد موحد مطبق على جميع المهام: ${tasks.length} مهمة.',
+                  'تقرير واحد موحد يشمل جميع مهام الجدول: ${tasks.length} مهمة.',
                   textAlign: TextAlign.right,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
@@ -784,7 +785,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       DataColumn(label: Text('الأولوية')),
                     ],
                     rows: tasks.map((row) => DataRow(cells: [
-                      DataCell(Text(row.task, overflow: TextOverflow.ellipsis)),
+                      DataCell(Text(row.task, softWrap: true)),
                       DataCell(Text(row.appointmentDate.isEmpty ? 'غير محدد' : row.appointmentDate)),
                       DataCell(Text(
                         row.time.isEmpty
@@ -799,7 +800,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'حقول التقرير الموحد لكل مهمة: حالة التنفيذ، النتيجة الفعلية، الملاحظات المختصرة، والمرفقات.',
+                  'حقول التقرير الواحد لجميع المهام: حالة التنفيذ، نتائج تنفيذ جميع المهام، الملاحظات المختصرة، والمرفقات.',
                   textAlign: TextAlign.right,
                 ),
               ],
