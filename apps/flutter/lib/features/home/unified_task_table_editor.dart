@@ -582,15 +582,17 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           build: (context) => [
             _classicPdfHeader(reportTheme, texts),
             pw.SizedBox(height: 9),
-            _pdfSection('ملخص التقرير', pw.Column(
+            _pdfSectionHeader('ملخص التقرير'),
+            pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
                 _pdfTableCell('عدد المهام: ${tasks.length}'),
                 _pdfTableCell('حقول التقرير الموحد: $reportFields'),
               ],
-            )),
+            ),
             pw.SizedBox(height: 9),
-            _pdfSection('المهام الموجودة في الجدول الموحد', pw.Table(
+            _pdfSectionHeader('المهام الموجودة في الجدول الموحد'),
+            pw.Table(
               border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .6),
               children: [
                 pw.TableRow(
@@ -603,7 +605,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       children: row.reversed.map(_pdfTableCell).toList(),
                     )),
               ],
-            )),
+            ),
           ],
           footer: (context) => reportTheme.footer(context, texts.footer),
         ),
@@ -1343,25 +1345,30 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ],
         );
 
-    final sections = <String, pw.Widget>{
-      'employee': _pdfInfoTable(),
-      'purpose': _pdfSection(store.unifiedLabel('purpose'), pw.Text(_pdfSafeText(_purpose.text.trim().isEmpty ? 'لا يوجد' : _purpose.text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
-      'hours': _pdfSection('مواعيد المهام الرئيسية', pw.Text(_pdfSafeText('نوع الدوام: $_workType   -   الأيام: $_days   -   الفترة الأولى: ${_firstPeriod.text.trim().isEmpty ? 'لا يوجد' : _firstPeriod.text}   -   الاستراحة: ${_breakPeriod.text.trim().isEmpty ? 'لا يوجد' : _breakPeriod.text}   -   الفترة الثانية: ${_secondPeriod.text.trim().isEmpty ? 'لا يوجد' : _secondPeriod.text}   -   الاستثناء: $_exception'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
-      'daily': _pdfSection('الجدول الزمني اليومي', _pdfScheduleTable(rows)),
-      'lists': _pdfSection('التعليمات والإرشادات', pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [listContent('المسؤوليات الأساسية', _responsibilities), pw.SizedBox(height: 7), listContent('الصلاحيات وحدود المسؤولية', _authorities), pw.SizedBox(height: 7), listContent('التوصيات والتعليمات الإدارية', _instructions)])),
-      'kpi': _pdfSection('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
-      'notes': _pdfSection('المهام السابقة', _pdfPreviousTasksTable()),
-      'approval': _pdfApprovalCards(),
+    List<pw.Widget> sectionParts(String title, pw.Widget child) => [
+          _pdfSectionHeader(title),
+          child,
+          pw.SizedBox(height: 7),
+        ];
+    final sections = <String, List<pw.Widget>>{
+      'employee': [_pdfInfoTable(), pw.SizedBox(height: 7)],
+      'purpose': sectionParts(store.unifiedLabel('purpose'), pw.Text(_pdfSafeText(_purpose.text.trim().isEmpty ? 'لا يوجد' : _purpose.text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
+      'hours': sectionParts('مواعيد المهام الرئيسية', pw.Text(_pdfSafeText('نوع الدوام: $_workType   -   الأيام: $_days   -   الفترة الأولى: ${_firstPeriod.text.trim().isEmpty ? 'لا يوجد' : _firstPeriod.text}   -   الاستراحة: ${_breakPeriod.text.trim().isEmpty ? 'لا يوجد' : _breakPeriod.text}   -   الفترة الثانية: ${_secondPeriod.text.trim().isEmpty ? 'لا يوجد' : _secondPeriod.text}   -   الاستثناء: $_exception'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
+      'daily': sectionParts('الجدول الزمني اليومي', _pdfScheduleTable(rows)),
+      'lists': sectionParts('التعليمات والإرشادات', pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [listContent('المسؤوليات الأساسية', _responsibilities), pw.SizedBox(height: 7), listContent('الصلاحيات وحدود المسؤولية', _authorities), pw.SizedBox(height: 7), listContent('التوصيات والتعليمات الإدارية', _instructions)])),
+      'kpi': sectionParts('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
+      'notes': sectionParts('المهام السابقة', _pdfPreviousTasksTable()),
+      'approval': [_pdfApprovalCards(), pw.SizedBox(height: 7)],
     };
     if (hasExceptionRows) {
-      sections['exception'] = _pdfSection('المهام الاستثنائية', _pdfScheduleTable(exceptionRows));
+      sections['exception'] = sectionParts('المهام الاستثنائية', _pdfScheduleTable(exceptionRows));
     }
     final orderedKeys = store.unifiedSectionOrder
         .where(store.isUnifiedVisible)
         .where((key) => key != 'employee' && key != 'report')
         .where(sections.containsKey)
         .toList();
-    final orderedSections = orderedKeys.map((key) => sections[key]!).toList();
+    final orderedSections = orderedKeys.expand((key) => sections[key]!).toList();
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -1369,7 +1376,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         build: (context) => [
           _classicPdfHeader(reportTheme, texts),
           pw.SizedBox(height: 9),
-          for (final section in orderedSections) ...[section, pw.SizedBox(height: 9)],
+          ...orderedSections,
         ],
         footer: (context) => reportTheme.footer(context, texts.footer),
       ),
@@ -1413,6 +1420,21 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         ],
       );
 
+  pw.Widget _pdfSectionHeader(String title) => pw.Container(
+        width: double.infinity,
+        color: ReportPdfTheme.officialNavy,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: pw.Text(
+          _pdfSafeText(title),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontSize: 10,
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.white,
+          ),
+        ),
+      );
   pw.Widget _pdfSection(String title, pw.Widget child) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
