@@ -418,6 +418,84 @@ class _TasksScreenState extends State<TasksScreen>
     });
   }
 
+  Future<void> _pickEmployee() async {
+    final searchController = TextEditingController();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final query = searchController.text.trim().toLowerCase();
+          final filtered = _employees.where((employee) {
+            final name = '${employee['display_name'] ?? 'موظف'}'.trim();
+            return query.isEmpty || name.toLowerCase().contains(query);
+          }).toList();
+          return AlertDialog(
+            title: const Text('اختيار الموظف', textAlign: TextAlign.right),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 420,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: searchController,
+                    autofocus: true,
+                    textDirection: TextDirection.rtl,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'بحث باسم الموظف',
+                      hintText: 'اكتب اسم الموظف',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.groups_outlined),
+                          title: const Text('كل الموظفين', textAlign: TextAlign.right),
+                          onTap: () => Navigator.of(dialogContext).pop('all'),
+                        ),
+                        ...filtered.map((employee) {
+                          final name = '${employee['display_name'] ?? 'موظف'}'.trim();
+                          return ListTile(
+                            leading: const Icon(Icons.person_outline),
+                            title: Text(name, textAlign: TextAlign.right),
+                            onTap: () => Navigator.of(dialogContext).pop('${employee['user_id']}'),
+                          );
+                        }),
+                        if (filtered.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: Text('لا يوجد موظف بهذا الاسم.', textAlign: TextAlign.center),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    searchController.dispose();
+    if (selected != null && mounted) {
+      setState(() => _employeeFilter = selected);
+    }
+  }
+
+  String _selectedEmployeeLabel() {
+    if (_employeeFilter == 'all') return 'كل الموظفين';
+    for (final employee in _employees) {
+      if ('${employee['user_id']}' == _employeeFilter) {
+        return '${employee['display_name'] ?? 'موظف'}'.trim();
+      }
+    }
+    return 'اختر الموظف';
+  }
+
   Future<void> _openTaskSearch() async {
     final controller = TextEditingController(text: _search);
     final value = await showDialog<String>(
@@ -631,37 +709,30 @@ class _TasksScreenState extends State<TasksScreen>
                           if (_canFilterEmployees && _employees.isNotEmpty)
                             Expanded(
                               flex: 1,
-                              child: DropdownButtonFormField<String>(
-                                value: _employeeFilter,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'الموظف',
-                                  prefixIcon: Icon(Icons.person_outline),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.all(Radius.circular(16)),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.all(Radius.circular(16)),
-                                    borderSide: BorderSide(color: Color(0xFFD8DEE8)),
-                                  ),
-                                  isDense: true,
-                                ),
-                                items: [
-                                  const DropdownMenuItem(value: 'all', child: Text('كل الموظفين')),
-                                  ..._employees.map(
-                                    (employee) => DropdownMenuItem<String>(
-                                      value: '${employee['user_id']}',
-                                      child: Text(
-                                        '${employee['display_name'] ?? 'موظف'}'
-                                        '${employee['employee_no'] == null ? '' : ' · ${employee['employee_no']}' }',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textDirection: TextDirection.rtl,
-                                      ),
+                              child: InkWell(
+                                onTap: _pickEmployee,
+                                borderRadius: BorderRadius.circular(16),
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                    labelText: 'الموظف',
+                                    prefixIcon: Icon(Icons.person_outline),
+                                    suffixIcon: Icon(Icons.keyboard_arrow_down),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.all(Radius.circular(16)),
                                     ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.all(Radius.circular(16)),
+                                      borderSide: BorderSide(color: Color(0xFFD8DEE8)),
+                                    ),
+                                    isDense: true,
                                   ),
-                                ],
-                                onChanged: (value) => setState(() => _employeeFilter = value ?? 'all'),
+                                  child: Text(
+                                    _selectedEmployeeLabel(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection: TextDirection.rtl,
+                                  ),
+                                ),
                               ),
                             ),
                           if (_canFilterEmployees && _employees.isNotEmpty) const SizedBox(width: 8),
