@@ -767,6 +767,54 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return DateTime(date.year, date.month, date.day, hour, minute).toUtc();
   }
 
+  DateTime? _parseUnifiedDate(String value) {
+    final normalized = value.trim().replaceAll('/', '-');
+    if (normalized.isEmpty) return null;
+    final parsed = DateTime.tryParse(normalized);
+    if (parsed != null) return parsed;
+    final parts = normalized.split('-');
+    if (parts.length != 3) return null;
+    final numbers = parts.map((part) => int.tryParse(part.trim())).toList();
+    if (numbers.any((part) => part == null)) return null;
+    final first = numbers[0]!;
+    final second = numbers[1]!;
+    final third = numbers[2]!;
+    final year = first > 31 ? first : third;
+    final month = second;
+    final day = first > 31 ? third : first;
+    if (year < 2000 || month < 1 || month > 12 || day < 1 || day > 31) {
+      return null;
+    }
+    final result = DateTime(year, month, day);
+    return result.year == year && result.month == month && result.day == day
+        ? result
+        : null;
+  }
+
+  String? _validateDraftForSend(UnifiedTaskTableDraft draft) {
+    if (draft.rows.isEmpty) return 'أضف مهمة واحدة على الأقل قبل الإرسال.';
+    if (draft.role.trim().isEmpty) return 'حدد المسمى الوظيفي قبل الإرسال.';
+    for (var index = 0; index < draft.rows.length; index++) {
+      final row = draft.rows[index];
+      final rowNumber = index + 1;
+      if (row.task.trim().length < 2) {
+        return 'الصف $rowNumber: اكتب عنوان المهمة قبل الإرسال.';
+      }
+      final dateText = row.appointmentDate.trim().isEmpty
+          ? draft.startDate.trim()
+          : row.appointmentDate.trim();
+      if (_parseUnifiedDate(dateText) == null) {
+        return 'الصف $rowNumber (${row.task.trim()}): حدد تاريخ الموعد بصيغة سنة-شهر-يوم.';
+      }
+      final timeText = row.time.trim();
+      if (timeText.isNotEmpty &&
+          !RegExp(r'^\d{1,2}:\d{2}').hasMatch(_timeSlot(timeText))) {
+        return 'الصف $rowNumber (${row.task.trim()}): تنسيق الوقت غير صحيح.';
+      }
+    }
+    return null;
+  }
+
   String _timeSlot(String value) {
     final match = RegExp(r'(\d{1,2}:\d{2})').firstMatch(value.trim());
     return match?.group(1) ?? value.trim().toLowerCase();
@@ -1048,6 +1096,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final organizationId = _organizationId;
     if (organizationId == null || organizationId.isEmpty) {
       throw Exception('تعذر تحديد المؤسسة المرتبطة بالحساب.');
+    }
+    final validationError = _validateDraftForSend(draft);
+    if (validationError != null) {
+      throw Exception(validationError);
     }
     final members = (await _db
             .from('organization_memberships')
