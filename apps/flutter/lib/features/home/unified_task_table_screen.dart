@@ -1170,6 +1170,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_priority': normalizeUnifiedTaskPriority(row.priority),
           'p_branch_id': branchId,
           'p_role_code': roleCode,
+          // يحتفظ RPC بالمعامل للتوافق، لكنه لا يعتمد على tasks.template_id المحذوف.
           'p_template_id': draft.reportTemplateId,
           'p_assigned_to': userId,
         };
