@@ -551,13 +551,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       return;
     }
     String? employeeId;
-    var due = DateTime.now().add(const Duration(days: 1));
-    due = DateTime(due.year, due.month, due.day, 17);
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('إرسال التقرير للموظف'),
+          title: const Text('إتاحة التقرير للموظف'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -582,27 +580,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 onChanged: (value) => setDialogState(() => employeeId = value),
               ),
               const SizedBox(height: 10),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('الموعد النهائي', textAlign: TextAlign.right),
-                subtitle: Text(
-                  '${due.day}/${due.month}/${due.year} ${due.hour}:00',
-                  textAlign: TextAlign.right,
-                ),
-                trailing: const Icon(Icons.event_available_outlined),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: due,
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 3650)),
-                  );
-                  if (picked != null) {
-                    setDialogState(
-                      () => due = DateTime(picked.year, picked.month, picked.day, 17),
-                    );
-                  }
-                },
+              const Text(
+                'سيظهر التقرير فورًا للموظف داخل قسم التقارير، ولن يُضاف إلى قائمة المهام.',
+                textAlign: TextAlign.right,
               ),
             ],
           ),
@@ -616,9 +596,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   ? null
                   : () => Navigator.of(dialogContext).pop({
                         'employee_id': employeeId,
-                        'due_at': due.toUtc().toIso8601String(),
                       }),
-              child: const Text('اعتماد وإرسال'),
+              child: const Text('اعتماد وإتاحة التقرير'),
             ),
           ],
         ),
@@ -630,27 +609,18 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       _error = null;
     });
     try {
-      final safeDescription = _description.trim().isEmpty
-          ? 'التقرير المطلوب: ${_title.trim()}'
-          : _description.trim();
       await _db.rpc(
-        'create_task_with_report_form',
+        'assign_independent_report_to_employee',
         params: {
           'p_organization_id': org,
-          'p_title': _title.trim(),
-          'p_description': safeDescription,
-          'p_due_at': result['due_at'],
-          'p_priority': 'normal',
+          'p_template_id': templateId,
+          'p_version_id': versionId,
+          'p_employee_user_id': result['employee_id'],
+          'p_report_date': DateTime.now().toIso8601String().substring(0, 10),
           'p_branch_id': null,
-          'p_role_code': _role,
-          'p_template_id': null,
-          'p_assigned_to': result['employee_id'],
-          'p_report_template_id': templateId,
-          'p_report_version_id': versionId,
-          'p_report_required': _required,
         },
       );
-      setState(() => _notice = 'تم اعتماد التقرير وإرساله للموظف داخل قائمة المهام.');
+      setState(() => _notice = 'تم اعتماد التقرير وإتاحته للموظف داخل قسم التقارير، دون إنشاء مهمة.');
     } catch (e) {
       setState(() => _error = _message(e));
     } finally {
