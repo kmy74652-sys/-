@@ -120,6 +120,22 @@ async function findAuthUserByEmail(admin: AdminClient, email: string) {
   };
 }
 
+function authErrorCode(error: unknown) {
+  if (!error || typeof error !== 'object') return '';
+  const value = error as { code?: unknown; status?: unknown; message?: unknown };
+  return `${value.code ?? ''} ${value.status ?? ''} ${value.message ?? ''}`.trim().toLowerCase();
+}
+
+function isAuthEmailConflict(error: unknown) {
+  const details = authErrorCode(error);
+  return details.includes('email_exists') ||
+      details.includes('user_already_exists') ||
+      details.includes('already been registered') ||
+      details.includes('already registered') ||
+      details.includes('email address has already') ||
+      details.includes(' 422 ');
+}
+
 function toBase64(bytes: Uint8Array) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -591,7 +607,15 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
   });
   let authUser = authData.user;
   let createdAuthUser = Boolean(authUser);
-  if (!authUser && authError?.code === 'email_exists') {
+  if (!authUser && authError && !isAuthEmailConflict(authError)) {
+    console.error('employee_auth_provider_create_failed', {
+      code: authError.code ?? null,
+      status: authError.status ?? null,
+      message: authError.message ?? 'unknown',
+    });
+    return response({ error: 'employee_auth_provider_failed' }, 503);
+  }
+  if (!authUser && authError && isAuthEmailConflict(authError)) {
     const existingAuth = await findAuthUserByEmail(clients.adminClient, syntheticEmail);
     if (existingAuth.error) return response({ error: 'employee_auth_lookup_failed' }, 503);
     if (!existingAuth.user) return response({ error: 'employee_auth_create_failed' }, 400);
@@ -621,7 +645,14 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
         user_metadata: { employee_no: employeeNo, organization_id: owner.institutionId },
       });
       authUser = retry.data.user;
-      if (!authUser) return response({ error: 'employee_auth_create_failed' }, 400);
+      if (!authUser) {
+        console.error('employee_auth_provider_retry_failed', {
+          code: retry.error?.code ?? null,
+          status: retry.error?.status ?? null,
+          message: retry.error?.message ?? 'unknown',
+        });
+        return response({ error: 'employee_auth_provider_failed' }, 503);
+      }
       createdAuthUser = true;
     } else {
       authUser = existingAuth.user;

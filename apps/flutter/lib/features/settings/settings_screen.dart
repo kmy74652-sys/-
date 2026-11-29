@@ -210,6 +210,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         String value when value.contains('employee_auth_exists') => 'يوجد حساب مصادقة قديم مرتبط بهذا الرقم. استخدم رقمًا وظيفيًا آخر أو احذف الحساب القديم من إدارة المستخدمين.',
         String value when value.contains('employee_auth_lookup_failed') => 'تعذر التحقق من حساب المصادقة القديم. حاول مجددًا.',
         String value when value.contains('employee_auth_create_failed') => 'تعذر إنشاء حساب المصادقة. تحقق من إعدادات Supabase ثم حاول مجددًا.',
+        String value when value.contains('employee_auth_provider_failed') => 'رفضت خدمة مصادقة Supabase إنشاء الحساب. تحقق من إعدادات Auth أو سجلات Supabase ثم حاول مجددًا.',
         String value when value.contains('employee_create_failed') => 'تعذر إنشاء ملف الموظف. لم يتم إنشاء حساب ناقص.',
         String value when value.contains('employee_access_setup_failed') => 'تعذر ربط صلاحيات الموظف. لم يتم إنشاء حساب ناقص.',
         String value when value.contains('access_code_create_failed') => 'تعذر حفظ رمز الدخول. تحقق من إعدادات حساب الموظف.',
