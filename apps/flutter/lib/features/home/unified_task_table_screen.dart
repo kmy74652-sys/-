@@ -737,31 +737,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return rows.isNotEmpty;
   }
 
-  Future<bool> _dispatchTimeAlreadyExists({
-    required String userId,
-    required String? branchId,
-    required String appointmentDate,
-    required String time,
-  }) async {
-    final slot = _timeSlot(time);
-    if (!RegExp(r'^\d{1,2}:\d{2}$').hasMatch(slot)) return false;
-    final due = _dueForRow(appointmentDate, time);
-    final nextMinute = due.add(const Duration(minutes: 1));
-    var query = _db
-        .from('tasks')
-        .select('id')
-        .eq('organization_id', _organizationId!)
-        .eq('assigned_to', userId)
-        .gte('due_at', due.toIso8601String())
-        .lt('due_at', nextMinute.toIso8601String())
-        .isFilter('deleted_at', null);
-    query = branchId == null || branchId.isEmpty
-        ? query.isFilter('branch_id', null)
-        : query.eq('branch_id', branchId);
-    final rows = await query.limit(1);
-    return rows.isNotEmpty;
-  }
-
   DateTime _dueForRow(String startDate, String time) {
     final date = DateTime.tryParse(startDate) ?? DateTime.now();
     final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(_timeSlot(time));
@@ -1232,6 +1207,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             'p_report_template_id': null,
             'p_report_version_id': null,
             'p_report_required': false,
+            'p_idempotency_key': dispatchKey,
           });
         } else {
           await _db.rpc('create_task_with_report_form', params: {

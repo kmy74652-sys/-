@@ -1115,13 +1115,6 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  String _officialTwoWordPreview(String text) {
-    final clean = text.trim();
-    if (clean.isEmpty || clean == '—') return '—';
-    final words = clean.split(RegExp(r'\s+'));
-    return words.length <= 2 ? clean : '${words.take(2).join(' ')}...';
-  }
-
   String _replaceOfficialRow(
     String description, {
     required String time,
@@ -1365,12 +1358,12 @@ class _TasksScreenState extends State<TasksScreen>
     required String text,
     Map<String, dynamic>? row,
   }) {
-    final preview = _officialTwoWordPreview(text);
+    final preview = text.trim().isEmpty ? '—' : text.trim();
     return InkWell(
       onTap: preview == '—'
           ? null
           : () => _showOfficialTextCard(section: section, time: time, text: text, row: row),
-      child: _officialCell(preview, singleLine: true),
+      child: _officialCell(preview),
     );
   }
 
@@ -1603,10 +1596,10 @@ class _TasksScreenState extends State<TasksScreen>
               textDirection: Directionality.of(context),
               defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               columnWidths: const {
-                0: FlexColumnWidth(0.90),
+                0: FlexColumnWidth(1.15),
                 1: FlexColumnWidth(1.55),
                 2: FlexColumnWidth(1.45),
-                3: FlexColumnWidth(1.05),
+                3: FlexColumnWidth(0.95),
               },
               border: TableBorder(
                 horizontalInside: BorderSide(color: Color(0xFFD8E4E0), width: 0.8),
