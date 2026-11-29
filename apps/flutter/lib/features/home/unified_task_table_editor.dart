@@ -1447,7 +1447,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   pw.Widget _pdfApprovalCards() => pw.Row(
-        textDirection: pw.TextDirection.rtl,
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: ['إدارة الموظفين', 'مراجعة المحاسب', 'اعتماد المدير']
             .map(
