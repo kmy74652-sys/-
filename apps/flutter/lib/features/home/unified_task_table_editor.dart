@@ -652,10 +652,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     DropdownButtonFormField<int>(
                       value: selectedIndex,
                       isExpanded: true,
+                      itemHeight: null,
+                      menuMaxHeight: 460,
                       decoration: const InputDecoration(labelText: 'المهمة', isDense: true),
                       items: tasks.asMap().entries.map((entry) => DropdownMenuItem(
                             value: entry.key,
-                            child: Text(entry.value.task, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              entry.value.task,
+                              textAlign: TextAlign.right,
+                              softWrap: true,
+                            ),
                           )).toList(),
                       onChanged: (value) {
                         if (value == null) return;
