@@ -745,6 +745,29 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return rows.isNotEmpty;
   }
 
+  Future<bool> _legacyDispatchAlreadyExists({
+    required String organizationId,
+    required String userId,
+    required DateTime due,
+    required UnifiedTaskRowData row,
+  }) async {
+    final rowText =
+        'صف الجدول: ${row.time.isEmpty ? 'غير محدد' : row.time} | ${row.task.trim()} | ${row.output.isEmpty ? '—' : row.output.trim()}';
+    final candidates = await _db
+        .from('tasks')
+        .select('id,description')
+        .eq('organization_id', organizationId)
+        .eq('assigned_to', userId)
+        .isFilter('deleted_at', null)
+        .gte('due_at', due.subtract(const Duration(minutes: 1)).toIso8601String())
+        .lte('due_at', due.add(const Duration(minutes: 1)).toIso8601String())
+        .limit(50);
+    return (candidates as List).any((candidate) {
+      final description = '${candidate['description'] ?? ''}';
+      return description.contains(rowText);
+    });
+  }
+
   DateTime _dueForRow(String startDate, String time) {
     final date = DateTime.tryParse(startDate) ?? DateTime.now();
     final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(_timeSlot(time));
@@ -1149,7 +1172,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           row: row,
         );
         if (_successfulDispatches.contains(dispatchKey) ||
-            await _dispatchAlreadyExists(dispatchKey)) {
+            await _dispatchAlreadyExists(dispatchKey) ||
+            await _legacyDispatchAlreadyExists(
+              organizationId: organizationId,
+              userId: userId,
+              due: due,
+              row: row,
+            )) {
           _successfulDispatches.add(dispatchKey);
           skippedDuplicateCount++;
           continue;
@@ -1240,7 +1269,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(
-                'تم تجاهل $skippedDuplicateCount مهمة مكررة لأن وقتها سبق إرساله.',
+                'تم تجاهل $skippedDuplicateCount مهمة لأنها أُرسلت سابقًا بنفس البيانات.',
                 textAlign: TextAlign.right)),
       );
     }
