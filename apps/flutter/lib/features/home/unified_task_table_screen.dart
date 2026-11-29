@@ -1092,6 +1092,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       for (final rowEntry in draft.rows.asMap().entries) {
         final rowIndex = rowEntry.key;
         final row = rowEntry.value;
+        // التقرير العام يُرفق بسجل واحد فقط، بينما تبقى بقية صفوف الجدول مهامًا مستقلة.
         final isGeneralReportHost = draft.reportMode == 'general' && rowIndex == 0;
         final due = _dueForRow(
           row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
