@@ -1398,7 +1398,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         pw.SizedBox(height: 7),
       ],
       'kpi': sectionParts('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
-      'notes': sectionParts('المهام السابقة', _pdfPreviousTasksTable()),
       'approval': [_pdfApprovalCards(), pw.SizedBox(height: 7)],
     };
     if (hasExceptionRows) {
@@ -1533,33 +1532,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       ..._kpis.map((row) => [_pdfTableCell(row[1].text.trim().isEmpty ? '—' : row[1].text.trim()), _pdfTableCell(row[0].text.trim().isEmpty ? '—' : row[0].text.trim())]),
     ];
     return pw.Table(border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .6), children: rows.asMap().entries.map((entry) => pw.TableRow(decoration: entry.key == 0 ? pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue) : null, children: entry.value)).toList());
-  }
-
-  pw.Widget _pdfPreviousTasksTable() {
-    final rows = <List<String>>[];
-    for (final task in widget.previousTasks) {
-      final title = '${task['title'] ?? ''}'.trim();
-      if (title.isEmpty) continue;
-      rows.add([
-        title,
-        uiStatusLabel('${task['status'] ?? 'new'}'),
-        '${task['due_at'] ?? task['updated_at'] ?? '—'}'.split('T').first,
-        '${task['assigned_to'] ?? ''}'.trim().isEmpty ? 'مهام مشتركة' : 'موظف محدد',
-      ]);
-    }
-    if (rows.isEmpty) {
-      return pw.Text('لا توجد مهام سابقة', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8));
-    }
-    return pw.Table(
-      border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .6),
-      children: [
-        pw.TableRow(
-          decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
-          children: ['المهمة السابقة', 'الحالة', 'الموعد', 'المسؤول'].map((value) => _pdfTableCell(value, bold: true)).toList(),
-        ),
-        ...rows.map((row) => pw.TableRow(children: row.map(_pdfTableCell).toList())),
-      ],
-    );
   }
 
   pw.Widget _pdfApprovalCards() => pw.Row(
