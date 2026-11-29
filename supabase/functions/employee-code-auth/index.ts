@@ -624,7 +624,10 @@ async function createEmployee(body: Record<string, unknown>, request: Request, c
       // The admin user list cannot return such a record, but createUser still
       // rejects the original email. Use a deterministic recovery alias so the
       // employee can be created without deleting or overwriting any Auth data.
-      const recoveryEmail = `employee-${owner.institutionId}-${employeeNo}-recovery@employee.invalid`;
+      const recoverySuffix = [...crypto.getRandomValues(new Uint8Array(8))]
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('');
+      const recoveryEmail = `employee-${owner.institutionId}-${employeeNo}-recovery-${recoverySuffix}@employee.invalid`;
       const recovery = await createAuthUser(recoveryEmail);
       authUser = recovery.data.user;
       if (!authUser) {
