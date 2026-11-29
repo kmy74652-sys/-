@@ -622,6 +622,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   Future<void> _previewAutomaticReport(List<UnifiedTaskRowData> tasks) async {
+    if (_reportMode == 'general') {
+      await _previewGeneralReport(tasks);
+      return;
+    }
     var selectedIndex = 0;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -743,6 +747,66 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       ),
     );
     if (result != null && mounted) setState(() {});
+  }
+
+  Future<void> _previewGeneralReport(List<UnifiedTaskRowData> tasks) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('معاينة التقرير العام المختصر', textAlign: TextAlign.right),
+        content: SizedBox(
+          width: 760,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'نموذج تقرير واحد موحد مطبق على جميع المهام: ${tasks.length} مهمة.',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    headingRowColor: const WidgetStatePropertyAll(Color(0xFFEAF1EF)),
+                    columns: const [
+                      DataColumn(label: Text('المهمة')),
+                      DataColumn(label: Text('الموعد')),
+                      DataColumn(label: Text('الوقت')),
+                      DataColumn(label: Text('الأولوية')),
+                    ],
+                    rows: tasks.map((row) => DataRow(cells: [
+                      DataCell(Text(row.task, overflow: TextOverflow.ellipsis)),
+                      DataCell(Text(row.appointmentDate.isEmpty ? 'غير محدد' : row.appointmentDate)),
+                      DataCell(Text(
+                        row.time.isEmpty
+                            ? 'غير محدد'
+                            : _splitUnifiedTimeRange(row.time)
+                                .map(_displayUnifiedTime)
+                                .join(' - '),
+                      )),
+                      DataCell(Text(row.priority)),
+                    ])).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'حقول التقرير الموحد لكل مهمة: حالة التنفيذ، النتيجة الفعلية، الملاحظات المختصرة، والمرفقات.',
+                  textAlign: TextAlign.right,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _arabicFormula(String formula, List<Map<String, dynamic>> schema) {
@@ -895,19 +959,19 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   Widget _rowPriorityField(_UnifiedRow row) => DropdownButtonFormField<String>(
-        value: const ['normal', 'important', 'urgent', 'critical'].contains(row.priority) ? row.priority : 'normal',
+        value: const ['low', 'normal', 'high', 'urgent'].contains(row.priority) ? row.priority : 'normal',
         isExpanded: true,
         decoration: const InputDecoration(isDense: true),
         items: const [
+          DropdownMenuItem(value: 'low', child: Text('منخفضة')),
           DropdownMenuItem(value: 'normal', child: Text('عادية')),
-          DropdownMenuItem(value: 'important', child: Text('مهمة')),
+          DropdownMenuItem(value: 'high', child: Text('مرتفعة')),
           DropdownMenuItem(value: 'urgent', child: Text('عاجلة')),
-          DropdownMenuItem(value: 'critical', child: Text('حرجة')),
         ],
         onChanged: (value) {
           if (value == null) return;
           widget.onChanged?.call();
-          setState(() => row.priority = value);
+          setState(() => row.priority = normalizeUnifiedTaskPriority(value));
         },
       );
 
@@ -1349,15 +1413,27 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         ],
       );
 
-  pw.Widget _pdfSection(String title, pw.Widget child) => pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.fromLTRB(7, 7, 7, 9),
-        decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F3F7FC'), border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .8), borderRadius: pw.BorderRadius.circular(7)),
-        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-          pw.Container(color: ReportPdfTheme.officialNavy, padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: pw.Text(_pdfSafeText(title), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.white))),
+  pw.Widget _pdfSection(String title, pw.Widget child) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Container(
+            color: ReportPdfTheme.officialNavy,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: pw.Text(
+              _pdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                fontSize: 10,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+            ),
+          ),
           pw.SizedBox(height: 7),
           child,
-        ]),
+          pw.SizedBox(height: 2),
+        ],
       );
 
   pw.Widget _pdfInfoTable() {
@@ -1612,6 +1688,22 @@ String _displayUnifiedTime(String value) {
   final displayHour = hour % 12 == 0 ? 12 : hour % 12;
   return '$displayHour:${minute.toString().padLeft(2, '0')} ${isPm ? 'م' : 'ص'}';
 }
+String normalizeUnifiedTaskPriority(Object? value) {
+  switch ('$value'.trim().toLowerCase()) {
+    case 'low':
+      return 'low';
+    case 'high':
+    case 'important':
+      return 'high';
+    case 'urgent':
+    case 'critical':
+      return 'urgent';
+    case 'normal':
+      return 'normal';
+    default:
+      return 'normal';
+  }
+}
 
 String _standardUnifiedTime(String value) {
   final normalized = _normalizeUnifiedTimeSeparators(value);
@@ -1657,7 +1749,9 @@ class _UnifiedRow {
         appointmentDate = TextEditingController(text: appointmentDate),
         task = TextEditingController(text: task),
         output = TextEditingController(text: output),
-        _extras = (extras ?? {}).map((key, value) => MapEntry(key, TextEditingController(text: value)));
+        _extras = (extras ?? {}).map((key, value) => MapEntry(key, TextEditingController(text: value))) {
+    priority = normalizeUnifiedTaskPriority(priority);
+  }
   factory _UnifiedRow.fromTimeValue(String value, String task, String output, [Map<String, String>? extras, String appointmentDate = '', String priority = 'normal']) {
     final parts = _splitUnifiedTimeRange(value);
     return _UnifiedRow(parts.isEmpty ? '' : parts.first, task, output, extras, parts.length > 1 ? parts.last : '', appointmentDate, priority);

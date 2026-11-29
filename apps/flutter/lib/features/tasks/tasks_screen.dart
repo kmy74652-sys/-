@@ -12,6 +12,39 @@ import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/ui_labels.dart';
 
+String _displayTaskTableTime(Object? raw) {
+  final value = raw?.toString().trim() ?? '';
+  if (value.isEmpty || value == '—' || value == 'غير محدد') return value;
+  String one(String input) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})\s*([صم]|am|pm)?$', caseSensitive: false).firstMatch(input.trim());
+    if (match == null) return input.trim();
+    var hour = int.tryParse(match.group(1)!) ?? 0;
+    final minute = match.group(2)!;
+    final marker = match.group(3)?.toLowerCase();
+    final isPm = marker == 'م' || marker == 'pm' || (marker == null && hour >= 12);
+    if (marker != null) hour = hour % 12;
+    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
+    return '$displayHour:$minute ${isPm ? 'م' : 'ص'}';
+  }
+  final parts = value
+      .replaceAll('إلى', '-')
+      .replaceAll('الى', '-')
+      .replaceAll('–', '-')
+      .split(RegExp(r'\s*-\s*'));
+  return parts.length > 1 ? '${one(parts.first)} - ${one(parts.last)}' : one(value);
+}
+
+String _taskPriorityKey(Object? value) {
+  switch ('$value'.trim().toLowerCase()) {
+    case 'low': return 'low';
+    case 'high':
+    case 'important': return 'high';
+    case 'urgent':
+    case 'critical': return 'urgent';
+    default: return 'normal';
+  }
+}
+
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, this.initialStatus});
 
@@ -64,8 +97,6 @@ class _TasksScreenState extends State<TasksScreen>
     'normal': 'عادية',
     'high': 'عالية',
     'urgent': 'عاجلة',
-    'important': 'مهمة',
-    'critical': 'حرجة',
   };
 
   @override
@@ -399,7 +430,7 @@ class _TasksScreenState extends State<TasksScreen>
       }
       final text = '${task['title'] ?? ''} ${task['description'] ?? ''}'
           .toLowerCase();
-      final priority = '${task['priority'] ?? 'normal'}';
+      final priority = _taskPriorityKey(task['priority']);
       return (query.isEmpty || text.contains(query)) &&
           _matchesStatus(task, now) &&
           (_priorityFilter == 'all' || priority == _priorityFilter) &&
@@ -907,7 +938,7 @@ class _TasksScreenState extends State<TasksScreen>
       final description = '${cycle['description'] ?? ''}';
       final employee = '${cycle['employee_name'] ?? ''}';
       final branch = '${cycle['branch_name'] ?? ''}';
-      final priority = '${cycle['priority'] ?? 'normal'}';
+      final priority = _taskPriorityKey(cycle['priority']);
       final active = cycle['active'] == true;
       final searchable = '$title $description $employee $branch'.toLowerCase();
       final statusMatches = switch (_statusFilter) {
@@ -1113,7 +1144,7 @@ class _TasksScreenState extends State<TasksScreen>
   Future<Map<String, String>?> _editOfficialRowDialog(
     Map<String, dynamic> row,
   ) async {
-    final timeController = TextEditingController(text: '${row['time'] ?? ''}');
+    final timeController = TextEditingController(text: _displayTaskTableTime(row['time']));
     final titleController = TextEditingController(text: '${row['title'] ?? ''}');
     final outputController = TextEditingController(
       text: row['output'] == '—' ? '' : '${row['output'] ?? ''}',
@@ -1273,7 +1304,7 @@ class _TasksScreenState extends State<TasksScreen>
                       const Icon(Icons.schedule_outlined, size: 17, color: AppColors.muted),
                       const SizedBox(width: 5),
                       Text(
-                        'الوقت: ${time.trim().isEmpty ? 'غير محدد' : time.trim()}',
+                        'الوقت: ${_displayTaskTableTime(time.trim().isEmpty ? 'غير محدد' : time.trim())}',
                         textAlign: TextAlign.right,
                         style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700),
                       ),
@@ -1460,7 +1491,7 @@ class _TasksScreenState extends State<TasksScreen>
           officialRows.add({
             'taskId': '${task['id'] ?? ''}',
             '_task': task,
-            'time': timeLine.replaceFirst('الوقت المحدد:', '').trim(),
+            'time': _displayTaskTableTime(timeLine.replaceFirst('الوقت المحدد:', '').trim()),
             'title': '${task['title'] ?? 'مهمة'}',
             'output': _cleanOfficialOutput(
               '${task['title'] ?? 'مهمة'}',
@@ -1474,7 +1505,7 @@ class _TasksScreenState extends State<TasksScreen>
           officialRows.add({
             'taskId': '${task['id'] ?? ''}',
             '_task': task,
-            'time': match.group(1)?.trim() ?? 'غير محدد',
+            'time': _displayTaskTableTime(match.group(1)?.trim() ?? 'غير محدد'),
             'title': match.group(2)?.trim() ?? '—',
             'output': _cleanOfficialOutput(
               match.group(2)?.trim() ?? '—',
@@ -1593,7 +1624,7 @@ class _TasksScreenState extends State<TasksScreen>
                 ...officialRows.map(
                   (row) => TableRow(
                     children: [
-                      _officialCell(row['time'] ?? '—', singleLine: true),
+                      _officialCell(_displayTaskTableTime(row['time']), singleLine: true),
                       _officialTextCell(
                         section: 'المهمة',
                         time: row['time'] ?? '—',

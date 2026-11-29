@@ -308,7 +308,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           : taskTitle,
       output: rowMatch?.group(3)?.trim() ?? '',
       appointmentDate: _text(task['due_at']).split('T').first,
-      priority: _text(task['priority'], 'normal'),
+      priority: normalizeUnifiedTaskPriority(task['priority']),
     );
     final hours = _lineValue(description, 'ساعات الدوام');
     String hoursValue(String label) {
@@ -402,7 +402,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       _text(cycle['description']),
     );
     final rawTitle = _text(cycle['next_issue_title'], _text(cycle['title']));
-    final cyclePriority = _text(cycle['next_issue_priority'], _text(cycle['priority'], 'normal'));
+    final cyclePriority = normalizeUnifiedTaskPriority(
+      _text(cycle['next_issue_priority'], _text(cycle['priority'], 'normal')),
+    );
     final matches = RegExp(
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
       multiLine: true,
@@ -479,7 +481,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'p_title': title,
       'p_description': _descriptionForRow(draft, row),
       'p_expected_result': row.output,
-      'p_priority': row.priority,
+      'p_priority': normalizeUnifiedTaskPriority(row.priority),
       'p_task_instructions': draft.instructions.join('، '),
     });
     if (!mounted) return;
@@ -510,7 +512,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
         'p_branch_id': draft.branchId,
         'p_role_code': _roleCode(draft.role),
-        'p_priority': row.priority,
+        'p_priority': normalizeUnifiedTaskPriority(row.priority),
       });
     }
     if (!mounted) return;
@@ -675,7 +677,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
       'p_branch_id': draft.branchId,
       'p_role_code': _roleCode(draft.role),
-      'p_priority': row.priority,
+      'p_priority': normalizeUnifiedTaskPriority(row.priority),
     });
     if (!mounted) return;
     setState(() {
@@ -796,6 +798,29 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     ].join(' ').toLowerCase();
     final fields = <Map<String, dynamic>>[];
     final keys = <String>{};
+    final semanticKeys = <String>{};
+
+    String semanticFieldKey(String key, String label) {
+      const families = <String, String>{
+        'action_taken': 'action',
+        'corrective_action': 'action',
+        'administrative_action': 'action',
+        'next_action': 'next_action',
+        'findings': 'findings',
+        'issue_description': 'issue',
+        'actual_result': 'result',
+        'execution_status': 'status',
+        'collection_status': 'account_status',
+        'customer_account_status': 'account_status',
+        'contact_result': 'customer_contact',
+        'customer_contact_summary': 'customer_contact',
+      };
+      final normalizedLabel = label
+          .replaceAll(RegExp(r'[\sـ]+'), '')
+          .replaceAll('وال', 'ال')
+          .trim();
+      return families[key] ?? normalizedLabel;
+    }
 
     void add(
       String key,
@@ -805,7 +830,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       List<String> options = const [],
       Map<String, dynamic>? config,
     }) {
-      if (keys.add(key)) {
+      final semanticKey = semanticFieldKey(key, label);
+      if (keys.add(key) && semanticKeys.add(semanticKey)) {
         fields.add({
           'key': key,
           'label': label,
@@ -885,34 +911,40 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       add('before_work', 'صورة قبل التنفيذ', 'attachment');
       add('completion_evidence', 'صورة الإنجاز', 'attachment');
     }
-    final isCustomerCollectionTask = _hasKeyword(text, [
+    final hasCustomerContext = _hasKeyword(text, [
+      'عملاء',
+      'عميل',
       'تحصيل',
       'المستحق',
       'مستحقات',
-      'عملاء',
-      'عميل',
       'اتصال',
       'اتصالات',
       'متابعة',
     ]);
+    final hasAccountOrMoneyContext = _hasKeyword(text, [
+      'حسابات',
+      'حساب',
+      'فلوس',
+      'أموال',
+      'اموال',
+    ]);
+    final isCustomerCollectionTask = hasCustomerContext ||
+        (hasAccountOrMoneyContext && _hasKeyword(text, ['عملاء', 'عميل']));
     if (isCustomerCollectionTask) {
-      add('customer_name', 'اسم العميل', 'text', required: true);
-      add('customer_phone', 'رقم العميل', 'text');
-      add('outstanding_amount', 'قيمة المستحقات', 'money');
-      add('collected_amount', 'المبلغ المحصل', 'money');
-      add('collection_status', 'حالة التحصيل', 'select',
+      // كلمات مثل «حسابات» و«فلوس» و«عملاء» تصف سياقًا واحدًا هنا؛
+      // لا ننشئ نموذج حسابات كاملًا فوق نموذج متابعة العملاء.
+      add('customer_account_status', 'حالة الحساب والتحصيل', 'select',
           required: true,
           options: [
             'تم التحصيل',
             'تحصيل جزئي',
             'لم يتم التحصيل',
             'وعد بالسداد',
-            'تعذر التواصل'
+            'تعذر التواصل',
+            'لا توجد مستحقات'
           ]);
-      add('contact_result', 'نتيجة المتابعة', 'textarea', required: true);
-      add('next_action', 'الإجراء التالي', 'textarea');
-      add('next_follow_up', 'موعد المتابعة القادمة', 'date');
-      add('collection_evidence', 'مرفق التحصيل أو إثبات التواصل', 'attachment');
+      add('customer_contact_summary', 'ملخص التواصل مع العميل', 'textarea', required: true);
+      add('collection_amount', 'المبلغ المحصل أو المتبقي', 'money');
     }
     // A general accounting purpose must not turn a customer-follow-up task
     // into a generic accounting transaction form.
@@ -953,7 +985,29 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     }
     add('execution_date', 'تاريخ التنفيذ', 'date', required: true);
     add('notes', 'ملاحظات الموظف', 'textarea');
-    return fields.length <= 30 ? fields : fields.take(30).toList();
+    final uniqueFields = <Map<String, dynamic>>[];
+    final seenLabels = <String>{};
+    for (final field in fields) {
+      final label = '${field['label'] ?? ''}'
+          .replaceAll(RegExp(r'[\sـ]+'), '')
+          .trim();
+      final key = '${field['key'] ?? ''}';
+      if (seenLabels.add(label) || key == 'execution_date' || key == 'notes') {
+        uniqueFields.add(field);
+      }
+    }
+    // النموذج التلقائي مختصر عمدًا: ستة حقول كحد أعلى. يمكن للمستخدم
+    // إضافة أو حذف أو تعديل الحقول يدويًا من نافذة معاينة التقرير.
+    const maxAutomaticFields = 6;
+    if (uniqueFields.length <= maxAutomaticFields) return uniqueFields;
+    final tail = uniqueFields
+        .where((field) => field['key'] == 'execution_date' || field['key'] == 'notes')
+        .toList();
+    final head = uniqueFields
+        .where((field) => field['key'] != 'execution_date' && field['key'] != 'notes')
+        .take(maxAutomaticFields - (tail.length > maxAutomaticFields ? maxAutomaticFields : tail.length))
+        .toList();
+    return [...head, ...tail.take(maxAutomaticFields - head.length)];
   }
 
   List<Map<String, dynamic>> _generalReportSchema(UnifiedTaskRowData row) => [
@@ -1092,7 +1146,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
           'p_description': description,
           'p_due_at': due.toIso8601String(),
-          'p_priority': row.priority,
+          'p_priority': normalizeUnifiedTaskPriority(row.priority),
           'p_branch_id': branchId,
           'p_role_code': roleCode,
           'p_template_id': draft.reportTemplateId,
