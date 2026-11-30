@@ -152,7 +152,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           final contextRows = await Future.wait<dynamic>([
             _client
                 .from('tasks')
-                .select('id,title,assigned_to,due_at')
+                .select('id,title,assigned_to,due_at,status,report_required,report_form_snapshot_id,report_submitted_at,updated_at')
                 .eq('organization_id', organizationId)
                 .isFilter('deleted_at', null)
                 .limit(1000),
@@ -171,6 +171,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
             for (final task in _maps(contextRows[0]))
               if (task['id'] != null) task['id'].toString(): task,
           };
+          // Optional-report tasks are reviewed as tasks, not as reports.
+          // Add a presentation row only; no task_reports row is created.
+          for (final task in _maps(contextRows[0])) {
+            if (task['report_required'] == false &&
+                task['status'] == 'report_submitted' &&
+                task['report_form_snapshot_id'] == null) {
+              _rows.add({
+                'id': task['id'],
+                'task_id': task['id'],
+                'submitted_by': task['assigned_to'],
+                'status': 'submitted',
+                'values': <String, dynamic>{},
+                'submitted_at': task['report_submitted_at'] ?? task['updated_at'],
+                '_source': 'no_report_task',
+              });
+            }
+          }
           _employeeNames = {
             for (final member in _maps(contextRows[1]))
               if (member['user_id'] != null)
@@ -1691,6 +1708,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _reportCard(Map<String, dynamic> row) {
     final status = row['status']?.toString() ?? 'غير معروف';
     final id = row['id']?.toString() ?? '';
+    final isNoReportTask = row['_source'] == 'no_report_task';
     final canAct =
         _canReview &&
         status == 'submitted' &&
@@ -1726,7 +1744,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            Align(alignment: Alignment.centerRight, child: _statusBadge(status)),
+            Align(
+              alignment: Alignment.centerRight,
+              child: isNoReportTask
+                  ? const Chip(
+                      avatar: Icon(Icons.fact_check_outlined, size: 15),
+                      label: Text('بانتظار اعتماد المهمة'),
+                    )
+                  : _statusBadge(status),
+            ),
           ],
         ),
         trailing: const _DetailsAffordance(),
@@ -1805,14 +1831,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     onPressed: _saving.contains(id)
                         ? null
                         : () => _review(row, 'rejected'),
-                    child: const Text('رفض مع ملاحظة'),
+                    child: Text(isNoReportTask ? 'إعادة المهمة' : 'رفض مع ملاحظة'),
                   ),
                   FilledButton(
                     onPressed: _saving.contains(id)
                         ? null
                         : () => _review(row, 'approved'),
                     child: Text(
-                      _saving.contains(id) ? 'جارٍ الحفظ…' : 'اعتماد التقرير',
+                      _saving.contains(id)
+                          ? 'جارٍ الحفظ…'
+                          : isNoReportTask
+                              ? 'اعتماد المهمة'
+                              : 'اعتماد التقرير',
                     ),
                   ),
                 ],
