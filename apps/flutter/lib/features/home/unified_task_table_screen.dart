@@ -542,6 +542,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         'p_role_code': _roleCode(draft.role),
         'p_priority': normalizeUnifiedTaskPriority(row.priority),
       });
+      await _updateTaskReportConfiguration(task['id'], draft, row);
     }
     final existingCount = _selectedEmployeeTasks.length;
     if (draft.rows.length > existingCount) {
@@ -569,6 +570,32 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _updateTaskReportConfiguration(
+    dynamic taskId,
+    UnifiedTaskTableDraft draft,
+    UnifiedTaskRowData row,
+  ) async {
+    final organizationId = _organizationId;
+    final id = taskId?.toString().trim() ?? '';
+    if (organizationId == null || id.isEmpty) return;
+    final schema = draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
+        _automaticReportSchema(
+          row,
+          purpose: draft.purpose,
+          instructions: draft.instructions,
+          kpis: draft.kpis,
+        );
+    final mode = draft.reportMode == 'general' ? 'auto' : draft.reportMode;
+    await _db.rpc('admin_update_unified_task_report', params: {
+      'p_organization_id': organizationId,
+      'p_task_id': id,
+      'p_report_mode': mode,
+      'p_report_template_id': draft.reportTemplateId,
+      'p_report_version_id': draft.reportVersionId,
+      'p_report_schema': schema,
+    });
   }
 
   UnifiedTaskTableDraft _copyDraftWithRows(
@@ -751,6 +778,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'p_role_code': _roleCode(draft.role),
       'p_priority': normalizeUnifiedTaskPriority(row.priority),
     });
+    await _updateTaskReportConfiguration(task['id'], draft, row);
     if (!mounted) return;
     setState(() {
       _editingTask = null;
