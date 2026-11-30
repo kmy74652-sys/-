@@ -350,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
     for (var offset = 0; ; offset += pageSize) {
       var query = client
           .from('tasks')
-          .select('id,status,due_at,updated_at')
+          .select('id,status,due_at,updated_at,created_at,title,description,assigned_to,report_required,report_form_snapshot_id')
           .eq('organization_id', organization);
       query = query.isFilter('deleted_at', null);
       if (!manages) query = query.eq('assigned_to', user.id);
@@ -363,6 +363,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if ((page as List).length < pageSize) break;
     }
+    // السجلات القديمة وتقارير مصمم التقارير تبقى محفوظة للتاريخ، لكنها لا
+    // تدخل في إجمالي المهام التشغيلية. نستخدم نفس قاعدة شاشة المهام لمنع
+    // ظهور رقم أكبر من عدد المهام الفعلية.
+    final visibleTasks = _deduplicateOperationalTasks(
+      tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
+    ).where((task) => _normalizeStatus('${task['status'] ?? ''}') != 'approved')
+        .toList();
+    tasks
+      ..clear()
+      ..addAll(visibleTasks);
     final reviewIds = <String>{};
     for (var start = 0; start < tasks.length; start += 200) {
       final ids = tasks
@@ -411,6 +421,48 @@ class _HomeScreenState extends State<HomeScreen> {
       'late': late,
       'reports_pending': submitted,
     };
+  }
+
+  bool _isStandaloneReportTask(Map<String, dynamic> task) {
+    final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+    final description = '${task['description'] ?? ''}'.trim();
+    if (description.contains('الجدول الموحد الرسمي:') ||
+        title.startsWith('الجدول الموحد -')) return false;
+    return title.startsWith('تقرير') ||
+        title.startsWith('report') ||
+        (task['report_required'] == true &&
+            task['report_form_snapshot_id'] == null &&
+            description.contains('يرجى تعبئة التقرير'));
+  }
+
+  List<Map<String, dynamic>> _deduplicateOperationalTasks(
+      List<Map<String, dynamic>> source) {
+    final byKey = <String, Map<String, dynamic>>{};
+    for (final task in source) {
+      final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+      final assigned = '${task['assigned_to'] ?? ''}';
+      final due = '${task['due_at'] ?? ''}'.split('T').first;
+      final key = '$assigned|$due|$title';
+      final current = byKey[key];
+      if (current == null) {
+        byKey[key] = task;
+        continue;
+      }
+      final incomingUnified =
+          '${task['description'] ?? ''}'.contains('الجدول الموحد الرسمي:');
+      final currentUnified =
+          '${current['description'] ?? ''}'.contains('الجدول الموحد الرسمي:');
+      final incomingUpdated =
+          '${task['updated_at'] ?? task['created_at'] ?? ''}';
+      final currentUpdated =
+          '${current['updated_at'] ?? current['created_at'] ?? ''}';
+      if ((incomingUnified && !currentUnified) ||
+          (incomingUnified == currentUnified &&
+              incomingUpdated.compareTo(currentUpdated) > 0)) {
+        byKey[key] = task;
+      }
+    }
+    return byKey.values.toList();
   }
 
   String _normalizeStatus(String status) =>
