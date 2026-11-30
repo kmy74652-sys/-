@@ -125,6 +125,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 row.extras,
                 row.appointmentDate,
                 row.priority,
+                row.taskId,
+                row.localId,
               )));
   }
 
@@ -412,6 +414,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               extras: row.extras,
               appointmentDate: row.appointmentDate.text.trim().isEmpty ? _startDate.text : row.appointmentDate.text.trim(),
               priority: row.priority,
+              taskId: row.taskId,
+              localId: row.localId,
             ))
         .toList();
     rows.addAll(_exceptionRows
@@ -423,6 +427,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               extras: row.extras,
               appointmentDate: row.appointmentDate.text.trim().isEmpty ? _startDate.text : row.appointmentDate.text.trim(),
               priority: row.priority,
+              taskId: row.taskId,
+              localId: row.localId,
             )));
     return rows;
   }
@@ -1210,6 +1216,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               extras: row.extras,
               appointmentDate: row.appointmentDate.text.trim().isEmpty ? _startDate.text : row.appointmentDate.text.trim(),
               priority: row.priority,
+              taskId: row.taskId,
+              localId: row.localId,
             ))
         .toList();
     final exceptionTasks = _exceptionRows
@@ -1221,6 +1229,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               extras: row.extras,
               appointmentDate: row.appointmentDate.text.trim().isEmpty ? _startDate.text : row.appointmentDate.text.trim(),
               priority: row.priority,
+              taskId: row.taskId,
+              localId: row.localId,
             ))
         .toList();
     tasks.addAll(exceptionTasks);
@@ -1752,8 +1762,9 @@ List<String> _splitUnifiedTimeRange(String value) {
 }
 
 class _UnifiedRow {
-  _UnifiedRow(String time, String task, String output, [Map<String, String>? extras, String endTime = '', String appointmentDate = '', this.priority = 'normal'])
-      : time = TextEditingController(text: _displayUnifiedTime(time)),
+  _UnifiedRow(String time, String task, String output, [Map<String, String>? extras, String endTime = '', String appointmentDate = '', this.priority = 'normal', this.taskId, String? localId])
+      : localId = localId ?? 'local-${_nextLocalId++}',
+        time = TextEditingController(text: _displayUnifiedTime(time)),
         endTime = TextEditingController(text: _displayUnifiedTime(endTime)),
         appointmentDate = TextEditingController(text: appointmentDate),
         task = TextEditingController(text: task),
@@ -1761,10 +1772,13 @@ class _UnifiedRow {
         _extras = (extras ?? {}).map((key, value) => MapEntry(key, TextEditingController(text: value))) {
     priority = normalizeUnifiedTaskPriority(priority);
   }
-  factory _UnifiedRow.fromTimeValue(String value, String task, String output, [Map<String, String>? extras, String appointmentDate = '', String priority = 'normal']) {
+  factory _UnifiedRow.fromTimeValue(String value, String task, String output, [Map<String, String>? extras, String appointmentDate = '', String priority = 'normal', String? taskId, String? localId]) {
     final parts = _splitUnifiedTimeRange(value);
-    return _UnifiedRow(parts.isEmpty ? '' : parts.first, task, output, extras, parts.length > 1 ? parts.last : '', appointmentDate, priority);
+    return _UnifiedRow(parts.isEmpty ? '' : parts.first, task, output, extras, parts.length > 1 ? parts.last : '', appointmentDate, priority, taskId, localId);
   }
+  static int _nextLocalId = 0;
+  final String? taskId;
+  final String localId;
   final TextEditingController time, endTime, appointmentDate, task, output;
   String priority;
   final Map<String, TextEditingController> _extras;
@@ -1821,17 +1835,20 @@ class UnifiedTaskTableDraft {
 }
 
 class UnifiedTaskRowData {
-  const UnifiedTaskRowData({required this.time, required this.task, required this.output, this.extras = const {}, this.appointmentDate = '', this.priority = 'normal'});
+  const UnifiedTaskRowData({required this.time, required this.task, required this.output, this.extras = const {}, this.appointmentDate = '', this.priority = 'normal', this.taskId, this.localId = ''});
   final String time, task, output, appointmentDate, priority;
   final Map<String, String> extras;
+  final String? taskId;
+  final String localId;
 }
 
-String unifiedTaskReportKey(UnifiedTaskRowData row) => [
-      row.time,
-      row.task,
-      row.output,
-      ...row.extras.entries.map((entry) => '${entry.key}=${entry.value}'),
-    ].join('|');
+String unifiedTaskReportKey(UnifiedTaskRowData row) {
+  final taskId = row.taskId?.trim() ?? '';
+  if (taskId.isNotEmpty) return 'task:$taskId';
+  if (row.localId.trim().isNotEmpty) return 'local:${row.localId}';
+  // Compatibility fallback for drafts created by older callers.
+  return ['legacy', row.time, row.task, row.output, ...row.extras.entries.map((entry) => '${entry.key}=${entry.value}')].join('|');
+}
 
 class UnifiedEmployeeOption {
   const UnifiedEmployeeOption({required this.name, required this.userId});

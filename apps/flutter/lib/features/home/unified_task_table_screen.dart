@@ -335,6 +335,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       output: rowMatch?.group(3)?.trim() ?? '',
       appointmentDate: _text(task['due_at']).split('T').first,
       priority: normalizeUnifiedTaskPriority(task['priority']),
+      taskId: _text(task['id']).trim().isEmpty ? null : _text(task['id']).trim(),
     );
     final hours = _lineValue(description, 'ساعات الدوام');
     String hoursValue(String label) {
