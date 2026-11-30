@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/notifications_repository.dart';
 import '../core/notifications_runtime.dart';
 import '../core/theme.dart';
+import 'app_customizer.dart';
+import 'organization_branding.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -12,37 +17,116 @@ class AppShell extends StatefulWidget {
     required this.title,
     required this.child,
     this.subtitle,
+    this.onBeforeNavigate,
+    this.immersive = false,
+    this.routeController,
   });
 
   final String title;
   final String? subtitle;
   final Widget child;
+  final Future<bool> Function()? onBeforeNavigate;
+  final bool immersive;
+  final AppShellRouteController? routeController;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
+class AppShellRouteController {
+  Future<bool> Function()? onBeforeNavigate;
+}
+
+class AppShellRouteScope extends InheritedWidget {
+  const AppShellRouteScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final AppShellRouteController controller;
+
+  static bool isHosted(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppShellRouteScope>() != null;
+
+  static AppShellRouteController? controllerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppShellRouteScope>()?.controller;
+
+  @override
+  bool updateShouldNotify(AppShellRouteScope oldWidget) => false;
+}
+
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _unreadCount = 0;
+  Set<String> _permissions = <String>{};
+  bool _isHostedByShellRoute = false;
+  AppShellRouteController? _routeController;
 
   @override
   void initState() {
     super.initState();
+    _routeController = widget.routeController;
     WidgetsBinding.instance.addObserver(this);
+    AppCustomizer.instance.load();
+    _loadNavigationAccess();
     _refreshUnreadCount();
     NotificationsRuntime.start(onOpen: _openTaskFromNotification);
+  }
+
+  Future<void> _loadNavigationAccess() async {
+    try {
+      final raw = await Supabase.instance.client.rpc('mobile_my_profile');
+      final employee = raw is Map ? raw['employee'] : null;
+      if (employee is Map) {
+        final permissions = employee['permissions'];
+        if (mounted) {
+          setState(() {
+            _permissions = permissions is List
+                ? permissions.map((value) => '$value').toSet()
+                : <String>{};
+          });
+        }
+        return;
+      }
+    } catch (_) {
+      // The destination screens still enforce their own permissions.
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    NotificationsRuntime.stop();
+    if (_isHostedByShellRoute) {
+      if (identical(_routeController?.onBeforeNavigate, widget.onBeforeNavigate)) {
+        _routeController?.onBeforeNavigate = null;
+      }
+    } else {
+      NotificationsRuntime.stop();
+    }
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isHostedByShellRoute = AppShellRouteScope.isHosted(context);
+    if (_isHostedByShellRoute) {
+      _routeController = AppShellRouteScope.controllerOf(context);
+      _routeController?.onBeforeNavigate = widget.onBeforeNavigate;
+    }
   }
 
   void _openTaskFromNotification(String? taskId) {
     if (!mounted || taskId == null || taskId.isEmpty) return;
     context.go('/tasks/$taskId');
+  }
+
+  String _notificationTimestamp(DateTime? value) {
+    if (value == null) return 'وقت الإرسال غير متوفر';
+    final local = value.toLocal();
+    final period = local.hour < 12 ? 'ص' : 'م';
+    return '${DateFormat('dd/MM/yyyy').format(local)} · '
+        '${DateFormat('hh:mm').format(local)} $period';
   }
 
   @override
@@ -56,32 +140,78 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     try {
       final items = await NotificationsRepository.load(uid: uid);
       if (mounted) {
-        setState(() => _unreadCount = items.where((item) => item.isUnread).length);
+        setState(
+          () => _unreadCount = items.where((item) => item.isUnread).length,
+        );
       }
     } catch (_) {
       final cached = await NotificationsRepository.loadCached(uid);
       if (mounted && cached != null) {
-        setState(() => _unreadCount = cached.where((item) => item.isUnread).length);
+        setState(
+          () => _unreadCount = cached.where((item) => item.isUnread).length,
+        );
       }
     }
   }
 
-  static const _tabs = <_ShellTab>[
-    _ShellTab('/', 'الرئيسية', Icons.home_outlined),
-    _ShellTab('/settings', 'الموظفون', Icons.people_outline),
-    _ShellTab('/tasks', 'المهام', Icons.task_alt_outlined),
-    _ShellTab('/admin', 'الإعدادات', Icons.settings_outlined),
-  ];
+  List<_ShellTab> _tabs() => [
+        _ShellTab('/', AppCustomizer.instance.label('home'), Icons.home_outlined),
+        _ShellTab('/tasks', AppCustomizer.instance.label('tasks'), Icons.task_alt_outlined),
+        if (_permissions.contains('tasks.manage'))
+          const _ShellTab('/admin/unified-tasks', 'إنشاء المهام', Icons.table_chart_outlined)
+        else if (_permissions.contains('employees.manage'))
+          const _ShellTab('/settings', 'الإعدادات', Icons.settings_outlined),
+      ];
 
   int _selectedIndex(String path) {
-    if (path == '/settings' || path.startsWith('/settings/')) return 1;
-    if (path == '/tasks' || path.startsWith('/tasks/')) return 2;
+    if (path == '/tasks' || path.startsWith('/tasks/')) return 1;
+    if (path == '/settings' || path.startsWith('/settings/') ||
+        path == '/admin/unified-tasks') return _tabs().length - 1;
     if (path == '/' || path.isEmpty) return 0;
-    // Admin, analytics, designers, reports, HR, and agreement screens stay
-    // on their current route; this only highlights the nearest shell section.
-    if (path == '/hr' || path.startsWith('/hr/')) return 1;
-    return 3;
+    // الإدارة والتقارير والتحليلات مسارات داخلية وتُحسب بصريًا على الرئيسية.
+    return 0;
   }
+
+  String? _backRoute(String path) {
+    switch (path) {
+      case '/':
+        return null;
+      case '/tasks':
+      case '/admin/unified-tasks':
+      case '/settings':
+        return null;
+      case '/reports':
+      case '/reports/independent':
+      case '/hr':
+        return '/';
+      case '/admin/tasks':
+      case '/admin/unified-task-management':
+      case '/admin/performance':
+      case '/admin/report-designer':
+        return '/';
+      case '/admin':
+        return '/';
+    }
+    if (path.startsWith('/tasks/')) {
+      return '/tasks';
+    }
+    return '/';
+  }
+
+  Future<void> _goBack(String path) async {
+    final allowed =
+        await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
+        true;
+    if (!allowed || !mounted) return;
+    if ((path.startsWith('/tasks/') || path == '/admin/unified-tasks') &&
+        context.canPop()) {
+      context.pop();
+      return;
+    }
+    final route = _backRoute(path);
+    if (route != null) context.go(route);
+  }
+
 
   Future<void> _signOut(BuildContext context) async {
     try {
@@ -91,6 +221,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     } finally {
       if (context.mounted) context.go('/login');
     }
+  }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تسجيل الخروج'),
+        content: const Text('هل تريد تسجيل الخروج من حسابك الحالي؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تسجيل الخروج'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) await _signOut(context);
   }
 
   Future<void> _showNotifications(BuildContext context) async {
@@ -110,7 +261,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       failed = notifications.isEmpty;
     }
     if (mounted) {
-      setState(() => _unreadCount = notifications.where((item) => item.isUnread).length);
+      setState(
+        () =>
+            _unreadCount = notifications.where((item) => item.isUnread).length,
+      );
     }
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
@@ -121,11 +275,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetContext) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.68,
-          child: Column(
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Directionality(
+          textDirection: Directionality.of(sheetContext),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * 0.68,
+            child: Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
@@ -133,7 +288,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   children: [
                     const Expanded(
                       child: Text(
-                        'التنبيهات',
+                        'مركز التنبيهات',
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
@@ -142,7 +297,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'إغلاق التنبيهات',
+                      tooltip: 'إغلاق مركز التنبيهات',
                       onPressed: () => Navigator.pop(sheetContext),
                       icon: const Icon(Icons.close),
                     ),
@@ -152,100 +307,230 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               const Divider(height: 1),
               Expanded(
                 child: failed
-                    ? const Center(
+                    ? Center(
                         child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'تعذر تحميل التنبيهات حالياً.',
-                            textAlign: TextAlign.center,
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'تعذر تحميل التنبيهات حالياً.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(sheetContext);
+                                  _showNotifications(context);
+                                },
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('إعادة المحاولة'),
+                              ),
+                            ],
                           ),
                         ),
                       )
                     : notifications.isEmpty
-                    ? const Center(child: Text('لا توجد تنبيهات.'))
+                    ? const Center(child: Text('لا توجد تنبيهات جديدة.'))
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
                         itemCount: notifications.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final item = notifications[index];
                           final isUnread = item.isUnread;
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 5,
+                          return Dismissible(
+                            key: ValueKey('notification-${item.id}'),
+                            direction: DismissDirection.horizontal,
+                            background: _notificationDismissBackground(
+                              alignment: Alignment.centerLeft,
+                              icon: Icons.delete_outline,
                             ),
-                            leading: Icon(
-                              isUnread
-                                  ? Icons.notifications_active_outlined
-                                  : Icons.notifications_none,
-                              color: isUnread
-                                  ? const Color(0xFF0B3458)
-                                  : AppColors.muted,
+                            secondaryBackground: _notificationDismissBackground(
+                              alignment: Alignment.centerRight,
+                              icon: Icons.delete_outline,
                             ),
-                            title: Text(
-                              item.title,
-                              style: TextStyle(
-                                fontWeight: isUnread
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: item.body == null
-                                ? null
-                                : Text(
-                                    item.body!,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                            trailing: item.severity == null
-                                ? null
-                                : Text(
-                                    item.severity!,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.muted,
-                                    ),
-                                  ),
-                            onTap: () async {
+                            onDismissed: (_) async {
+                              final removedIndex = index;
+                              setSheetState(() {
+                                notifications.removeWhere((entry) => entry.id == item.id);
+                              });
                               try {
-                                await NotificationsRepository.markRead(item.id);
-                                if (mounted && item.isUnread) {
+                                final deleted = await NotificationsRepository.deleteNotification(item.id);
+                                if (!deleted && sheetContext.mounted) {
+                                  setSheetState(() {
+                                    notifications.insert(
+                                      removedIndex.clamp(0, notifications.length),
+                                      item,
+                                    );
+                                  });
+                                  ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                    const SnackBar(content: Text('تعذر إزالة التنبيه، حاول مرة أخرى.')),
+                                  );
+                                } else if (mounted && isUnread) {
                                   setState(
-                                    () => _unreadCount =
-                                        (_unreadCount - 1).clamp(0, 999999).toInt(),
+                                    () => _unreadCount = (_unreadCount - 1)
+                                        .clamp(0, 999999)
+                                        .toInt(),
                                   );
                                 }
                               } catch (_) {
-                                // لا يمنع فشل الشبكة قراءة الإشعار أو فتح المهمة.
-                              }
-                              final taskId = item.taskId;
-                              if (!sheetContext.mounted) return;
-                              Navigator.pop(sheetContext);
-                              if (taskId != null && taskId.isNotEmpty) {
-                                NotificationsRepository.markTaskOpened(taskId);
-                                context.go('/tasks/$taskId');
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {
+                                    notifications.insert(
+                                      removedIndex.clamp(0, notifications.length),
+                                      item,
+                                    );
+                                  });
+                                  ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                    const SnackBar(content: Text('تعذر الاتصال لإزالة التنبيه.')),
+                                  );
+                                }
                               }
                             },
+                            child: Card(
+                              margin: EdgeInsets.zero,
+                              elevation: 0,
+                              color: isUnread ? const Color(0xFFF3F7FC) : Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color: isUnread
+                                      ? const Color(0xFFD7E5F5)
+                                      : const Color(0xFFE7ECF2),
+                                ),
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                leading: Icon(
+                                  isUnread
+                                      ? Icons.notifications_active_outlined
+                                      : Icons.notifications_none,
+                                  color: isUnread
+                                      ? const Color(0xFF0B3458)
+                                      : AppColors.muted,
+                                ),
+                                title: Text(
+                                  item.title,
+                                  style: TextStyle(
+                                    fontWeight: isUnread
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (item.body != null && item.body!.trim().isNotEmpty)
+                                      Text(item.body!),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'أُرسل: ${_notificationTimestamp(item.createdAt)}',
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                trailing: _notificationSeverityLabel(item.severity).isEmpty
+                                    ? null
+                                    : Text(
+                                        _notificationSeverityLabel(item.severity),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                onTap: () async {
+                                  try {
+                                    await NotificationsRepository.markRead(item.id);
+                                    if (mounted && item.isUnread) {
+                                      setState(
+                                        () => _unreadCount = (_unreadCount - 1)
+                                            .clamp(0, 999999)
+                                            .toInt(),
+                                      );
+                                    }
+                                  } catch (_) {
+                                    // لا يمنع فشل الشبكة قراءة الإشعار أو فتح المهمة.
+                                  }
+                                  final taskId = item.taskId;
+                                  if (!sheetContext.mounted) return;
+                                  Navigator.pop(sheetContext);
+                                  if (taskId != null && taskId.isNotEmpty) {
+                                    NotificationsRepository.markTaskOpened(taskId);
+                                    context.go('/tasks/$taskId');
+                                  }
+                                },
+                              ),
+                            ),
                           );
                         },
                       ),
               ),
             ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  Widget _notificationDismissBackground({
+    required Alignment alignment,
+    required IconData icon,
+  }) {
+    return Container(
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFB42318),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Icon(icon, color: Colors.white),
+    );
+  }
+
+  Future<void> _navigate(String route) async {
+    final currentUri = GoRouterState.of(context).uri;
+    final targetUri = Uri.parse(route);
+    // قارن الرابط كاملًا، وليس المسار فقط؛ حتى ينتقل زر «المهام» من
+    // /tasks?status=late أو أي فلتر آخر إلى شاشة المهام الأساسية فعليًا.
+    if (currentUri.toString() == targetUri.toString()) return;
+    final allowed =
+        await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
+        true;
+    if (allowed && mounted) context.go(route);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
+    if (_isHostedByShellRoute) return widget.child;
+    final location = GoRouterState.of(context).uri;
+    final path = location.path;
     final selected = _selectedIndex(path);
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    final tabs = _tabs();
+    return AnimatedBuilder(
+      animation: AppCustomizer.instance,
+      builder: (context, _) {
+        return PopScope<void>(
+        canPop: path == '/',
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _goBack(path);
+        },
+        child: Directionality(
+        textDirection: Directionality.of(context),
+        child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FD),
+        // يبقى الشريط السفلي مثبتًا في أسفل الشاشة ولا يعاد تحجيمه
+        // عند فتح لوحة المفاتيح أو انتقال المحتوى بين الصفحات.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           bottom: false,
           child: Center(
@@ -253,16 +538,25 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               constraints: const BoxConstraints(maxWidth: 840),
               child: Column(
                 children: [
-                  _BrandHeader(
-                    title: widget.title,
-                    subtitle: widget.subtitle,
-                    unreadCount: _unreadCount,
-                    onAccount: () => _signOut(context),
-                    onNotifications: () => _showNotifications(context),
-                  ),
+                  if (!widget.immersive)
+                    _BrandHeader(
+                      unreadCount: _unreadCount,
+                      onAccount: () => _confirmSignOut(context),
+                      onNotifications: () => _showNotifications(context),
+                    ),
+                  if (!widget.immersive)
+                      _PageTitleBar(
+                      title: widget.title,
+                      showDateTime: path == '/',
+                      onBack: _backRoute(path) == null
+                          ? null
+                          : () => _goBack(path),
+                    ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+                      padding: widget.immersive
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.fromLTRB(4, 4, 4, 0),
                       child: widget.child,
                     ),
                   ),
@@ -271,31 +565,41 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ),
           ),
         ),
-        bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0B3458),
-            border: Border(top: BorderSide(color: Color(0xFFDBA62A), width: 2)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 62,
-              child: Row(
-                children: [
-                  for (var i = 0; i < _tabs.length; i++)
-                    Expanded(
-                      child: _BottomTab(
-                        tab: _tabs[i],
-                        selected: selected == i,
-                        onTap: () => context.go(_tabs[i].route),
+        bottomNavigationBar: widget.immersive
+            ? null
+            : RepaintBoundary(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0B3458),
+                    border: Border(
+                      top: BorderSide(color: Color(0xFFDBA62A), width: 2),
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    maintainBottomViewPadding: true,
+                    child: SizedBox(
+                      height: 62,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < tabs.length; i++)
+                            Expanded(
+                              child: _BottomTab(
+                                tab: tabs[i],
+                                selected: selected == i,
+                                onTap: () => _navigate(tabs[i].route),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                ],
+                  ),
+                ),
               ),
-            ),
-          ),
         ),
-      ),
+        ),
+        );
+      },
     );
   }
 }
@@ -307,174 +611,246 @@ class _ShellTab {
   final IconData icon;
 }
 
-class _BrandHeader extends StatelessWidget {
+String _notificationSeverityLabel(String? value) {
+  switch (value?.trim().toLowerCase()) {
+    case 'info':
+      return 'معلومة';
+    case 'warning':
+      return 'تنبيه';
+    case 'success':
+      return 'نجاح';
+    case 'error':
+      return 'خطأ';
+    default:
+      return value?.trim() ?? '';
+  }
+}
+
+class _BrandHeader extends StatefulWidget {
   const _BrandHeader({
-    required this.title,
-    this.subtitle,
     required this.unreadCount,
     required this.onAccount,
     required this.onNotifications,
   });
-  final String title;
-  final String? subtitle;
+
   final int unreadCount;
   final VoidCallback onAccount;
   final VoidCallback onNotifications;
 
   @override
+  State<_BrandHeader> createState() => _BrandHeaderState();
+}
+
+class _BrandHeaderState extends State<_BrandHeader> {
+  late Future<OrganizationBranding> _branding;
+  static const _navy = Color(0xFF0B3458);
+  static const _gold = Color(0xFFDBA62A);
+
+  @override
+  void initState() {
+    super.initState();
+    _branding = OrganizationBrandingStore.instance.forSession();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 370;
+    return FutureBuilder<OrganizationBranding>(
+      future: _branding,
+      builder: (context, snapshot) {
+        final branding = snapshot.data ?? OrganizationBranding.fallback;
+        final controlSize = compact ? 36.0 : 42.0;
+        final controlGap = compact ? 3.0 : 6.0;
+        return Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: 8),
+          decoration: const BoxDecoration(color: Colors.white),
+          child: Row(
+            children: [
+              _BrandLogo(url: branding.logoUrl, width: compact ? 44 : 58, height: compact ? 52 : 66),
+              SizedBox(width: compact ? 6 : 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(AppCustomizer.instance.label('appName'), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.fade,
+                      style: TextStyle(color: _navy, fontSize: compact ? 17 : 21, height: 1.15, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 2),
+                    Text(
+                      branding.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      softWrap: true,
+                      textWidthBasis: TextWidthBasis.parent,
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: compact ? 10.5 : 11.5,
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(width: 14, height: 1.2, color: _gold),
+                      const SizedBox(width: 5),
+                      Flexible(child: Text(branding.tagline, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF9A6814), fontSize: 10, fontWeight: FontWeight.w800))),
+                      const SizedBox(width: 5),
+                      Container(width: 14, height: 1.2, color: _gold),
+                    ]),
+                  ],
+                ),
+              ),
+              SizedBox(width: compact ? 4 : 8),
+              SizedBox(width: controlGap),
+              IconButton(
+                tooltip: 'تبديل الحساب: تسجيل الخروج',
+                onPressed: widget.onAccount,
+                style: IconButton.styleFrom(fixedSize: Size.square(controlSize), backgroundColor: Colors.transparent, foregroundColor: _navy, shadowColor: Colors.transparent, shape: const CircleBorder()),
+                icon: const Icon(Icons.account_circle_outlined, size: 23),
+              ),
+              SizedBox(width: controlGap),
+              IconButton(
+                tooltip: 'التنبيهات',
+                onPressed: widget.onNotifications,
+                style: IconButton.styleFrom(fixedSize: Size.square(controlSize), backgroundColor: Colors.transparent, foregroundColor: _navy, shadowColor: Colors.transparent, shape: const CircleBorder()),
+                icon: Stack(clipBehavior: Clip.none, children: [
+                  const Icon(Icons.notifications_none, size: 23),
+                  if (widget.unreadCount > 0) Positioned(top: -8, left: -9, child: Container(
+                    constraints: const BoxConstraints(minWidth: 17),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(10)),
+                    child: Text(widget.unreadCount > 99 ? '99+' : '${widget.unreadCount}', textAlign: TextAlign.center,
+                      style: const TextStyle(color: _navy, fontSize: 10, fontWeight: FontWeight.w900)),
+                  )),
+                ]),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BrandLogo extends StatelessWidget {
+  const _BrandLogo({required this.url, required this.width, required this.height});
+  final String? url;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (url == null || url!.trim().isEmpty) return SizedBox(width: width, height: height);
+    return Image.network(url!, width: width, height: height, fit: BoxFit.contain, semanticLabel: 'شعار المؤسسة', errorBuilder: (_, __, ___) => SizedBox(width: width, height: height));
+  }
+}
+
+/// Slim page-title strip under the brand header: back button on inner pages,
+/// page title, and the home date/time display.
+class _PageTitleBar extends StatefulWidget {
+  const _PageTitleBar({
+    required this.title,
+    this.showDateTime = false,
+    this.onBack,
+  });
+
+  final String title;
+  final bool showDateTime;
+  final VoidCallback? onBack;
+
+  @override
+  State<_PageTitleBar> createState() => _PageTitleBarState();
+}
+
+class _PageTitleBarState extends State<_PageTitleBar> {
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showDateTime) {
+      _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted) setState(() => _now = DateTime.now());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  String get _dateTimeLabel =>
+      '${_now.year}/${_now.month.toString().padLeft(2, '0')}/${_now.day.toString().padLeft(2, '0')} - ${formatArabicTime(_now)}';
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 104),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: 7),
+      padding: EdgeInsets.fromLTRB(
+        widget.onBack == null ? 16 : 6,
+        8,
+        16,
+        8,
+      ),
       decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE4EAF0))),
+        color: Color(0xFFF9FBFD),
+        border: Border(
+          top: BorderSide(color: Color(0xFFE4EAF0)),
+          bottom: BorderSide(color: Color(0xFFE4EAF0)),
+        ),
       ),
       child: Row(
         children: [
+          if (widget.onBack != null)
+            IconButton(
+              tooltip: 'رجوع',
+              onPressed: widget.onBack,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(
+                Icons.arrow_back,
+                size: 22,
+                color: Color(0xFF0B3458),
+              ),
+            ),
+          Container(
+            width: 4,
+            height: widget.showDateTime ? 34 : 22,
+            margin: const EdgeInsetsDirectional.only(end: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFDBA62A),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
           Expanded(
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Image.asset(
-                  'assets/images/alshaeri-official-logo.png',
-                  width: compact ? 63 : 74,
-                  height: compact ? 73 : 86,
-                  fit: BoxFit.contain,
-                  semanticLabel: 'الشعار الرسمي لمؤسسة الشاعري',
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'مانجمنت',
-                        style: TextStyle(
-                          color: const Color(0xFF0B3458),
-                          fontSize: compact ? 17 : 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const Text(
-                        'مؤسسة الشاعري للتجارة العامة',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Color(0xFF0B3458),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          SizedBox(
-                            width: 13,
-                            child: Divider(
-                              color: Color(0xFFDBA62A),
-                              thickness: 1,
-                            ),
-                          ),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              'معاً .. نحو إدارة أفضل',
-                              style: TextStyle(
-                                color: Color(0xFF9A6814),
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 13,
-                            child: Divider(
-                              color: Color(0xFFDBA62A),
-                              thickness: 1,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF0B3458),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      if (subtitle != null && subtitle!.isNotEmpty)
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF637188),
-                            fontSize: 10,
-                          ),
-                        ),
-                    ],
+                Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF0B3458),
+                    fontSize: 17,
+                    height: 1.2,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 7),
-          IconButton(
-            tooltip: 'تبديل الحساب: تسجيل الخروج',
-            onPressed: onAccount,
-            style: IconButton.styleFrom(
-              fixedSize: const Size(40, 40),
-              backgroundColor: const Color(0xFFF4F8FB),
-              foregroundColor: const Color(0xFF0B3458),
-              side: const BorderSide(color: Color(0xFFD5E0EA)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            icon: const Icon(Icons.account_circle_outlined, size: 23),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'التنبيهات',
-            onPressed: onNotifications,
-            style: IconButton.styleFrom(
-              fixedSize: const Size(42, 42),
-              backgroundColor: const Color(0xFF0B3458),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.notifications_none, size: 24),
-                if (unreadCount > 0)
-                  Positioned(
-                    top: -8,
-                    right: -9,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 17),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDBA62A),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        unreadCount > 99 ? '99+' : '$unreadCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFF0B3458),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+                if (widget.showDateTime)
+                  Text(
+                    _dateTimeLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF637188),
+                      fontSize: 11.5,
+                      height: 1.3,
                     ),
                   ),
               ],
@@ -496,6 +872,12 @@ class _BottomTab extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  String get _displayLabel => switch (tab.label.trim()) {
+        'المهام الحالية' => 'المهام',
+        'إنشاء المهام' => 'إنشاء',
+        _ => tab.label,
+      };
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
@@ -514,14 +896,20 @@ class _BottomTab extends StatelessWidget {
               color: selected ? const Color(0xFFFFD36A) : Colors.white70,
             ),
             const SizedBox(height: 2),
-            Text(
-              tab.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: selected ? const Color(0xFFFFD36A) : Colors.white70,
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _displayLabel,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? const Color(0xFFFFD36A) : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                ),
               ),
             ),
           ],
@@ -551,9 +939,24 @@ class SectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.navy.withAlpha(22),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.view_agenda_outlined,
+                  size: 19,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
+                  textAlign: TextAlign.right,
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -564,7 +967,7 @@ class SectionCard extends StatelessWidget {
               if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 12),
+          const Divider(height: 22),
           child,
         ],
       ),

@@ -5,12 +5,20 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:mime/mime.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/theme.dart';
 import '../../core/offline_attachment_store.dart';
 import '../../core/offline_queue.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/form_widgets.dart';
+import '../../shared/report_pdf_theme.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({super.key, required this.taskId});
@@ -28,12 +36,159 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   final Map<String, List<String>> _evidenceIds = {};
   List<Map<String, dynamic>> _forms = [];
   final Map<String, TextEditingController> _formInputs = {};
+  final Map<String, Uint8List> _snapshotBytesCache = {};
+  RealtimeChannel? _taskChannel;
   String _formInputKey(String snapshot, String field) => '$snapshot:$field';
+
+  String _displayTaskTime(String value) {
+    String formatOne(String input) {
+      final match = RegExp(r'^(\d{1,2}):(\d{2})\s*([صم]|am|pm)?$', caseSensitive: false).firstMatch(input.trim());
+      if (match == null) return input.trim();
+      var hour = int.tryParse(match.group(1)!) ?? 0;
+      final marker = match.group(3)?.toLowerCase();
+      final isPm = marker == 'م' || marker == 'pm' || (marker == null && hour >= 12);
+      if (marker != null) hour %= 12;
+      return '${hour == 0 ? 12 : hour}:${match.group(2)} ${isPm ? 'م' : 'ص'}';
+    }
+    final parts = value.replaceAll('إلى', '-').replaceAll('الى', '-').split(RegExp(r'\s*-\s*'));
+    return parts.length > 1 ? '${formatOne(parts.first)} - ${formatOne(parts.last)}' : formatOne(value);
+  }
+
+  List<Map<String, String>> _unifiedRows(String value) {
+    final rows = <Map<String, String>>[];
+    final pattern = RegExp(
+      r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
+      multiLine: true,
+    );
+    for (final match in pattern.allMatches(value)) {
+      rows.add({
+        'time': _displayTaskTime(match.group(1)?.trim() ?? 'غير محدد'),
+        'task': match.group(2)?.trim() ?? '—',
+        'output': match.group(3)?.trim() ?? '—',
+      });
+    }
+    return rows;
+  }
+
+  Widget _unifiedTable(String description) {
+    final rows = _unifiedRows(description);
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return SectionCard(
+      title: 'الجدول الموحد للمهام',
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          headingRowColor: WidgetStatePropertyAll(
+            Theme.of(context).colorScheme.surfaceContainerHighest,
+          ),
+          columns: const [
+            DataColumn(label: Text('الوقت')),
+            DataColumn(label: Text('المهمة والمسؤولية')),
+            DataColumn(label: Text('المخرج المطلوب')),
+          ],
+          rows: rows
+              .map(
+                (row) => DataRow(
+                  cells: [
+                    DataCell(Text(row['time'] ?? '—')),
+                    DataCell(Text(row['task'] ?? '—')),
+                    DataCell(Text(row['output'] ?? '—')),
+                  ],
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+  }
+
+  String _taskStatusLabel(Object? value) => const {
+    'pending': 'لم تبدأ',
+    'new': 'جديدة',
+    'received': 'مستلمة',
+    'in_progress': 'قيد التنفيذ',
+    'on_hold': 'متوقفة مؤقتًا',
+    'submitted': 'بانتظار المراجعة',
+    'report_submitted': 'التقرير بانتظار المراجعة',
+    'completed': 'مكتملة',
+    'completed_approved': 'مكتملة ومعتمدة',
+    'approved': 'معتمدة',
+    'needs_revision': 'تحتاج إلى تعديل',
+    'returned': 'معادة للموظف',
+  }['$value'] ?? 'غير محددة';
+
+  String _displayTaskStatusLabel(Map<String, dynamic>? task) {
+    final status = '${task?['status'] ?? ''}';
+    if (status == 'submitted' ||
+        (status == 'report_submitted' && task?['report_required'] != true)) {
+      return 'بانتظار اعتماد الإدارة';
+    }
+    if (status == 'report_submitted') return 'التقرير بانتظار المراجعة';
+    return _taskStatusLabel(status);
+  }
+
+  String _priorityLabel(Object? value) => const {
+    'low': 'منخفضة',
+    'normal': 'عادية',
+    'high': 'عالية',
+    'urgent': 'عاجلة',
+  }['$value'] ?? 'عادية';
+
+  String _localDateTime(Object? value) {
+    final parsed = DateTime.tryParse('${value ?? ''}');
+    if (parsed == null) return 'غير محدد';
+    return formatArabicDateTime(parsed.toLocal());
+  }
+
+  String _taskTitle() {
+    final raw = '${_task?['title'] ?? 'مهمة'}'.trim();
+    final withoutPrefix = raw.replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '').trim();
+    final separator = RegExp(r'\s*[·•]\s*').firstMatch(withoutPrefix);
+    return (separator == null
+            ? withoutPrefix
+            : withoutPrefix.substring(separator.end))
+        .trim();
+  }
+
+  void _goBackFromDetails() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/tasks');
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _load();
+    _taskChannel = Supabase.instance.client
+        .channel('task-detail-${widget.taskId}-${identityHashCode(this)}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'tasks',
+          callback: (_) {
+            if (mounted) _load();
+          },
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'task_reports',
+          callback: (_) {
+            if (mounted) _load();
+          },
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'task_report_drafts',
+          callback: (_) {
+            if (mounted) _load();
+          },
+        )
+      ..subscribe();
   }
 
   @override
@@ -44,6 +199,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     for (final controller in _formInputs.values) {
       controller.dispose();
     }
+    if (_taskChannel != null) {
+      Supabase.instance.client.removeChannel(_taskChannel!);
+    }
     super.dispose();
   }
 
@@ -51,37 +209,47 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (mounted) setState(() => _busy = true);
     try {
       final db = Supabase.instance.client;
-      final results = await Future.wait([
-        db
-            .from('tasks')
-            .select(
-              'id,title,description,due_at,priority,status,task_instructions,proof_required,proof_instructions,report_flow',
-            )
-            .eq('id', widget.taskId)
-            .single(),
-        db
-            .from('task_report_fields')
-            .select(
-              'id,label,field_key,field_type,is_required,options,sort_order',
-            )
-            .eq('task_id', widget.taskId)
-            .order('sort_order'),
-        db
-            .from('task_execution_steps')
-            .select(
-              'id,title,instructions,sort_order,is_required,evidence_required,evidence_instructions,completed_at',
-            )
-            .eq('task_id', widget.taskId)
-            .order('sort_order'),
-      ]);
-      _task = Map<String, dynamic>.from(results[0] as Map);
-      _fields = List<Map<String, dynamic>>.from(results[1] as List);
-      _steps = List<Map<String, dynamic>>.from(results[2] as List);
+      final task = await db
+          .from('tasks')
+          .select(
+            'id,title,description,due_at,priority,status,task_instructions,proof_required,proof_instructions,report_flow,report_required',
+          )
+          .eq('id', widget.taskId)
+          .single();
+      _task = Map<String, dynamic>.from(task as Map);
+      final fieldsFuture = _task!['report_flow'] == 'multi_form'
+          ? Future.value(const <Map<String, dynamic>>[])
+          : db
+                .from('task_report_fields')
+                .select(
+                  'id,label,field_key,field_type,is_required,options,sort_order',
+                )
+                .eq('task_id', widget.taskId)
+                .order('sort_order')
+                .then(
+                  (rows) => List<Map<String, dynamic>>.from(rows as List),
+                );
+      // Unified-table tasks use immutable report snapshots and do not have
+      // execution-step rows. Do not query that optional table for them: an
+      // employee may read the task while RLS correctly hides step rows.
+      final stepsFuture = _task!['report_flow'] == 'multi_form'
+          ? Future.value(const <Map<String, dynamic>>[])
+          : db
+                .from('task_execution_steps')
+                .select(
+                  'id,title,instructions,sort_order,is_required,evidence_required,evidence_instructions,completed_at',
+                )
+                .eq('task_id', widget.taskId)
+                .order('sort_order')
+                .then((rows) => List<Map<String, dynamic>>.from(rows as List));
+      final results = await Future.wait<dynamic>([fieldsFuture, stepsFuture]);
+      _fields = List<Map<String, dynamic>>.from(results[0] as List);
+      _steps = List<Map<String, dynamic>>.from(results[1] as List);
       _forms = [];
       if (_task!['report_flow'] == 'multi_form') {
         final snapshots = await db
             .from('task_report_form_snapshots')
-            .select('id,title,sort_order,is_required,schema')
+            .select('id,task_id,title,sort_order,is_required,schema')
             .eq('task_id', widget.taskId)
             .order('sort_order')
             .order('id');
@@ -97,7 +265,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             .order('updated_at', ascending: false);
         final reportRows = List<Map<String, dynamic>>.from(reports);
         final draftRows = List<Map<String, dynamic>>.from(drafts);
-        _forms = List<Map<String, dynamic>>.from(snapshots).map((snapshot) {
+        // Keep a second client-side guard as defense in depth. A report form
+        // must never be rendered unless its immutable snapshot belongs to the
+        // task currently open, even if a future query or view changes.
+        final taskSnapshots = List<Map<String, dynamic>>.from(snapshots)
+            .where((snapshot) => '${snapshot['task_id']}' == widget.taskId)
+            .toList();
+        _forms = taskSnapshots.map((snapshot) {
           final sid = '${snapshot['id']}';
           final matchingReports = reportRows.where(
             (r) => r['report_form_snapshot_id'] == sid,
@@ -151,13 +325,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       for (final field in _fields) {
         _inputs.putIfAbsent('${field['field_key']}', TextEditingController.new);
       }
-      await db.rpc(
-        'mobile_mark_task_opened',
-        params: {'p_task_id': widget.taskId},
-      );
+      // Opening telemetry must never hide an otherwise readable task.
+      try {
+        await db.rpc(
+          'mobile_mark_task_opened',
+          params: {'p_task_id': widget.taskId},
+        );
+      } catch (_) {
+        // The task details are already loaded; status telemetry can retry on
+        // the next open without blocking the employee.
+      }
       _error = null;
-    } catch (_) {
-      _error = 'تعذر تحميل تفاصيل المهمة. تحقق من صلاحيات الحساب والاتصال.';
+    } catch (error) {
+      final message = error.toString().replaceFirst('Exception: ', '').trim();
+      _error = message.isEmpty
+          ? 'تعذر تحميل تفاصيل المهمة. تحقق من صلاحيات الحساب والاتصال.'
+          : 'تعذر تحميل تفاصيل المهمة: $message';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -196,12 +379,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'تعذر تحديث المهمة. تحقق من حالة المهمة أو صلاحيات الحساب.',
+              _operationError(
+                error,
+                'تعذر تحديث المهمة. تحقق من حالة المهمة أو صلاحيات الحساب.',
+              ),
             ),
           ),
         );
@@ -271,18 +457,39 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'تعذر إرسال التقرير. راجع الحقول المطلوبة أو تحقق من الاتصال.',
+              _operationError(
+                error,
+                'تعذر إرسال التقرير. ابدأ تنفيذ المهمة أولاً ثم راجع الحقول المطلوبة أو الاتصال.',
+              ),
             ),
           ),
         );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _submitTaskForReview() async {
+    // The administration's report_required flag decides whether a report is
+    // needed. Optional-report tasks go through the secured status RPC directly.
+    if (_task?['report_required'] != true) {
+      await _status('submitted');
+      return;
+    }
+    if (_forms.isNotEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('أكمل إرسال نماذج التقرير أولًا')),
+        );
+      }
+      return;
+    }
+    await _submitReport();
   }
 
   Object? _convert(String value, String type) {
@@ -293,11 +500,392 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return value;
   }
 
+  DateTime? _parseFlexibleDate(String value) {
+    final normalized = value
+        .replaceAll('٠', '0')
+        .replaceAll('١', '1')
+        .replaceAll('٢', '2')
+        .replaceAll('٣', '3')
+        .replaceAll('٤', '4')
+        .replaceAll('٥', '5')
+        .replaceAll('٦', '6')
+        .replaceAll('٧', '7')
+        .replaceAll('٨', '8')
+        .replaceAll('٩', '9')
+        .trim();
+    final parsed = DateTime.tryParse(normalized);
+    if (parsed != null) return parsed;
+    final match = RegExp(
+      r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s*[·T ]\s*(\d{1,2}):?(\d{2})?)?',
+    ).firstMatch(normalized);
+    if (match == null) return null;
+    return DateTime.tryParse(
+      '${match.group(3)}-${match.group(2)!.padLeft(2, '0')}-${match.group(1)!.padLeft(2, '0')}'
+      '${match.group(4) == null ? '' : 'T${match.group(4)!.padLeft(2, '0')}:${(match.group(5) ?? '00').padLeft(2, '0')}'}',
+    );
+  }
+
+  String? _canonicalDateValue(String value, String type) {
+    final parsed = _parseFlexibleDate(value);
+    if (parsed == null) return null;
+    if (type == 'date') {
+      final local = parsed.toLocal();
+      return '${local.year.toString().padLeft(4, '0')}-'
+          '${local.month.toString().padLeft(2, '0')}-'
+          '${local.day.toString().padLeft(2, '0')}';
+    }
+    return parsed.toUtc().toIso8601String();
+  }
+
+  String _automaticDateLabel(String value, String type) {
+    final parsed = _parseFlexibleDate(value);
+    if (parsed == null) return value;
+    final local = parsed.toLocal();
+    final date = '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+    return type == 'date' ? date : '$date · ${formatArabicTime(local)}';
+  }
+
+  String _snapshotDisplayValue(Map<String, dynamic> field, Object? value) {
+    final type = '${field['type'] ?? ''}';
+    if (value == null || '$value'.trim().isEmpty) return '—';
+    if (type == 'date' || type == 'datetime') {
+      return _automaticDateLabel('$value', type);
+    }
+    if (['attachment', 'file', 'image', 'multi_image'].contains(type)) {
+      return reportPdfAttachmentText(value);
+    }
+    if (type == 'signature') {
+      Map<String, dynamic> signature = {};
+      if (value is Map) {
+        signature = _obj(value);
+      } else {
+        try {
+          signature = _obj(jsonDecode('$value'));
+        } catch (_) {}
+      }
+      final strokes = signature['strokes'] is List
+          ? (signature['strokes'] as List).whereType<String>().length
+          : 0;
+      final hasAttachment = '${signature['signature_attachment_id'] ?? ''}'
+          .trim()
+          .isNotEmpty;
+      final signedAt = '${signature['signed_at'] ?? ''}'.trim();
+      if (strokes == 0 && !hasAttachment && signedAt.isEmpty) {
+        return 'لم يتم التوقيع';
+      }
+      final signedLabel = signedAt.isEmpty
+          ? 'تم التوقيع'
+          : 'تم التوقيع · ${_localDateTime(signedAt)}';
+      return signature['acknowledged'] == true
+          ? '$signedLabel · تمت الموافقة'
+          : signedLabel;
+    }
+    if (value is Map || value is List) {
+      try {
+        return jsonEncode(value);
+      } catch (_) {}
+    }
+    return '$value';
+  }
+
+  Future<String?> _snapshotAttachmentPath(Map<String, dynamic> item) async {
+    var path = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
+    final attachmentId = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
+    if (path.isEmpty && attachmentId.isNotEmpty) {
+      try {
+        final row = await Supabase.instance.client
+            .from('task_attachments')
+            .select('storage_path, file_name, mime_type')
+            .eq('id', attachmentId)
+            .limit(1)
+            .maybeSingle();
+        path = '${row?['storage_path'] ?? ''}'.trim();
+      } catch (_) {}
+    }
+    if (path.isEmpty) return null;
+    path = path.replaceFirst(RegExp(r'^/+'), '');
+    if (path.startsWith('task-attachments/')) {
+      path = path.substring('task-attachments/'.length);
+    }
+    return path.isEmpty ? null : path;
+  }
+
+  Future<String?> _snapshotAttachmentUrl(Map<String, dynamic> item) async {
+    final direct = '${item['url'] ?? item['publicUrl'] ?? ''}'.trim();
+    if (direct.startsWith('http://') || direct.startsWith('https://')) {
+      return direct;
+    }
+    final path = await _snapshotAttachmentPath(item);
+    if (path == null) return null;
+    try {
+      return await Supabase.instance.client.storage
+          .from('task-attachments')
+          .createSignedUrl(path, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _snapshotAttachmentIsImage(Map<String, dynamic> item) {
+    final mime = '${item['mimeType'] ?? item['mime_type'] ?? ''}'.toLowerCase();
+    if (mime.startsWith('image/')) return true;
+    final name = '${item['name'] ?? item['path'] ?? ''}'.toLowerCase();
+    return RegExp(r'\.(png|jpe?g|webp|gif|bmp)$').hasMatch(name);
+  }
+
+  bool _snapshotAttachmentIsPdf(Map<String, dynamic> item) {
+    final mime = '${item['mimeType'] ?? item['mime_type'] ?? ''}'.toLowerCase();
+    if (mime == 'application/pdf') return true;
+    final name = '${item['name'] ?? item['path'] ?? ''}'.toLowerCase();
+    return name.endsWith('.pdf');
+  }
+
+  Uint8List _normalizeSnapshotImage(Uint8List bytes) {
+    try {
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return bytes;
+      final oriented = img.bakeOrientation(decoded);
+      // صور هذا المسار تصل من المصدر معكوسة أفقيًا، لذلك نعكسها بعد
+      // تطبيق اتجاه EXIF حتى تظهر الكتابة العربية والواجهة بشكل صحيح.
+      return Uint8List.fromList(img.encodePng(img.flipHorizontal(oriented)));
+    } catch (_) {
+      return bytes;
+    }
+  }
+
+  String _snapshotAttachmentCacheKey(Map<String, dynamic> item, String url) {
+    final id = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
+    return id.isEmpty ? url : id;
+  }
+
+  Future<Uint8List?> _snapshotBytes(
+    Map<String, dynamic> item,
+    String url,
+  ) async {
+    final key = _snapshotAttachmentCacheKey(item, url);
+    final cached = _snapshotBytesCache[key];
+    if (cached != null) return cached;
+    try {
+      final path = await _snapshotAttachmentPath(item);
+      if (path != null) {
+        try {
+          final bytes = await Supabase.instance.client.storage
+              .from('task-attachments')
+              .download(path)
+              .timeout(const Duration(seconds: 30));
+          _snapshotBytesCache[key] = bytes;
+          return bytes;
+        } catch (_) {
+          // Fall back to the signed URL for older storage policies/sessions.
+        }
+      }
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      _snapshotBytesCache[key] = response.bodyBytes;
+      return response.bodyBytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _snapshotImageBytes(
+    Map<String, dynamic> item,
+    String url,
+  ) async {
+    final bytes = await _snapshotBytes(item, url);
+    return bytes == null ? null : _normalizeSnapshotImage(bytes);
+  }
+
+  Future<void> _openSnapshotAttachment(
+    Map<String, dynamic> item,
+    String url,
+  ) async {
+    try {
+      final bytes = await _snapshotBytes(item, url);
+      if (bytes == null) throw Exception('attachment_download_failed');
+      if (!mounted) return;
+      final name = '${item['name'] ?? 'المرفق'}'.trim();
+      if (_snapshotAttachmentIsImage(item)) {
+        final displayBytes = _normalizeSnapshotImage(bytes);
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name.isEmpty ? 'معاينة الصورة' : name),
+                leading: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: Center(
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 5,
+                  child: Image.memory(
+                    displayBytes,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة.'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      if (_snapshotAttachmentIsPdf(item)) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name.isEmpty ? 'معاينة PDF' : name),
+                leading: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: PdfPreview(
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                allowPrinting: true,
+                allowSharing: true,
+                pdfFileName: name.isEmpty ? 'attachment.pdf' : name,
+                build: (_) async => bytes,
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('معاينة المرفق'),
+          content: Text(
+            name.isEmpty
+                ? 'هذا النوع من الملفات لا يدعم المعاينة الداخلية حاليًا.'
+                : 'لا تتوفر معاينة داخلية لهذا النوع من الملفات:\n$name',
+            textAlign: TextAlign.right,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة داخل التطبيق.')),
+      );
+    }
+  }
+
+  Widget _snapshotAttachmentPreview(Object? raw) {
+    final items = reportPdfAttachmentItems(raw);
+    if (items.isEmpty) return const Text('لا يوجد', textAlign: TextAlign.right);
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          FutureBuilder<String?>(
+            future: _snapshotAttachmentUrl(item),
+            builder: (context, snapshot) {
+              final url = snapshot.data;
+              final name = '${item['name'] ?? ''}'.trim();
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: Padding(
+                    padding: EdgeInsets.all(7),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                );
+              }
+              if (url == null || url.isEmpty) {
+                return Chip(
+                  avatar: const Icon(Icons.attach_file, size: 18),
+                  label: Text(name.isEmpty ? 'مرفق' : name),
+                );
+              }
+              if (_snapshotAttachmentIsImage(item)) {
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _openSnapshotAttachment(item, url),
+                  child: Tooltip(
+                    message: name.isEmpty ? 'عرض الصورة' : name,
+                    child: FutureBuilder<Uint8List?>(
+                      future: _snapshotImageBytes(item, url),
+                      builder: (context, imageSnapshot) {
+                        final imageBytes = imageSnapshot.data;
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: imageBytes == null
+                              ? const SizedBox(
+                                  width: 76,
+                                  height: 62,
+                                  child: Icon(Icons.broken_image_outlined),
+                                )
+                              : Image.memory(
+                                  imageBytes,
+                                  width: 76,
+                                  height: 62,
+                                  fit: BoxFit.cover,
+                                ),
+                        );
+                      },
+                    ),
+                  ),
+                );
+              }
+              return OutlinedButton.icon(
+                onPressed: () => _openSnapshotAttachment(item, url),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(name.isEmpty ? 'فتح المرفق' : name),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  String _operationError(Object error, String fallback) {
+    final message = error is PostgrestException
+        ? error.message
+        : error.toString().replaceFirst('Exception: ', '').trim();
+    if (message.contains('permission_denied')) {
+      return 'لا تملك صلاحية تنفيذ هذا الإجراء على المهمة.';
+    }
+    if (message.contains('task_not_found')) {
+      return 'المهمة غير موجودة أو لم تعد مسندة إلى حسابك.';
+    }
+    if (message.contains('invalid_progress_status')) {
+      return 'لا يمكن تغيير الحالة من المرحلة الحالية. حدّث الشاشة وحاول مرة أخرى.';
+    }
+    if (message.contains('task_report_required')) {
+      return 'أكمل التقرير المطلوب وأرسله قبل إنهاء المهمة.';
+    }
+    return message.isEmpty ? fallback : '$fallback\n$message';
+  }
+
   Object? _snapshotValue(Map<String, dynamic> field, String snapshotId) {
     final key = '${field['key'] ?? ''}';
     final raw = _formInputs[_formInputKey(snapshotId, key)]?.text.trim() ?? '';
     final type = '${field['type'] ?? ''}';
+    if (type == 'calculated') return _calculatedValue(field, snapshotId);
     if (raw.isEmpty) return null;
+    if (type == 'date' || type == 'datetime') {
+      return _canonicalDateValue(raw, type) ?? raw;
+    }
     if ([
       'table',
       'multiselect',
@@ -332,6 +920,34 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? false
           : null;
     return raw;
+  }
+
+  num? _calculatedValue(Map<String, dynamic> field, String snapshotId) {
+    final formula = '${_obj(field['config'])['formula'] ?? ''}';
+    try {
+      final sum = RegExp(r'^sum_rows\(([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\)$')
+          .firstMatch(formula);
+      if (sum != null) {
+        final rows = _rows(
+          _formInputs[_formInputKey(snapshotId, sum.group(1)!)]?.text ?? '[]',
+        );
+        return rows.fold<num>(
+          0,
+          (total, row) => total + (num.tryParse('${row[sum.group(2)] ?? ''}') ?? 0),
+        );
+      }
+      var expression = formula;
+      for (final match in RegExp(r'\{([a-z][a-z0-9_]*)\}').allMatches(formula)) {
+        final value = num.tryParse(
+          _formInputs[_formInputKey(snapshotId, match.group(1)!)]?.text ?? '',
+        );
+        if (value == null) return null;
+        expression = expression.replaceAll(match.group(0)!, '$value');
+      }
+      return _arithmetic(expression);
+    } catch (_) {
+      return null;
+    }
   }
 
   Map<String, dynamic> _obj(dynamic v) =>
@@ -430,7 +1046,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if ((type == 'boolean' || type == 'checkbox') && v is! bool)
       return 'اختر نعم أو لا في «$label».';
     if ((type == 'date' || type == 'datetime') &&
-        (v is! String || DateTime.tryParse(v) == null))
+        (v is! String || _parseFlexibleDate(v) == null))
       return 'أدخل تاريخًا صالحًا في «$label».';
     if (type == 'date_range') {
       final r = _obj(v);
@@ -727,6 +1343,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             'p_idempotency_key': idempotencyKey,
           },
         );
+        final currentForm = _forms.firstWhere(
+          (form) => '${form['id']}' == snapshotId,
+          orElse: () => <String, dynamic>{'title': 'نموذج تقرير'},
+        );
+        await _shareSnapshotPdf(
+          title: _taskTitle(),
+          reportTitle: '${currentForm['title'] ?? 'نموذج تقرير'}',
+          schema: schema,
+          values: values,
+          status: 'مرسل للمراجعة',
+        );
         await _load();
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
@@ -749,12 +1376,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'تعذر إرسال النموذج. راجع الحقول المطلوبة أو الاتصال.',
+              _operationError(
+                error,
+                'تعذر إرسال النموذج. ابدأ تنفيذ المهمة أولاً ثم راجع الحقول المطلوبة أو الاتصال.',
+              ),
             ),
           ),
         );
@@ -762,6 +1392,137 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  String _pdfValue(dynamic value) {
+    if (value == null || '$value'.trim().isEmpty) return 'لا يوجد';
+    if (reportPdfIsAttachment(value)) {
+      return reportPdfAttachmentText(value);
+    }
+    if (value is List) return value.map(_pdfValue).join('، ');
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${_pdfValue(entry.value)}')
+          .join('، ');
+    }
+    return '$value';
+  }
+
+  String _taskPdfFileName(String title) {
+    var fileTitle = reportPdfSafeText(title).replaceAll(
+      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
+      ' ',
+    );
+    fileTitle = fileTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+    fileTitle = fileTitle.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+    if (fileTitle.isEmpty) fileTitle = 'تقرير المهمة';
+    return '$fileTitle.pdf';
+  }
+
+  bool _pdfLooksLikeSignature(dynamic value) {
+    if (value is! Map) return false;
+    return value['strokes'] is List ||
+        value['signature_attachment_id'] != null ||
+        value['signed_at'] != null ||
+        value['acknowledged'] != null;
+  }
+
+  String _pdfFieldLabel(Map<String, dynamic> field, int index) {
+    final label = '${field['label'] ?? ''}'.trim();
+    final key = '${field['key'] ?? ''}'.trim();
+    final candidate = label.isNotEmpty ? label : key;
+    final looksLikeCode = candidate.isEmpty ||
+        candidate.contains(RegExp(r'dlef', caseSensitive: false)) ||
+        RegExp(r'^[_:\-\d]+$').hasMatch(candidate);
+    if (!looksLikeCode) return reportPdfSafeText(candidate);
+    return switch ('${field['type'] ?? ''}') {
+      'date' => 'التاريخ',
+      'datetime' => 'التاريخ والوقت',
+      'signature' => 'التوقيع',
+      'calculated' => 'القيمة المحسوبة',
+      'attachment' => 'المرفق',
+      'select' => 'الحالة',
+      'number' => 'القيمة',
+      _ => 'الحقل ${index + 1}',
+    };
+  }
+
+  Future<void> _shareSnapshotPdf({
+    required String title,
+    required String reportTitle,
+    required List<Map<String, dynamic>> schema,
+    required Map<String, dynamic> values,
+    required String status,
+  }) async {
+    try {
+      final reportTheme = await ReportPdfTheme.load();
+      final document = pw.Document(
+        theme: await ReportPdfTheme.pdfTheme(),
+      );
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (_) => [
+            reportTheme.header('تقرير المهمة', status: status),
+            pw.Text(reportPdfSafeText('المهمة: $title'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: reportTheme.fontSize)),
+            pw.Text(reportPdfSafeText('النموذج: $reportTitle'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: reportTheme.fontSize)),
+            pw.SizedBox(height: 16),
+            pw.Table(
+                    border: reportTheme.tableBorder,
+                    columnWidths: const {
+                      0: pw.FlexColumnWidth(1),
+                      1: pw.FlexColumnWidth(2),
+                    },
+                    children: [
+                      pw.TableRow(
+                        decoration: reportTheme.tableHeaderDecoration,
+                        children: [
+                          _pdfTableCell('القيمة', bold: true),
+                          _pdfTableCell('الحقل', bold: true),
+                        ],
+                      ),
+                      for (var index = 0; index < schema.length; index++)
+                        pw.TableRow(children: [
+                          '${schema[index]['type'] ?? ''}' == 'signature' ||
+                                  _pdfLooksLikeSignature(values[schema[index]['key']])
+                              ? reportPdfSignatureWidget(values[schema[index]['key']])
+                              : _pdfTableCell(_pdfValue(values[schema[index]['key']])),
+                          _pdfTableCell(_pdfFieldLabel(schema[index], index)),
+                        ]),
+                    ],
+            ),
+          ],
+          footer: (context) => reportTheme.footer(context),
+        ),
+      );
+      await Printing.sharePdf(
+        bytes: await document.save(),
+        filename: _taskPdfFileName(title),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم إرسال التقرير، وتعذر فتح تصدير PDF تلقائيًا. يمكنك المحاولة من زر تصدير PDF.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  pw.Widget _pdfTableCell(String value, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.all(8),
+        child: pw.Text(
+          reportPdfSafeText(value.trim().isEmpty ? 'لا يوجد' : value),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          ),
+        ),
+      );
 
   List<Map<String, dynamic>> _attachmentList(TextEditingController? ctl) {
     try {
@@ -803,7 +1564,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         final bytes = await file.readAsBytes();
         final safe = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
         final path =
-            '${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
+            'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
         try {
           await db.storage
               .from('task-attachments')
@@ -871,6 +1632,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         '${field['label'] ?? field['key'] ?? 'حقل'}${field['required'] == true ? ' *' : ''}';
     final controller =
         _formInputs[_formInputKey(snapshotId, '${field['key'] ?? ''}')];
+    if ((type == 'date' || type == 'datetime') &&
+        controller != null &&
+        controller.text.trim().isNotEmpty) {
+      final display = _automaticDateLabel(controller.text, type);
+      if (display != controller.text) controller.text = display;
+    }
     final options = field['options'] is List
         ? (field['options'] as List).map((v) => '$v').toList()
         : <String>[];
@@ -1066,7 +1833,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           result = _arithmetic(expr);
         }
       } catch (_) {
-        error = 'تعذر حساب الصيغة؛ استخدم مراجع {field_key} والعمليات + − × ÷ أو sum_rows(جدول.عمود).';
+          error = 'تعذر حساب النتيجة. تأكد من إدخال الحقول المرتبطة بصورة صحيحة ثم حاول مرة أخرى.';
       }
       return ListTile(
         title: Text(title, textAlign: TextAlign.right),
@@ -1086,6 +1853,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         onChanged: (v) {
           if (v != null) {
             controller?.text = v;
+            setState(() {});
+          }
+        },
+      );
+    }
+    if (type == 'rating') {
+      const ratings = ['1', '2', '3', '4', '5'];
+      return DropdownButtonFormField<String>(
+        value: ratings.contains(controller?.text) ? controller!.text : null,
+        decoration: InputDecoration(labelText: title),
+        items: ratings
+            .map((value) => DropdownMenuItem(value: value, child: Text('$value / 5')))
+            .toList(),
+        onChanged: (value) {
+          if (value != null) {
+            controller?.text = value;
             setState(() {});
           }
         },
@@ -1127,13 +1910,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           'نوع الحقل «$type» غير مدعوم في Flutter؛ أكمل هذا النموذج من التطبيق المدعوم.',
         ),
       );
-    if (type == 'datetime' &&
-        _obj(field['config'])['auto_now'] == true &&
+    if ((type == 'date' || type == 'datetime') &&
         (controller?.text.isEmpty ?? true))
       controller?.text = DateTime.now().toUtc().toIso8601String();
     return TextField(
       controller: controller,
-      readOnly: type == 'datetime' && _obj(field['config'])['auto_now'] == true,
+      readOnly: type == 'date' || type == 'datetime',
       maxLines:
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
           ? 4
@@ -1176,7 +1958,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       ownerUid = user.id;
       final safeName = selectedFile.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
       storagePath =
-          '${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
+          'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
       mime = switch (selectedFile.extension?.toLowerCase()) {
         'pdf' => 'application/pdf',
         'png' => 'image/png',
@@ -1287,51 +2069,135 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<void> _timeline() async {
-    try {
-      final rows = await Supabase.instance.client.rpc(
-        'mobile_task_timeline',
-        params: {'p_task_id': widget.taskId},
-      );
-      if (!mounted) return;
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (context) => SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
+  Widget _taskOverviewCard() {
+    final status = '${_task?['status'] ?? ''}';
+    final statusColor = status == 'completed_approved'
+        ? AppColors.green
+        : status == 'late'
+        ? const Color(0xFFC2413A)
+        : AppColors.navy;
+    final priorityColor = '${_task?['priority'] ?? ''}' == 'high'
+        ? const Color(0xFFC2413A)
+        : const Color(0xFFB7791F);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFD7E1EC)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            textDirection: TextDirection.rtl,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'سجل المهمة',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF1F8),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.task_alt_outlined, color: AppColors.navy, size: 25),
               ),
-              for (final row in (rows as List))
-                ListTile(
-                  title: Text(
-                    '${row['action_type'] ?? row['new_status'] ?? ''}',
-                    textAlign: TextAlign.right,
-                  ),
-                  subtitle: Text(
-                    '${row['actor_name'] ?? ''} · ${row['created_at'] ?? ''}\n${row['notes'] ?? ''}',
-                    textAlign: TextAlign.right,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _taskTitle(),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 18,
+                    height: 1.45,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
+              ),
             ],
           ),
-        ),
-      );
-    } catch (_) {
-      if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('تعذر تحميل سجل المهمة.')));
-    }
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1),
+          ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            textDirection: TextDirection.rtl,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _detailBadge(
+                icon: Icons.flag_outlined,
+                label: 'الأولوية: ${_priorityLabel(_task?['priority'])}',
+                color: priorityColor,
+              ),
+              _detailBadge(
+                icon: Icons.timelapse_outlined,
+                label: 'الحالة: ${_taskStatusLabel(_task?['status'])}',
+                color: statusColor,
+              ),
+            ],
+          ),
+          if (_task?['due_at'] != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7FAFD),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE0E8EF)),
+              ),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  const Icon(Icons.event_outlined, size: 20, color: AppColors.navy),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'موعد الاستحقاق: ${_localDateTime(_task!['due_at'])}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
+
+  Widget _detailBadge({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: color.withValues(alpha: .28)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.rtl,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'تفاصيل المهمة',
-    subtitle: _task?['title']?.toString(),
     child: _busy
         ? const Center(child: CircularProgressIndicator())
         : _error != null
@@ -1348,35 +2214,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           )
         : ListView(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
             children: [
-              SectionCard(
-                title: _task?['title']?.toString() ?? 'مهمة',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'الحالة: ${_task?['status'] ?? '—'} · الأولوية: ${_task?['priority'] ?? '—'}',
-                      textAlign: TextAlign.right,
-                    ),
-                    if (_task?['due_at'] != null)
-                      Text(
-                        'موعد الاستحقاق: ${_task!['due_at']}',
-                        textAlign: TextAlign.right,
-                      ),
-                    if (_task?['description'] != null)
-                      Text(
-                        '${_task!['description']}',
-                        textAlign: TextAlign.right,
-                      ),
-                    if (_task?['task_instructions'] != null)
-                      Text(
-                        '${_task!['task_instructions']}',
-                        textAlign: TextAlign.right,
-                      ),
-                  ],
+              _taskOverviewCard(),
+              _unifiedTable('${_task?['description'] ?? ''}'),
+              if ('${_task?['task_instructions'] ?? ''}'.trim().isNotEmpty)
+                SectionCard(
+                  title: 'تعليمات التنفيذ',
+                  child: Text(
+                    '${_task!['task_instructions']}',
+                    textAlign: TextAlign.right,
+                  ),
                 ),
-              ),
               if (_steps.isNotEmpty)
                 SectionCard(
                   title: 'خطوات التنفيذ',
@@ -1418,7 +2267,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ],
                   ),
                 ),
-              if (_task?['report_flow'] == 'multi_form')
+              if (_task?['report_required'] == true &&
+                  _task?['report_flow'] == 'multi_form')
                 for (final form in _forms)
                   Builder(
                     builder: (context) {
@@ -1427,26 +2277,42 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         form['schema'] as List,
                       );
                       final status = form['status'];
+                      final canSubmitTaskReport = [
+                        'in_progress',
+                        'on_hold',
+                        'needs_revision',
+                        'returned',
+                      ].contains('${_task?['status']}');
                       final locked =
                           status == 'submitted' || status == 'approved';
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
                       );
                       return SectionCard(
-                        title: '${form['title'] ?? 'نموذج تقرير'}',
+                        title: 'التقرير · ${form['title'] ?? 'نموذج تقرير'}',
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (status == 'approved')
-                              const Text(
-                                'تم اعتماد هذا النموذج',
-                                textAlign: TextAlign.right,
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Chip(
+                                avatar: Icon(
+                                  status == 'approved'
+                                      ? Icons.verified_outlined
+                                      : status == 'submitted'
+                                      ? Icons.schedule_outlined
+                                      : Icons.edit_note_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  status == 'approved'
+                                      ? 'معتمد'
+                                      : status == 'submitted'
+                                      ? 'مرسل للمراجعة'
+                                      : 'مسودة قابلة للتعديل',
+                                ),
                               ),
-                            if (status == 'submitted')
-                              const Text(
-                                'تم إرسال هذا النموذج للمراجعة',
-                                textAlign: TextAlign.right,
-                              ),
+                            ),
                             if (form['review_note'] != null)
                               Text(
                                 'ملاحظة المراجعة: ${form['review_note']}',
@@ -1464,10 +2330,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                         '${field['label'] ?? field['key']}',
                                         textAlign: TextAlign.right,
                                       ),
-                                      subtitle: Text(
-                                        '${savedValues[field['key']] ?? '—'}',
-                                        textAlign: TextAlign.right,
-                                      ),
+                                      subtitle: [
+                                        'attachment',
+                                        'file',
+                                        'image',
+                                        'multi_image',
+                                      ].contains('${field['type'] ?? ''}')
+                                          ? _snapshotAttachmentPreview(
+                                              savedValues[field['key']],
+                                            )
+                                          : Text(
+                                              _snapshotDisplayValue(
+                                                field,
+                                                savedValues[field['key']],
+                                              ),
+                                              textAlign: TextAlign.right,
+                                            ),
                                     )
                                   : Padding(
                                       padding: const EdgeInsets.only(
@@ -1475,6 +2353,33 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                       ),
                                       child: _snapshotField(field, snapshotId),
                                     ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: OutlinedButton.icon(
+                                onPressed: _saving
+                                    ? null
+                                    : () {
+                                        final values = locked
+                                            ? savedValues
+                                            : <String, dynamic>{
+                                                for (final field in schema)
+                                                  '${field['key']}': _snapshotValue(
+                                                    field,
+                                                    snapshotId,
+                                                  ),
+                                              };
+                                        _shareSnapshotPdf(
+                                          title: _taskTitle(),
+                                          reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
+                                          schema: schema,
+                                          values: values,
+                                          status: locked ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}' : 'مسودة',
+                                        );
+                                      },
+                                icon: const Icon(Icons.picture_as_pdf_outlined),
+                                label: const Text('تصدير PDF'),
+                              ),
+                            ),
                             if (!locked)
                               Wrap(
                                 alignment: WrapAlignment.center,
@@ -1490,7 +2395,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     child: const Text('حفظ المسودة'),
                                   ),
                                   FilledButton(
-                                    onPressed: _saving
+                                    onPressed: _saving || !canSubmitTaskReport
                                         ? null
                                         : () => _submitSnapshot(
                                             snapshotId,
@@ -1500,12 +2405,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                   ),
                                 ],
                               ),
+                            if (!locked && !canSubmitTaskReport)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 8),
+                                child: Text(
+                                  'ابدأ تنفيذ المهمة أولاً حتى تتمكن من إرسال التقرير للمراجعة.',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(color: Colors.deepOrange),
+                                ),
+                              ),
                           ],
                         ),
                       );
                     },
                   ),
-              if (_task?['report_flow'] != 'multi_form' && _fields.isNotEmpty)
+              if (_task?['report_required'] == true &&
+                  _task?['report_flow'] != 'multi_form' &&
+                  _fields.isNotEmpty)
                 SectionCard(
                   title: 'تقرير المهمة',
                   child: Column(
@@ -1536,35 +2452,73 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           ),
                         ),
                       FilledButton(
-                        onPressed: _saving ? null : _submitReport,
+                        onPressed: _saving ||
+                                ![
+                                  'in_progress',
+                                  'on_hold',
+                                  'needs_revision',
+                                  'returned',
+                                ].contains('${_task?['status']}')
+                            ? null
+                            : _submitReport,
                         child: const Text('إرسال التقرير للمراجعة'),
                       ),
+                      if (!["in_progress", "on_hold", "needs_revision", "returned"]
+                          .contains('${_task?['status']}'))
+                        const Text(
+                          'ابدأ تنفيذ المهمة أولاً حتى تتمكن من إرسال التقرير للمراجعة.',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(color: Colors.deepOrange),
+                        ),
                     ],
                   ),
                 ),
               const SizedBox(height: 12),
+              if (_task != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'حالة المهمة: ${_displayTaskStatusLabel(_task)}',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  if (['pending', 'new', 'received'].contains(_task?['status']))
+                  if (['pending', 'new', 'received', 'needs_revision', 'returned'].contains(_task?['status']))
                     FilledButton(
                       onPressed: _saving ? null : () => _status('in_progress'),
                       child: const Text('بدء التنفيذ'),
                     ),
                   if (['in_progress', 'on_hold'].contains(_task?['status']))
                     FilledButton(
-                      onPressed: _saving ? null : () => _status('submitted'),
-                      child: const Text('إرسال للمراجعة'),
+                      onPressed: _saving ? null : _submitTaskForReview,
+                      child: const Text('تم الإنجاز · إرسال للمراجعة'),
+                    ),
+                  if (_task?['status'] == 'report_submitted' &&
+                      _task?['report_required'] == true)
+                    const Chip(
+                      avatar: Icon(Icons.hourglass_top_outlined, size: 17),
+                      label: Text('التقرير بانتظار المراجعة'),
+                    ),
+                  if (_task?['status'] == 'submitted' ||
+                      (_task?['status'] == 'report_submitted' &&
+                          _task?['report_required'] != true))
+                    const Chip(
+                      avatar: Icon(Icons.hourglass_top_outlined, size: 17),
+                      label: Text('بانتظار اعتماد الإدارة'),
+                    ),
+                  if (['completed_approved', 'approved'].contains(_task?['status']))
+                    const Chip(
+                      avatar: Icon(Icons.verified_outlined, size: 17),
+                      label: Text('مكتملة ومعتمدة'),
                     ),
                   OutlinedButton.icon(
-                    onPressed: _timeline,
-                    icon: const Icon(Icons.history),
-                    label: const Text('سجل المهمة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.pop(),
+                    onPressed: _goBackFromDetails,
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('رجوع'),
                   ),
@@ -1596,6 +2550,19 @@ class _SignatureCaptureState extends State<SignatureCapture> {
   void initState() {
     super.initState();
     paths = [...widget.strokes];
+  }
+
+  @override
+  void didUpdateWidget(covariant SignatureCapture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = oldWidget.strokes.length != widget.strokes.length ||
+        oldWidget.strokes.asMap().entries.any(
+          (entry) => entry.value != widget.strokes[entry.key],
+        );
+    if (changed) {
+      paths = [...widget.strokes];
+      active = [];
+    }
   }
 
   String _encode(List<Offset> p) => p.isEmpty

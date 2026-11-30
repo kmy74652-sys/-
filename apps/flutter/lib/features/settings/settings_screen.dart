@@ -1,11 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/app_customizer.dart';
+import '../../shared/organization_branding.dart';
+import '../../shared/ui_labels.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -16,7 +20,11 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _db = Supabase.instance.client;
   bool _busy = true, _allowed = false, _owner = false;
+  bool _branchManagementAllowed = false;
+  bool _activityAllowed = false;
   bool _brandBusy = false;
+  bool _identityExpanded = true;
+  bool _createEmployeeExpanded = true;
   String? _error;
   String _organizationId = '';
   String? _logoUrl;
@@ -32,6 +40,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _code = TextEditingController();
   final _brandName = TextEditingController(),
       _tagline = TextEditingController();
+  final _pdfArabicName = TextEditingController(),
+      _pdfEnglishName = TextEditingController(),
+      _pdfTitle = TextEditingController(),
+      _pdfPhone = TextEditingController(),
+      _pdfAddress = TextEditingController(),
+      _pdfFooter = TextEditingController();
   String _role = 'warehouse_worker', _branchId = '';
 
   @override
@@ -47,6 +61,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _code.dispose();
     _brandName.dispose();
     _tagline.dispose();
+    _pdfArabicName.dispose();
+    _pdfEnglishName.dispose();
+    _pdfTitle.dispose();
+    _pdfPhone.dispose();
+    _pdfAddress.dispose();
+    _pdfFooter.dispose();
     for (final controller in _loginCodes.values) {
       controller.clear();
       controller.dispose();
@@ -54,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<bool> _load() async {
     if (mounted)
       setState(() {
         _busy = true;
@@ -73,13 +93,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .map((e) => e.toString())
           .toSet();
       _owner = roles.any((r) => r['code'] == 'owner');
+      _branchManagementAllowed =
+          permissions.contains('branches.manage') ||
+          permissions.contains('branches.read_all');
+      _activityAllowed = permissions.contains('audit.read');
       // العقد الإداري يمنح هذه الوظائف للمالك والمدير التنفيذي المخوّل؛
       // لا نحصر الواجهة بالمالك ما دام الـBackend أعاد الصلاحية صراحة.
       _allowed = permissions.contains('employees.manage');
       _organizationId = '${employee['institutionId'] ?? ''}';
       if (!_allowed) {
         _people = [];
-        return;
+        return true;
       }
       final response = await _db.functions.invoke(
         'employee-code-auth',
@@ -99,17 +123,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .select('name,settings')
           .eq('id', _organizationId)
           .maybeSingle();
-      _brandName.text = '${brand?['name'] ?? ''}';
+      var organizationName = '${brand?['name'] ?? ''}'.trim();
       final settings = Map<String, dynamic>.from(
         brand?['settings'] as Map? ?? {},
       );
       final branding = Map<String, dynamic>.from(
         settings['branding'] as Map? ?? {},
       );
-      _tagline.text = '${branding['tagline'] ?? ''}';
-      _logoUrl = branding['logo_url'] as String?;
+      var tagline = '${branding['tagline'] ?? ''}'.trim();
+      var logoUrl = branding['logo_url'] as String?;
+      // قد تمنع RLS قراءة صف organizations مباشرة رغم أن ترويسة التطبيق
+      // قادرة على قراءة الهوية من المصدر المخصص للجلسة. لا نترك حقل الاسم
+      // فارغًا لأن RPC الحفظ يرفضه عمدًا.
+      if (organizationName.isEmpty || tagline.isEmpty) {
+        final sessionBranding = await OrganizationBrandingStore.instance.forSession();
+        if (organizationName.isEmpty) organizationName = sessionBranding.name.trim();
+        if (tagline.isEmpty) tagline = sessionBranding.tagline.trim();
+      }
+      _brandName.text = organizationName;
+      _tagline.text = tagline;
+      final customizer = AppCustomizer.instance;
+      await customizer.load();
+      _pdfArabicName.text = organizationName;
+      _pdfEnglishName.text = branding['english_name']?.toString().trim().isNotEmpty == true
+          ? '${branding['english_name']}'
+          : customizer.reportEnglishCompanyName;
+      _pdfTitle.text = customizer.reportUnifiedTitle;
+      _pdfPhone.text = branding['phone']?.toString().trim().isNotEmpty == true
+          ? '${branding['phone']}'
+          : customizer.reportPhone;
+      _pdfAddress.text = branding['address']?.toString().trim().isNotEmpty == true
+          ? '${branding['address']}'
+          : customizer.reportAddress;
+      _pdfFooter.text = customizer.reportFooterText;
+      _logoUrl = logoUrl;
+      return true;
     } catch (_) {
       _error = 'تعذر تحميل الإعدادات. تحقق من الصلاحيات والاتصال.';
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -118,11 +169,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _create() async {
     if (_name.text.trim().length < 2 ||
         !RegExp(r'^\d{1,32}$').hasMatch(_number.text.trim()) ||
-        !RegExp(r'^\S{8,64}$').hasMatch(_code.text) ||
+        !RegExp(r'^\S{3,30}$').hasMatch(_code.text) ||
         (_role != 'owner' && _branchId.isEmpty)) {
       setState(
         () => _error =
-            'أدخل الاسم والرقم الوظيفي ورمزًا من 8 إلى 64 محرفًا واختر الفرع.',
+            'أدخل الاسم والرقم الوظيفي ورمزًا من 3 إلى 30 محرفًا دون مسافات واختر الفرع.',
       );
       return;
     }
@@ -146,12 +197,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _number.clear();
       _code.clear();
       await _load();
+    } on FunctionException catch (error) {
+      final rawDetails = error.details;
+      final details = rawDetails is Map
+          ? '${rawDetails['error'] ?? rawDetails['message'] ?? rawDetails}'
+          : '$rawDetails';
+      final message = switch (details) {
+        String value when value.contains('employee_no_exists') => 'الرقم الوظيفي مستخدم مسبقًا.',
+        String value when value.contains('branch_not_found') => 'الفرع المحدد غير موجود أو غير نشط.',
+        String value when value.contains('employee_access_management_permission_required') => 'لا تملك صلاحية إنشاء حسابات الموظفين.',
+        String value when value.contains('invalid_employee_payload') => 'تحقق من الاسم والرقم الوظيفي والدور والفرع.',
+        String value when value.contains('employee_auth_exists') => 'يوجد حساب مصادقة قديم مرتبط بهذا الرقم. استخدم رقمًا وظيفيًا آخر أو احذف الحساب القديم من إدارة المستخدمين.',
+        String value when value.contains('employee_auth_lookup_failed') => 'تعذر التحقق من حساب المصادقة القديم. حاول مجددًا.',
+        String value when value.contains('employee_auth_create_failed') => 'تعذر إنشاء حساب المصادقة. تحقق من إعدادات Supabase ثم حاول مجددًا.',
+        String value when value.contains('employee_auth_provider_failed') => 'رفضت خدمة مصادقة Supabase إنشاء الحساب. تحقق من إعدادات Auth أو سجلات Supabase ثم حاول مجددًا.',
+        String value when value.contains('employee_create_failed') => 'تعذر إنشاء ملف الموظف. لم يتم إنشاء حساب ناقص.',
+        String value when value.contains('employee_access_setup_failed') => 'تعذر ربط صلاحيات الموظف. لم يتم إنشاء حساب ناقص.',
+        String value when value.contains('access_code_create_failed') => 'تعذر حفظ رمز الدخول. تحقق من إعدادات حساب الموظف.',
+        String value when value.contains('employee_code_auth_unavailable') => 'خدمة إنشاء الحساب غير متاحة حاليًا. تحقق من نشر خدمة Supabase ثم حاول مجددًا.',
+        String value when value.contains('database_update_required') => 'قاعدة البيانات تحتاج إلى تحديث متوافق مع هذه النسخة. راجع نشر Supabase ثم حاول مجددًا.',
+        _ => 'تعذر إنشاء الحساب؛ راجع الصلاحيات والبيانات ثم حاول مجددًا.',
+      };
+      if (mounted) setState(() { _busy = false; _error = message; });
     } catch (_) {
-      if (mounted)
-        setState(() {
-          _busy = false;
-          _error = 'تعذر إنشاء الحساب؛ راجع صلاحياتك ومدخلاتك.';
-        });
+      if (mounted) setState(() { _busy = false; _error = 'تعذر الاتصال بخدمة إنشاء الحساب.'; });
     }
   }
 
@@ -328,13 +397,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _setEmployeeCode(Map<String, dynamic> person) async {
     final id = '${person['id'] ?? ''}';
     final controller = _loginCodeController(id);
-    final code = controller.text;
+    final code = controller.text.trim();
     if (!_allowed ||
         person['status'] != 'active' ||
         person['hasAuthAccount'] != true)
       return;
-    if (!RegExp(r'^\S{8,64}$').hasMatch(code)) {
-      setState(() => _error = 'اكتب رمزًا من 8 إلى 64 محرفًا دون مسافات.');
+    if (!RegExp(r'^\S{3,30}$').hasMatch(code)) {
+      setState(() => _error = 'اكتب رمزًا من 3 إلى 30 محرفًا دون مسافات.');
       return;
     }
     setState(() {
@@ -348,6 +417,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       controller.clear();
       if (mounted) {
+        final refreshed = await _load();
+        if (mounted) {
+          setState(() {
+            _error = refreshed
+                ? null
+                : 'تم تغيير الرمز بنجاح، لكن تعذر تحديث قائمة الموظفين. أعد فتح الشاشة للتأكد.';
+          });
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -355,14 +432,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         );
-        await _load();
       }
+    } on FunctionException catch (error) {
+      final details = '${error.details ?? ''}';
+      final message = switch (details) {
+        String value when value.contains('employee_auth_not_linked') =>
+          'لا يوجد حساب دخول مرتبط بهذا الموظف.',
+        String value when value.contains('employee_not_active') =>
+          'لا يمكن تغيير رمز موظف غير نشط.',
+        String value when value.contains('owner_account_protected') =>
+          'حساب صاحب المؤسسة محمي ولا يمكن تغييره من هذا الحساب.',
+        String value when value.contains('invalid_access_code') =>
+          'الرمز يجب أن يكون من 3 إلى 30 محرفًا دون مسافات داخلية.',
+        String value when value.contains('access_code_update_failed') =>
+          'فشل تحديث رمز الدخول في خدمة المصادقة.',
+        String value when value.contains('access_code_status_update_failed') =>
+          'تم تحديث الرمز لكن تعذر تحديث حالة العضوية؛ أعد تحميل الصفحة قبل المحاولة.',
+        _ when error.status == 503 =>
+          'تم إرسال طلب تغيير الرمز، لكن خدمة المصادقة لم تؤكد النتيجة. أعد تحميل الشاشة وتحقق من وقت آخر تحديث قبل المحاولة مرة أخرى.',
+        _ => 'تعذر حفظ الرمز (${error.status}). تحقق من الاتصال والصلاحية ثم حاول مجددًا.',
+      };
+      if (mounted) setState(() => _error = message);
     } catch (_) {
-      if (mounted)
-        setState(
-          () => _error =
-              'تعذر حفظ الرمز. تحقق من الاتصال والصلاحية ثم حاول مجددًا.',
-        );
+      if (mounted) setState(
+        () => _error = 'تعذر حفظ الرمز. تحقق من الاتصال والصلاحية ثم حاول مجددًا.',
+      );
     } finally {
       if (mounted) setState(() => _busyEmployeeId = null);
     }
@@ -435,11 +529,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('تم حذف حساب $name نهائيًا.')));
+    } on PostgrestException catch (error) {
+      final details = '${error.message} ${error.details ?? ''}';
+      final message = switch (details) {
+        String value when value.contains('management_role_required') =>
+          'لا تملك صلاحية حذف حسابات الموظفين.',
+        String value when value.contains('owner_account_protected') =>
+          'حساب صاحب المؤسسة محمي ولا يمكن حذفه.',
+        String value when value.contains('employee_not_found') =>
+          'الموظف غير موجود أو تم تعطيل حسابه مسبقًا.',
+        String value when value.contains('task_activity_log_append_only') =>
+          'تعذر حذف سجل نشاط المهام المرتبط بالموظف. طبّق تحديث قاعدة البيانات ثم أعد المحاولة.',
+        String value when value.contains('signed_report_immutable') =>
+          'تم تجهيز حذف التقارير الموقعة ضمن الحذف النهائي. حدّث التطبيق إلى آخر نسخة ثم أعد المحاولة.',
+        _ => 'تعذر حذف حساب الموظف: ${error.message}',
+      };
+      if (mounted) setState(() => _error = message);
     } catch (_) {
       if (mounted)
-        setState(
-          () => _error = 'تعذر حذف حساب الموظف. تحقق من الصلاحية والاتصال.',
-        );
+        setState(() => _error = 'تعذر حذف حساب الموظف. تحقق من الصلاحية والاتصال.');
     } finally {
       if (mounted) setState(() => _busyEmployeeId = null);
     }
@@ -447,6 +555,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveBrand() async {
     if (!_owner || _organizationId.isEmpty || _brandBusy) return;
+    if (_brandName.text.trim().length < 2) {
+      setState(() => _error = 'أدخل اسم المؤسسة قبل حفظ الهوية.');
+      return;
+    }
     setState(() {
       _brandBusy = true;
       _error = null;
@@ -464,7 +576,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }.contains(mimeType)) {
           throw Exception('نوع صورة الشعار غير مدعوم.');
         }
-        final path = '$_organizationId/logo';
+        // مسار جديد لكل نسخة يمنع عرض الصورة القديمة من CDN
+        // ولا يعتمد على صلاحية update في Storage عند الاستبدال.
+        final path =
+            '$_organizationId/logo_${DateTime.now().microsecondsSinceEpoch}';
         uploadingLogo = true;
         await _db.storage
             .from('organization-branding')
@@ -473,8 +588,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _pendingLogoBytes!,
               fileOptions: FileOptions(
                 contentType: mimeType,
-                cacheControl: '3600',
-                upsert: true,
+                cacheControl: 'no-cache',
+                upsert: false,
               ),
             );
         uploadingLogo = false;
@@ -491,8 +606,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'p_name': _brandName.text.trim(),
           'p_tagline': _tagline.text.trim(),
           'p_logo_url': logoUrl,
+          'p_english_name': _pdfEnglishName.text.trim(),
+          'p_phone': _pdfPhone.text.trim(),
+          'p_address': _pdfAddress.text.trim(),
         },
       );
+      OrganizationBrandingStore.instance.invalidate();
       if (mounted) {
         setState(() {
           _logoUrl = logoUrl;
@@ -555,6 +674,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _removeLogo() async {
+    if (!_owner || _brandBusy) return;
+    setState(() {
+      _pendingLogoBytes = null;
+      _pendingLogoMime = null;
+      _logoUrl = null;
+    });
+    await _saveBrand();
+  }
+
+  Future<void> _savePdfTextSettings() async {
+    final customizer = AppCustomizer.instance;
+    customizer.setReportTheme(
+      companyName: _pdfArabicName.text,
+      englishCompanyName: _pdfEnglishName.text,
+      unifiedTitle: _pdfTitle.text,
+      phone: _pdfPhone.text,
+      address: _pdfAddress.text,
+      footerText: _pdfFooter.text,
+    );
+    await customizer.save();
+    if (_owner && _organizationId.isNotEmpty) {
+      await _db.rpc(
+        'save_organization_branding',
+        params: {
+          'p_organization_id': _organizationId,
+          'p_name': _pdfArabicName.text.trim(),
+          'p_tagline': _tagline.text.trim(),
+          'p_logo_url': _logoUrl,
+          'p_english_name': _pdfEnglishName.text.trim(),
+          'p_phone': _pdfPhone.text.trim(),
+          'p_address': _pdfAddress.text.trim(),
+        },
+      );
+      _brandName.text = _pdfArabicName.text.trim();
+      OrganizationBrandingStore.instance.invalidate();
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ نصوص وهوية ملفات PDF.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'الموظفون والإعدادات',
@@ -592,57 +755,115 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'هوية المؤسسة',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          TextField(
-                            controller: _brandName,
-                            decoration: const InputDecoration(
-                              labelText: 'اسم المؤسسة',
-                            ),
-                          ),
-                          TextField(
-                            controller: _tagline,
-                            decoration: const InputDecoration(
-                              labelText: 'العبارة التعريفية',
-                            ),
-                          ),
-                          if (_pendingLogoBytes != null)
-                            Image.memory(
-                              _pendingLogoBytes!,
-                              height: 120,
-                              fit: BoxFit.contain,
-                            )
-                          else if (_logoUrl != null && _logoUrl!.isNotEmpty)
-                            Image.network(
-                              _logoUrl!,
-                              height: 120,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const Text(
-                                'تعذر عرض الشعار الحالي.',
-                                textAlign: TextAlign.right,
+                          Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'هوية المؤسسة',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                                ),
                               ),
-                            ),
-                          OutlinedButton.icon(
-                            onPressed: _brandBusy ? null : _pickLogo,
-                            icon: const Icon(Icons.image_outlined),
-                            label: const Text(
-                              'اختيار شعار (JPEG أو PNG أو WebP، حتى 5 ميجابايت)',
-                            ),
+                              IconButton(
+                                tooltip: _identityExpanded ? 'إخفاء الهوية' : 'إظهار الهوية',
+                                onPressed: () => setState(() => _identityExpanded = !_identityExpanded),
+                                icon: Icon(_identityExpanded ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                              ),
+                            ],
                           ),
-                          if (_brandBusy) const LinearProgressIndicator(),
-                          FilledButton(
-                            onPressed: _brandBusy ? null : _saveBrand,
-                            child: Text(
-                              _brandBusy
-                                  ? 'جارٍ رفع الشعار وحفظ الهوية…'
-                                  : 'حفظ الهوية',
+                          if (_identityExpanded) ...[
+                            const Divider(height: 20),
+                            Container(
+                              height: 150,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.canvas,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: _pendingLogoBytes != null
+                                  ? Image.memory(_pendingLogoBytes!, fit: BoxFit.contain)
+                                  : (_logoUrl != null && _logoUrl!.isNotEmpty
+                                        ? Image.network(_logoUrl!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.business_outlined, size: 64))
+                                        : const Icon(Icons.business_outlined, size: 64)),
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            TextField(controller: _brandName, decoration: const InputDecoration(labelText: 'اسم المؤسسة')),
+                            TextField(controller: _tagline, decoration: const InputDecoration(labelText: 'العبارة التعريفية')),
+                            Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                Expanded(child: OutlinedButton.icon(onPressed: _brandBusy ? null : _pickLogo, icon: const Icon(Icons.add_photo_alternate_outlined), label: const Text('إضافة الشعار'))),
+                                const SizedBox(width: 8),
+                                IconButton(tooltip: 'حذف الشعار', onPressed: _brandBusy || (_logoUrl == null && _pendingLogoBytes == null) ? null : _removeLogo, icon: const Icon(Icons.delete_outline, color: Colors.red)),
+                              ],
+                            ),
+                            if (_brandBusy) const LinearProgressIndicator(),
+                            FilledButton(onPressed: _brandBusy ? null : _saveBrand, child: Text(_brandBusy ? 'جارٍ حفظ الهوية…' : 'حفظ الهوية')),
+                          ],
                         ],
                       ),
+                    ),
+                  ),
+                if (_allowed && _owner)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('نصوص وهوية ملفات PDF', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                          const SizedBox(height: 6),
+                          const Text('تُستخدم هذه القيم في الترويسة والتذييل والمعاينة والتصدير دون تحرير داخل شاشة المعاينة.', textAlign: TextAlign.right, style: TextStyle(color: Colors.black54)),
+                          const Divider(height: 20),
+                          TextField(controller: _pdfArabicName, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'اسم المؤسسة بالعربية')),
+                          TextField(controller: _pdfEnglishName, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'اسم المؤسسة باللغة الإنجليزية')),
+                          TextField(controller: _pdfTitle, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'عنوان مستند الجدول الموحد')),
+                          TextField(controller: _pdfPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'رقم هاتف المؤسسة')),
+                          TextField(controller: _pdfAddress, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'عنوان المؤسسة')),
+                          TextField(controller: _pdfFooter, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'اسم التطبيق في التذييل')),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(onPressed: _savePdfTextSettings, icon: const Icon(Icons.save_outlined), label: const Text('حفظ نصوص PDF')),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_allowed && (_branchManagementAllowed || _activityAllowed))
+                  Card(
+                    child: Column(
+                      children: [
+                        if (_branchManagementAllowed)
+                          ListTile(
+                            leading: const Icon(Icons.account_tree_outlined),
+                            title: const Text(
+                              'الفروع وإدارة الفروع',
+                              textAlign: TextAlign.right,
+                            ),
+                            subtitle: const Text(
+                              'إضافة الفروع وتعديلها وأرشفتها من مكان الموظفين والإعدادات',
+                              textAlign: TextAlign.right,
+                            ),
+                            trailing: const Icon(Icons.chevron_left),
+                            onTap: () => context.push('/admin?section=branches'),
+                          ),
+                        if (_branchManagementAllowed && _activityAllowed)
+                          const Divider(height: 1),
+                        if (_activityAllowed)
+                          ListTile(
+                            leading: const Icon(Icons.history),
+                            title: const Text(
+                              'سجل النشاط',
+                              textAlign: TextAlign.right,
+                            ),
+                            subtitle: const Text(
+                              'متابعة آخر العمليات الإدارية من نفس البطاقة',
+                              textAlign: TextAlign.right,
+                            ),
+                            trailing: const Icon(Icons.chevron_left),
+                            onTap: () => context.push('/admin?section=activity'),
+                          ),
+                      ],
                     ),
                   ),
                 if (_allowed)
@@ -652,32 +873,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'إنشاء حساب موظف',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'إنشاء حساب موظف',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: _createEmployeeExpanded ? 'إخفاء النموذج' : 'إظهار النموذج',
+                                onPressed: () => setState(() => _createEmployeeExpanded = !_createEmployeeExpanded),
+                                icon: Icon(_createEmployeeExpanded ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                              ),
+                            ],
                           ),
-                          TextField(
+                          if (_createEmployeeExpanded) ...[
+                            const Divider(height: 20),
+                            TextField(
                             controller: _name,
                             decoration: const InputDecoration(
                               labelText: 'الاسم',
                             ),
-                          ),
-                          TextField(
+                            ),
+                            TextField(
                             controller: _number,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
                               labelText: 'الرقم الوظيفي',
                             ),
-                          ),
-                          TextField(
+                            ),
+                            TextField(
                             controller: _code,
                             obscureText: true,
                             decoration: const InputDecoration(
-                              labelText: 'رمز الدخول الأولي (8–64 محرفًا)',
+                              labelText: 'رمز الدخول',
                             ),
-                          ),
-                          DropdownButtonFormField<String>(
+                            ),
+                            DropdownButtonFormField<String>(
                             value: _role,
                             decoration: const InputDecoration(
                               labelText: 'الدور',
@@ -702,8 +937,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ],
                             onChanged: (v) =>
                                 setState(() => _role = v ?? _role),
-                          ),
-                          DropdownButtonFormField<String>(
+                            ),
+                            DropdownButtonFormField<String>(
                             value: _branches.any((b) => b['id'] == _branchId)
                                 ? _branchId
                                 : null,
@@ -717,14 +952,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     child: Text('${b['name']}'),
                                   ),
                                 )
-                                .toList(),
+                            .toList(),
                             onChanged: (v) =>
                                 setState(() => _branchId = v ?? ''),
-                          ),
-                          FilledButton(
+                            ),
+                            FilledButton(
                             onPressed: _create,
                             child: const Text('إنشاء الحساب'),
-                          ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -733,17 +969,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Card(
                     child: ListTile(
                       leading: Icon(
-                        person['status'] == 'active'
+                        person['hasAuthAccount'] == true
                             ? Icons.verified_user_outlined
                             : Icons.person_off_outlined,
-                        color: AppColors.green,
+                        color: person['hasAuthAccount'] == true
+                            ? AppColors.green
+                            : Colors.grey,
                       ),
                       title: Text(
                         '${person['fullName'] ?? 'موظف'}',
                         textAlign: TextAlign.right,
                       ),
                       subtitle: Text(
-                        '${person['employeeNo'] ?? 'بدون رقم'} · ${person['status'] == 'active' ? 'نشط' : 'غير نشط'} · ${person['roleCode'] ?? 'دون دور'}',
+                        '${person['employeeNo'] ?? 'بدون رقم'} · ${person['status'] == 'active' ? 'نشط' : 'غير نشط'} · ${person['hasAuthAccount'] == true ? 'مصادق' : 'غير مصادق'} · ${person['roleCode'] ?? 'دون دور'}',
                         textAlign: TextAlign.right,
                       ),
                       trailing: PopupMenuButton<String>(
@@ -807,7 +1045,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 '${person['id']}',
                               ),
                               obscureText: true,
-                              maxLength: 64,
+                              maxLength: 30,
                               enabled: _busyEmployeeId == null,
                               decoration: InputDecoration(
                                 labelText: person['codeSetAt'] != null
@@ -846,7 +1084,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           vertical: 4,
                         ),
                         child: Text(
-                          '${entry['action'] ?? 'إجراء'} · ${DateTime.tryParse('${entry['created_at'] ?? ''}')?.toLocal().toString() ?? entry['created_at'] ?? ''}',
+                          '${uiActivityLabel('${entry['action'] ?? 'إجراء'}')} · ${DateTime.tryParse('${entry['created_at'] ?? ''}')?.toLocal().toString() ?? entry['created_at'] ?? ''}',
                           textAlign: TextAlign.right,
                         ),
                       ),

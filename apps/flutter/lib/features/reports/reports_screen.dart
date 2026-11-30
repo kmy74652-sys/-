@@ -1,16 +1,21 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/form_widgets.dart';
+import '../../shared/ui_labels.dart';
+import '../../shared/report_pdf_theme.dart';
 
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({super.key});
+  const ReportsScreen({super.key, this.initialFilter});
+
+  final String? initialFilter;
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
@@ -24,14 +29,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
   List<Map<String, dynamic>> _rows = [];
   List<Map<String, dynamic>> _submissionRows = [];
   List<Map<String, dynamic>> _roleReportRows = [];
+  Map<String, Map<String, dynamic>> _tasksById = {};
+  Map<String, String> _employeeNames = {};
+  Map<String, Map<String, dynamic>> _snapshotsById = {};
+  Map<String, Map<String, String>> _submissionFieldLabels = {};
   bool _canRead = false;
   bool _canReview = false;
   bool _canReviewRoleReports = false;
   bool _canReviewSubmissions = false;
   bool _canApproveSubmissions = false;
+  bool _canFilterEmployees = false;
+  String _employeeFilter = 'all';
   final Set<String> _saving = {};
   String _filter = 'all';
   String _stream = 'tasks';
+  bool _filtersExpanded = false;
   final _searchController = TextEditingController();
   String _search = '';
   final Map<String, TextEditingController> _submissionNotes = {};
@@ -39,6 +51,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   void initState() {
     super.initState();
+    const supportedFilters = {
+      'all',
+      'submitted',
+      'reviewed',
+      'approved',
+      'returned',
+      'rejected',
+    };
+    if (supportedFilters.contains(widget.initialFilter)) {
+      _filter = widget.initialFilter!;
+    }
     _load();
   }
 
@@ -49,6 +72,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _filter = 'all';
+      _employeeFilter = 'all';
+      _search = '';
+      _searchController.clear();
+    });
   }
 
   List<Map<String, dynamic>> _maps(Object? value) => value is List
@@ -72,6 +104,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final root = rawProfile is Map ? rawProfile : const <dynamic, dynamic>{};
       final employee = root['employee'];
       final rawPermissions = employee is Map ? employee['permissions'] : null;
+      final organizationId = employee is Map
+          ? (employee['institutionId'] ??
+                  employee['institution_id'] ??
+                  employee['organization_id'])
+              ?.toString() ??
+              ''
+          : '';
       final permissions = rawPermissions is List
           ? rawPermissions.map((e) => e.toString()).toSet()
           : <String>{};
@@ -91,6 +130,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _canApproveSubmissions = permissions.contains(
         'report_submissions.approve',
       );
+      _canFilterEmployees = permissions.contains('tasks.manage') ||
+          permissions.contains('tasks.review') ||
+          permissions.contains('reports.read_all') ||
+          permissions.contains('report_submissions.review') ||
+          permissions.contains('report_submissions.approve');
       if (!_canRead) {
         _rows = [];
         _submissionRows = [];
@@ -99,21 +143,149 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final data = await _client
             .from('task_reports')
             .select(
-              'id,task_id,report_form_snapshot_id,status,submitted_at,review_note,values',
+              'id,task_id,submitted_by,report_form_snapshot_id,status,submitted_at,review_note,values',
             )
             .order('submitted_at', ascending: false)
             .limit(100);
         _rows = _maps(data);
         try {
+          final contextRows = await Future.wait<dynamic>([
+            _client
+                .from('tasks')
+                .select('id,title,assigned_to,due_at,status,report_required,report_form_snapshot_id,report_submitted_at,updated_at')
+                .eq('organization_id', organizationId)
+                .isFilter('deleted_at', null)
+                .limit(1000),
+            _client
+                .from('organization_memberships')
+                .select('user_id,display_name,employee_no')
+                .eq('organization_id', organizationId)
+                .eq('is_active', true)
+                .limit(500),
+            _client
+                .from('task_report_form_snapshots')
+                .select('id,task_id,title,schema')
+                .limit(1000),
+          ]);
+          _tasksById = {
+            for (final task in _maps(contextRows[0]))
+              if (task['id'] != null) task['id'].toString(): task,
+          };
+          // Optional-report tasks are reviewed as tasks, not as reports.
+          // Add a presentation row only; no task_reports row is created.
+          for (final task in _maps(contextRows[0])) {
+            if (task['report_required'] == false &&
+                task['status'] == 'report_submitted' &&
+                task['report_form_snapshot_id'] == null) {
+              _rows.add({
+                'id': task['id'],
+                'task_id': task['id'],
+                'submitted_by': task['assigned_to'],
+                'status': 'submitted',
+                'values': <String, dynamic>{},
+                'submitted_at': task['report_submitted_at'] ?? task['updated_at'],
+                '_source': 'no_report_task',
+              });
+            }
+          }
+          _employeeNames = {
+            for (final member in _maps(contextRows[1]))
+              if (member['user_id'] != null)
+                member['user_id'].toString():
+                    (member['display_name'] ?? member['employee_no'] ?? 'موظف')
+                        .toString(),
+          };
+          _snapshotsById = {
+            for (final snapshot in _maps(contextRows[2]))
+              if (snapshot['id'] != null)
+                snapshot['id'].toString(): snapshot,
+          };
+        } catch (_) {
+          _tasksById = {};
+          _employeeNames = {};
+          _snapshotsById = {};
+        }
+        try {
           final submissions = await _client
               .from('report_submissions')
               .select(
-                'id,employee_name,branch_name,report_date,answers,status,review_note,reviewed_by_name,approved_by_name,form:report_form_templates(title)',
+                'id,form_id,employee_id,employee_name,branch_name,report_date,answers,status,review_note,reviewed_by_name,approved_by_name,created_at,submitted_at,form:report_form_templates(title)',
               )
-              .neq('status', 'draft')
               .order('report_date', ascending: false)
               .limit(200);
           _submissionRows = _maps(submissions);
+          try {
+            final dynamicRows = _maps(await _client
+                .from('employee_dynamic_reports')
+                .select('id,template_id,version_id,employee_user_id,role_code,branch_id,report_date,values,status,review_note,created_at,submitted_at')
+                .eq('organization_id', organizationId)
+                .order('submitted_at', ascending: false)
+                .limit(200));
+            _submissionRows.addAll(dynamicRows.map((row) => {
+                  ...row,
+                  '_source': 'dynamic',
+                  'form_id': row['template_id'],
+                  'employee_name': _employeeNames[row['employee_user_id']?.toString()] ?? 'موظف',
+                  'branch_name': 'غير محدد',
+                  'answers': row['values'],
+                  'created_at': row['created_at'],
+                  'submitted_at': row['submitted_at'],
+                }));
+          } catch (_) {
+            // لا نمنع عرض مسار report_submissions إذا كانت بنية المسار الديناميكي غير منشورة.
+          }
+          _submissionFieldLabels = {};
+          try {
+            final formIds = _submissionRows
+                .map((row) => row['form_id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toSet()
+                .toList();
+            if (formIds.isNotEmpty) {
+              final versions = _maps(await _client
+                  .from('report_form_versions')
+                  .select('id,template_id,version_no,status,approved_by,approved_at')
+                  .inFilter('template_id', formIds)
+                  .eq('status', 'published')
+                  .order('version_no', ascending: false)
+                  .limit(500));
+              final latest = <String, Map<String, dynamic>>{};
+              for (final version in versions) {
+                final templateId = version['template_id']?.toString() ?? '';
+                if (templateId.isNotEmpty && !latest.containsKey(templateId)) {
+                  latest[templateId] = version;
+                }
+              }
+              final versionIds = latest.values
+                  .map((version) => version['id']?.toString() ?? '')
+                  .where((id) => id.isNotEmpty)
+                  .toList();
+              if (versionIds.isNotEmpty) {
+                final fields = _maps(await _client
+                    .from('report_form_version_fields')
+                    .select('version_id,field_key,label,sort_order')
+                    .inFilter('version_id', versionIds)
+                    .order('sort_order')
+                    .limit(3000));
+                final labelsByVersion = <String, Map<String, String>>{};
+                for (final field in fields) {
+                  final versionId = field['version_id']?.toString() ?? '';
+                  final key = field['field_key']?.toString() ?? '';
+                  final label = field['label']?.toString().trim() ?? '';
+                  if (versionId.isNotEmpty && key.isNotEmpty && label.isNotEmpty) {
+                    labelsByVersion.putIfAbsent(versionId, () => {})[key] = label;
+                  }
+                }
+                for (final entry in latest.entries) {
+                  final versionId = entry.value['id']?.toString() ?? '';
+                  final labels = labelsByVersion[versionId];
+                  if (labels != null) _submissionFieldLabels[entry.key] = labels;
+                }
+              }
+            }
+          } catch (_) {
+            // عرض التقرير لا يتوقف إذا تعذر جلب عناوين الحقول؛ نستخدم عنوانًا عربيًا عامًا.
+          }
           _submissionError = null;
         } catch (_) {
           _submissionRows = [];
@@ -133,6 +305,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _roleReportRows = [];
           _roleReportError = 'تعذر تحميل تقارير الأدوار اليومية. تحقق من الاتصال وسياسات الوصول ثم حدّث القائمة.';
         }
+        if (_stream == 'tasks' &&
+            _rows.isEmpty &&
+            (_submissionRows.isNotEmpty || _roleReportRows.isNotEmpty)) {
+          _stream = _submissionRows.isNotEmpty ? 'submissions' : 'role_reports';
+        }
       }
       _error = null;
     } catch (_) {
@@ -148,19 +325,124 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return id.length <= 8 ? id : '${id.substring(0, 8)}…';
   }
 
-  String _label(Map<String, dynamic> row) => row['task_id'] == null
-      ? 'تقرير مستقل'
-      : 'تقرير المهمة ${_safeId(row['task_id'])}';
+  Map<String, dynamic>? _taskFor(Map<String, dynamic> row) {
+    final id = row['task_id']?.toString();
+    return id == null ? null : _tasksById[id];
+  }
 
-  String _statusLabel(String status) => switch (status) {
-    'submitted' => 'بانتظار المراجعة',
-    'reviewed' => 'بانتظار الاعتماد',
-    'approved' => 'معتمد نهائياً',
-    'rejected' => 'مرفوض — يحتاج استكمالًا',
-    'returned' => 'معاد للموظف',
-    'draft' => 'مسودة',
-    _ => 'حالة التقرير: $status',
+  String _employeeForTask(Map<String, dynamic> row) {
+    final task = _taskFor(row);
+    final assignedId = task?['assigned_to']?.toString();
+    final submittedId = row['submitted_by']?.toString();
+    final assignedName = assignedId == null ? null : _employeeNames[assignedId];
+    final submittedName =
+        submittedId == null ? null : _employeeNames[submittedId];
+    final knownName = assignedName ?? submittedName;
+    if (knownName != null && knownName.trim().isNotEmpty) return knownName;
+    return (assignedId ?? submittedId ?? '').isEmpty
+        ? 'غير محدد'
+        : 'موظف غير معروف';
+  }
+
+  String _formattedDate(Object? value) {
+    final raw = value?.toString().trim() ?? '';
+    if (raw.isEmpty) return 'غير متاح';
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) return raw;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    final local = parsed.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} ${formatArabicTime(local)}';
+  }
+
+  String _snapshotTitle(Map<String, dynamic> row) {
+    final snapshotId = row['report_form_snapshot_id']?.toString();
+    final snapshot = snapshotId == null ? null : _snapshotsById[snapshotId];
+    final title = snapshot?['title']?.toString().trim() ?? '';
+    return title.isEmpty ? 'تقرير المهمة' : title;
+  }
+
+  String _label(Map<String, dynamic> row) {
+    final task = _taskFor(row);
+    if (task == null) {
+      return row['task_id'] == null
+          ? 'تقرير مستقل'
+          : 'تقرير المهمة ${_safeId(row['task_id'])}';
+    }
+    return task['title']?.toString().trim().isNotEmpty == true
+        ? task['title'].toString()
+        : 'مهمة ${_safeId(row['task_id'])}';
+  }
+
+  String _statusLabel(String status) => UiLabels.reportStatus(status);
+
+  static const Map<String, String> _technicalReportFieldLabels = {
+    'notes': 'ملاحظات',
+    'note': 'ملاحظة',
+    'actual_result': 'النتيجة الفعلية',
+    'execution_status': 'حالة التنفيذ',
+    'execution_date': 'تاريخ التنفيذ',
+    'execution_time': 'وقت التنفيذ',
+    'evidence_completion': 'إثبات الإنجاز',
+    'completion_evidence': 'إثبات الإنجاز',
+    'task_result': 'نتيجة المهمة',
+    'result': 'النتيجة',
+    'status': 'الحالة',
+    'priority': 'الأولوية',
+    'due_at': 'موعد الاستحقاق',
+    'start_time': 'وقت البدء',
+    'end_time': 'وقت الانتهاء',
+    'attachments': 'المرفقات',
+    'attachment': 'المرفق',
+    'signature': 'التوقيع',
+    'employee_signature': 'توقيع الموظف',
   };
+
+  String _reportFieldLabel(Map<String, dynamic> row, Object? key) {
+    final rawKey = key?.toString() ?? '';
+    final schemaLabel = _taskReportFieldLabel(row, rawKey);
+    if (schemaLabel != 'حقل التقرير') return schemaLabel;
+    return _technicalReportFieldLabels[rawKey] ?? rawKey;
+  }
+
+  bool _isLeftToRightPdfValue(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    // File names, identifiers, URLs and JSON-like values must not be reordered
+    // by the RTL paragraph direction.
+    return RegExp(r'^[\x00-\x7F]+$').hasMatch(trimmed) &&
+        (trimmed.contains(RegExp(r'[A-Za-z0-9_.:/\\-]')) ||
+            trimmed.contains('{') ||
+            trimmed.contains('['));
+  }
+
+  String _pdfFileName(List<Map<String, dynamic>> rows) {
+    final titles = rows.map(_label).map((value) => value.trim()).where((value) => value.isNotEmpty).toSet();
+    final title = titles.length == 1 ? titles.single : 'تقارير الموظفين';
+    final safe = title
+        .replaceAll(RegExp(r'[\\/:*?"<>|\n\r]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return '${safe.isEmpty ? 'تقارير الموظفين' : safe}.pdf';
+  }
+
+  Widget _statusBadge(String status) {
+    final color = switch (status) {
+      'approved' => Colors.green,
+      'returned' || 'rejected' => Colors.deepOrange,
+      'submitted' || 'reviewed' => Colors.indigo,
+      'draft' => Colors.amber.shade800,
+      _ => AppColors.muted,
+    };
+    return Chip(
+      avatar: Icon(Icons.circle, size: 10, color: color),
+      label: Text(_statusLabel(status)),
+      labelStyle: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11),
+      backgroundColor: color.withAlpha(24),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
 
   bool _matchesSearch(Map<String, dynamic> row) {
     final query = _search.trim().toLowerCase();
@@ -176,94 +458,138 @@ class _ReportsScreenState extends State<ReportsScreen> {
       row['status'],
       row['values'],
       row['answers'],
+      _label(row),
+      _employeeForTask(row),
+      _taskFor(row)?['due_at'],
     ];
     return values.any(
       (value) => value.toString().toLowerCase().contains(query),
     );
   }
 
-  String _csvCell(Object? value) {
-    var text = value is Map || value is List
-        ? jsonEncode(value)
-        : (value?.toString() ?? '');
-    text = text.replaceAll('"', '""');
-    return '"$text"';
+  String _readableExportText(List<Map<String, dynamic>> rows) {
+    final buffer = StringBuffer('تقارير الموظفين\n\n');
+    for (var index = 0; index < rows.length; index++) {
+      final row = rows[index];
+      buffer
+        ..writeln('تقرير ${index + 1}')
+        ..writeln('العنوان: ${_label(row)}')
+        ..writeln('الموظف: ${_employeeForTask(row)}')
+        ..writeln('التاريخ: ${_formattedDate(row['submitted_at'] ?? row['report_date'])}')
+        ..writeln('الحالة: ${_statusLabel(row['status']?.toString() ?? '')}');
+      final values = row['values'] ?? row['answers'];
+      if (values is Map) {
+        for (final entry in values.entries) {
+          buffer.writeln('${entry.key}: ${_displayValue(entry.value)}');
+        }
+      }
+      buffer.writeln();
+    }
+    return buffer.toString();
   }
 
-  String _csvFor(List<Map<String, dynamic>> rows) {
-    final columns = switch (_stream) {
-      'role_reports' => <String>[
-        'report_title',
-        'role_code',
-        'branch_id',
-        'employee_user_id',
-        'report_date',
-        'status',
-        'submitted_at',
-        'review_note',
-        'values',
-      ],
-      'submissions' => <String>[
-        'employee_name',
-        'branch_name',
-        'report_date',
-        'status',
-        'review_note',
-        'answers',
-      ],
-      _ => <String>[
-        'id',
-        'task_id',
-        'report_form_snapshot_id',
-        'status',
-        'submitted_at',
-        'review_note',
-        'values',
-      ],
-    };
-    return <String>[
-      columns.map(_csvCell).join(','),
-      ...rows.map(
-        (row) => columns.map((column) => _csvCell(row[column])).join(','),
-      ),
-    ].join('\n');
-  }
-
-  Future<void> _copyCsv(List<Map<String, dynamic>> rows) async {
+  Future<void> _copyReports(List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لا توجد تقارير مطابقة للتصدير.')),
       );
       return;
     }
-    await Clipboard.setData(ClipboardData(text: _csvFor(rows)));
+    await Clipboard.setData(
+      ClipboardData(text: _readableExportText(rows)),
+    );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('تم نسخ ${rows.length} تقرير إلى الحافظة بصيغة CSV.'),
+          content: Text('تم نسخ ${rows.length} تقرير إلى الحافظة بصيغة مقروءة.'),
         ),
       );
     }
   }
 
-  Future<void> _saveCsv(List<Map<String, dynamic>> rows) async {
+  Future<void> _savePdf(List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لا توجد تقارير مطابقة للتصدير.')),
       );
       return;
     }
-    final bytes = Uint8List.fromList(utf8.encode('\uFEFF${_csvFor(rows)}'));
+    final reportTheme = await ReportPdfTheme.load();
+    final document = pw.Document(
+      theme: await ReportPdfTheme.pdfTheme(),
+    );
+    document.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                reportTheme.header('تقارير الموظفين', status: 'تصدير جماعي'),
+                pw.SizedBox(height: 14),
+                for (var index = 0; index < rows.length; index++)
+                  pw.Container(
+                    margin: const pw.EdgeInsets.only(bottom: 12),
+                    padding: const pw.EdgeInsets.all(10),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: reportTheme.primary),
+                      borderRadius: pw.BorderRadius.circular(6),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: [
+                        pw.Text(
+                          _pdfSafeText('${index + 1}. ${_label(rows[index])}'),
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                        if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
+                        if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
+                        if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
+                        if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
+                          for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
+                            reportPdfIsSignature(entry.value)
+                                ? pw.Directionality(
+                                    textDirection: pw.TextDirection.rtl,
+                                    child: pw.Row(
+                                      children: [
+                                        pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
+                                        pw.SizedBox(width: 8),
+                                        pw.Text(
+                                          _pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'),
+                                          textDirection: pw.TextDirection.rtl,
+                                          textAlign: pw.TextAlign.right,
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : _pdfReportField(
+                                    _reportFieldLabel(rows[index], entry.key),
+                                    _displayValue(entry.value),
+                                  ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ],
+          footer: (context) => reportTheme.footer(context),
+      ),
+    );
+    final bytes = await document.save();
     final path = await FilePicker.saveFile(
-      dialogTitle: 'حفظ تقارير الشاعري بصيغة CSV',
-      fileName: 'alshaeri-reports-${DateTime.now().millisecondsSinceEpoch}.csv',
+      dialogTitle: 'حفظ تقارير NEXORA بصيغة PDF',
+      fileName: _pdfFileName(rows),
       type: FileType.custom,
-      allowedExtensions: ['csv'],
+      allowedExtensions: ['pdf'],
       bytes: bytes,
     );
     if (mounted && path != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم حفظ ${rows.length} تقرير في ملف CSV.')),
+        SnackBar(content: Text('تم حفظ ${rows.length} تقرير في ملف PDF.')),
       );
     }
   }
@@ -508,8 +834,75 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
+  bool _pastDraftDeadline(Map<String, dynamic> row) {
+    final raw = row['created_at'] ?? row['submitted_at'];
+    final created = raw == null ? null : DateTime.tryParse(raw.toString());
+    return created != null && DateTime.now().toUtc().isAfter(
+      created.toUtc().add(const Duration(hours: 24)),
+    );
+  }
+
+  Future<void> _finalizeDraft(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty || _saving.contains(id)) return;
+    final isDynamic = row['_source'] == 'dynamic';
+    if (isDynamic ? !_canReview : !_canReviewSubmissions) return;
+    if (!_pastDraftDeadline(row)) {
+      setState(() => _submissionError = 'لا يمكن الترحيل النيابي قبل مرور 24 ساعة على إنشاء المسودة.');
+      return;
+    }
+    setState(() {
+      _saving.add(id);
+      _submissionError = null;
+    });
+    try {
+      await _client.rpc(
+        isDynamic ? 'finalize_employee_dynamic_report' : 'finalize_report_submission',
+        params: {'p_report_id': id},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم ترحيل التقرير نهائيًا نيابةً عن الموظف وإحالته للمراجعة.')),
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _submissionError = 'تعذر الترحيل النهائي النيابي: ${error.toString().replaceFirst('Exception: ', '')}');
+      }
+    } finally {
+      if (mounted) setState(() => _saving.remove(id));
+    }
+  }
+
   String _displayValue(Object? value) {
     if (value == null) return '—';
+    if (reportPdfIsAttachment(value)) {
+      return reportPdfAttachmentText(value);
+    }
+    if (value is String) {
+      final raw = value.trim();
+      final parsedDate = DateTime.tryParse(raw);
+      if (parsedDate != null) {
+        final local = parsedDate.toLocal();
+        return formatArabicDateTime(local);
+      }
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map || decoded is List) return _displayValue(decoded);
+      } catch (_) {}
+      return value;
+    }
+    if (value is Map &&
+        (value['strokes'] is List ||
+            value['signature_attachment_id'] != null ||
+            value['signed_at'] != null)) {
+      final signedAt = value['signed_at']?.toString().trim() ?? '';
+      final dateLabel = signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}';
+      final signedLabel = value['acknowledged'] == true
+          ? 'تم التوقيع والموافقة'
+          : 'تم التوقيع';
+      return '$signedLabel$dateLabel';
+    }
     if (value is Map || value is List) {
       try {
         return const JsonEncoder.withIndent('  ').convert(value);
@@ -520,10 +913,115 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return value.toString();
   }
 
+  String _pdfSafeText(String value) {
+    return reportPdfSafeText(value);
+  }
+
+  pw.Widget _pdfReportField(String label, String value) {
+    final safeLabel = _pdfSafeText(label);
+    final safeValue = _pdfSafeText(value);
+    final valueDirection = _isLeftToRightPdfValue(safeValue)
+        ? pw.TextDirection.ltr
+        : pw.TextDirection.rtl;
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 2),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(
+            child: pw.Text(
+              safeValue,
+              textDirection: valueDirection,
+              textAlign: valueDirection == pw.TextDirection.ltr
+                  ? pw.TextAlign.left
+                  : pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          ),
+          pw.SizedBox(width: 8),
+          pw.Text(
+            '$safeLabel:',
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _taskReportFieldLabel(Map<String, dynamic> row, Object? key) {
+    final snapshotId = row['report_form_snapshot_id']?.toString();
+    final schema = snapshotId == null ? null : _snapshotsById[snapshotId]?['schema'];
+    if (schema is List) {
+      for (final rawField in schema) {
+        if (rawField is! Map) continue;
+        final field = Map<String, dynamic>.from(rawField);
+        final fieldKey = field['key'] ?? field['field_key'];
+        if ('$fieldKey' == '$key') {
+          final label = field['label']?.toString().trim() ?? '';
+          if (label.isNotEmpty) return label;
+        }
+      }
+    }
+    return 'حقل التقرير';
+  }
+
+  String _submissionFieldLabel(Map<String, dynamic> row, Object? key) {
+    final formId = row['form_id']?.toString() ?? '';
+    return _submissionFieldLabels[formId]?[key.toString()] ?? 'حقل التقرير';
+  }
+
+  bool _matchesEmployee(Map<String, dynamic> row) {
+    if (!_canFilterEmployees || _employeeFilter == 'all') return true;
+    final selectedName = _employeeNames[_employeeFilter];
+    final ids = <String?>[
+      row['employee_user_id']?.toString(),
+      row['submitted_by']?.toString(),
+      row['employee_id']?.toString(),
+      _tasksById[row['task_id']?.toString()]?['assigned_to']?.toString(),
+    ];
+    return ids.contains(_employeeFilter) ||
+        (selectedName != null &&
+            row['employee_name']?.toString() == selectedName);
+  }
+
+  String _streamTitle() => switch (_stream) {
+        'submissions' => 'تقارير النماذج',
+        'role_reports' => 'تقارير الأدوار اليومية',
+        _ => 'تقارير المهام',
+      };
+
+  Widget _summaryMetric({
+    required String label,
+    required int value,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withAlpha(18),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withAlpha(55)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 19, color: color),
+            const SizedBox(height: 3),
+            Text('$value', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color)),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'تقارير الموظفين',
-    subtitle: 'تقارير المهام والتقارير المستقلة الظاهرة وفق صلاحيات حسابك',
+    title: 'مراجعة التقارير',
+    subtitle: 'مراجعة تقارير المهام والنماذج والتقارير اليومية وفق الصلاحيات',
     child: RefreshIndicator(
       onRefresh: _load,
       child: _busy
@@ -542,14 +1040,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildReportList() {
     final rows = _rows
         .where((row) => _filter == 'all' || row['status'] == _filter)
+        .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
     final submissions = _submissionRows
         .where((row) => _filter == 'all' || row['status'] == _filter)
+        .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
     final roleReports = _roleReportRows
         .where((row) => _filter == 'all' || row['status'] == _filter)
+        .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
     final exportRows = _stream == 'tasks'
@@ -557,6 +1058,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
         : _stream == 'submissions'
         ? submissions
         : roleReports;
+    final allRows = _stream == 'tasks'
+        ? _rows
+        : _stream == 'submissions'
+        ? _submissionRows
+        : _roleReportRows;
+    final pendingCount = allRows.where((row) => row['status'] == 'submitted' || row['status'] == 'reviewed').length;
+    final approvedCount = allRows.where((row) => row['status'] == 'approved').length;
     final error = _stream == 'tasks'
         ? _error
         : _stream == 'submissions'
@@ -565,97 +1073,72 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        const Text(
-          'مصادر التقارير',
-          textAlign: TextAlign.right,
-          style: TextStyle(
-            color: AppColors.navy,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
+        Row(
+          textDirection: TextDirection.rtl,
           children: [
-            ChoiceChip(
-              label: const Text('تقارير المهام'),
-              selected: _stream == 'tasks',
-              onSelected: (_) => setState(() {
-                _stream = 'tasks';
-                _filter = 'all';
-              }),
+            Expanded(
+              child: Text(
+                _streamTitle(),
+                textAlign: TextAlign.right,
+                style: const TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w900),
+              ),
             ),
-            ChoiceChip(
-              label: const Text('التقارير المستقلة'),
-              selected: _stream == 'submissions',
-              onSelected: (_) => setState(() {
-                _stream = 'submissions';
-                _filter = 'all';
-              }),
-            ),
-            ChoiceChip(
-              label: const Text('تقارير الأدوار اليومية'),
-              selected: _stream == 'role_reports',
-              onSelected: (_) => setState(() {
-                _stream = 'role_reports';
-                _filter = 'all';
-              }),
+            IconButton(
+              tooltip: 'تحديث التقارير',
+              onPressed: _busy ? null : _load,
+              icon: const Icon(Icons.refresh_outlined, color: AppColors.navy),
             ),
           ],
         ),
-        if (_stream == 'tasks') ...[
-          const Text(
-            'مراجعة تقارير المهام',
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: AppColors.navy,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+        Card(
+          margin: const EdgeInsets.only(top: 4, bottom: 10),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                ChoiceChip(
+                  label: const Text('تقارير المهام'),
+                  selected: _stream == 'tasks',
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  onSelected: (_) => setState(() => _stream = 'tasks'),
+                ),
+                ChoiceChip(
+                  label: const Text('تقارير النماذج'),
+                  selected: _stream == 'submissions',
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  onSelected: (_) => setState(() => _stream = 'submissions'),
+                ),
+                ChoiceChip(
+                  label: const Text('تقارير الأدوار اليومية'),
+                  selected: _stream == 'role_reports',
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  onSelected: (_) => setState(() => _stream = 'role_reports'),
+                ),
+                ],
+              ),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              'تُستخدم صلاحيات tasks.review / tasks.manage للمراجعة؛ وتتحقق قاعدة البيانات من صلاحية المستخدم وحالة التقرير عند الحفظ.',
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ] else if (_stream == 'submissions') ...[
-          const Text(
-            'التقارير المستقلة',
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: AppColors.navy,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              'محمد يراجع التقرير أولاً، ثم عبدالرحمن يعتمد التقرير نهائياً. تُطبّق تحديثات الحالة عبر صلاحيات قاعدة البيانات.',
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ] else ...[
-          const Text(
-            'تقارير الأدوار اليومية المستقلة',
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: AppColors.navy,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              'هذه التقارير مستقلة عن المهام ومصمم التقارير. تتطلب المراجعة tasks.review أو reports.read_all وتتحقق قاعدة البيانات من الصلاحية.',
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ],
+        ),
+        Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            _summaryMetric(label: 'المعروض', value: exportRows.length, icon: Icons.article_outlined, color: AppColors.navy),
+            const SizedBox(width: 8),
+            _summaryMetric(label: 'بانتظار المراجعة', value: pendingCount, icon: Icons.rate_review_outlined, color: Colors.indigo),
+            const SizedBox(width: 8),
+            _summaryMetric(label: 'معتمدة', value: approvedCount, icon: Icons.verified_outlined, color: Colors.green),
+          ],
+        ),
+        const SizedBox(height: 10),
         if (error != null) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -673,34 +1156,109 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
         ],
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 6,
-          children:
-              (_stream == 'tasks'
-                      ? <(String, String)>[
-                          ('all', 'الكل'),
-                          ('submitted', 'بانتظار المراجعة'),
-                          ('approved', 'معتمدة'),
-                          ('returned', 'معادة'),
-                          ('rejected', 'مرفوضة'),
-                        ]
-                      : <(String, String)>[
-                          ('all', 'الكل'),
-                          ('submitted', 'بانتظار المراجعة'),
-                          if (_stream == 'submissions')
-                            ('reviewed', 'بانتظار الاعتماد'),
-                          ('approved', 'معتمدة'),
-                          ('returned', 'معادة'),
-                        ])
-                  .map(
-                    (item) => ChoiceChip(
-                      label: Text(item.$2),
-                      selected: _filter == item.$1,
-                      onSelected: (_) => setState(() => _filter = item.$1),
+        Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      (_filter == 'all' && _employeeFilter == 'all')
+                          ? 'تصفية التقارير'
+                          : 'تصفية التقارير · نشطة: ${(_filter == 'all' ? 0 : 1) + (_employeeFilter == 'all' ? 0 : 1)}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                  )
-                  .toList(),
+                  ),
+                  IconButton(
+                    tooltip: 'إعادة ضبط الفلاتر',
+                    onPressed: _resetFilters,
+                    icon: const Icon(Icons.restart_alt, color: AppColors.navy),
+                  ),
+                  IconButton(
+                    tooltip: _filtersExpanded ? 'إخفاء الفلاتر' : 'إظهار الفلاتر',
+                    onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
+                    icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more),
+                  ),
+                ],
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                child: !_filtersExpanded
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_canFilterEmployees && _employeeNames.isNotEmpty) ...[
+                              DropdownButtonFormField<String>(
+                                value: _employeeFilter,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'عرض التقارير حسب الموظف',
+                                  prefixIcon: Icon(Icons.person_outline),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: 'all',
+                                    child: Text('كل الموظفين'),
+                                  ),
+                                  ..._employeeNames.entries.map(
+                                    (entry) => DropdownMenuItem<String>(
+                                      value: entry.key,
+                                      child: Text(
+                                        entry.value,
+                                        overflow: TextOverflow.ellipsis,
+                                        textDirection: TextDirection.rtl,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _employeeFilter = value ?? 'all',
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 6,
+                              children:
+                                  (_stream == 'tasks'
+                                          ? <(String, String)>[
+                                              ('all', 'الكل'),
+                                              ('submitted', 'بانتظار المراجعة'),
+                                              ('approved', 'معتمدة'),
+                                              ('returned', 'معادة'),
+                                              ('rejected', 'مرفوضة'),
+                                            ]
+                                          : <(String, String)>[
+                                              ('all', 'الكل'),
+                                              ('submitted', 'بانتظار المراجعة'),
+                                              if (_stream == 'submissions')
+                                                ('reviewed', 'بانتظار الاعتماد'),
+                                              ('approved', 'معتمدة'),
+                                              ('returned', 'معادة'),
+                                            ])
+                                      .map(
+                                        (item) => ChoiceChip(
+                                          label: Text(item.$2),
+                                          selected: _filter == item.$1,
+                                          onSelected: (_) => setState(() => _filter = item.$1),
+                                        ),
+                                      )
+                                      .toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
@@ -708,8 +1266,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
           textAlign: TextAlign.right,
           onChanged: (value) => setState(() => _search = value),
           decoration: InputDecoration(
-            labelText: 'بحث داخل التقارير الحالية',
-            hintText: 'اسم الموظف، الفرع، الدور، الرقم أو قيمة التقرير',
+            labelText: 'البحث في التقارير',
+            hintText: 'اسم الموظف أو المهمة أو قيمة التقرير',
             prefixIcon: _search.isEmpty
                 ? const Icon(Icons.search)
                 : IconButton(
@@ -729,14 +1287,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
             spacing: 8,
             children: [
               TextButton.icon(
-                onPressed: () => _saveCsv(exportRows),
+                onPressed: () => _savePdf(exportRows),
                 icon: const Icon(Icons.download_outlined),
-                label: const Text('حفظ CSV كملف'),
+                label: const Text('تصدير PDF'),
               ),
               TextButton.icon(
-                onPressed: () => _copyCsv(exportRows),
+                onPressed: () => _copyReports(exportRows),
                 icon: const Icon(Icons.content_copy_outlined),
-                label: const Text('نسخ CSV إلى الحافظة'),
+                label: const Text('نسخ النتائج'),
               ),
             ],
           ),
@@ -791,10 +1349,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
             color: AppColors.navy,
           ),
         ),
-        subtitle: Text(
-          'الدور: ${row['role_code'] ?? 'غير محدد'} · الفرع: ${_safeId(row['branch_id'])} · التاريخ: ${row['report_date'] ?? 'غير محدد'}\nالموظف: ${_safeId(row['employee_user_id'])} · ${_statusLabel(status)}',
-          textAlign: TextAlign.right,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'الموظف: ${_employeeNames[row['employee_user_id']?.toString()] ?? 'موظف غير معروف'} · الفرع: ${_safeId(row['branch_id'])}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              'التاريخ: ${_formattedDate(row['report_date'])} · الدور: ${uiRoleLabel('${row['role_code'] ?? ''}').isEmpty ? 'غير محدد' : uiRoleLabel('${row['role_code'] ?? ''}')}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Align(alignment: Alignment.centerRight, child: _statusBadge(status)),
+          ],
         ),
+        trailing: const _DetailsAffordance(),
         children: [
           if (values is Map && values.isNotEmpty)
             for (final entry in values.entries)
@@ -859,6 +1432,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _submissionCard(Map<String, dynamic> row) {
+    if (row['_source'] == 'dynamic') return _dynamicSubmissionCard(row);
     final status = row['status']?.toString() ?? 'غير معروف';
     final id = row['id']?.toString() ?? '';
     final formValue = row['form'];
@@ -880,15 +1454,38 @@ class _ReportsScreenState extends State<ReportsScreen> {
             color: AppColors.navy,
           ),
         ),
-        subtitle: Text(
-          'الموظف: ${row['employee_name'] ?? 'غير محدد'} · الفرع: ${row['branch_name'] ?? 'غير محدد'}\nالتاريخ: ${row['report_date'] ?? 'غير محدد'} · ${_statusLabel(status)}',
-          textAlign: TextAlign.right,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'الموظف: ${row['employee_name'] ?? 'غير محدد'} · الفرع: ${row['branch_name'] ?? 'غير محدد'}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              'التاريخ: ${_formattedDate(row['report_date'])}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Align(alignment: Alignment.centerRight, child: _statusBadge(status)),
+          ],
         ),
+        trailing: const _DetailsAffordance(),
         children: [
           if (row['answers'] is Map)
             for (final entry in (row['answers'] as Map).entries)
               ListTile(
-                title: Text(entry.key.toString(), textAlign: TextAlign.right),
+                title: Text(
+                  _submissionFieldLabel(row, entry.key),
+                  textAlign: TextAlign.right,
+                ),
+                leading: Text(
+                  entry.key.toString(),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(color: Colors.black45, fontSize: 11),
+                ),
                 subtitle: Text(
                   _displayValue(entry.value),
                   textAlign: TextAlign.right,
@@ -976,6 +1573,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ],
               ),
             ),
+          if (status == 'draft' && _canReviewSubmissions)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _pastDraftDeadline(row)
+                        ? 'مضى أكثر من 24 ساعة — التقرير غير مرحّل نهائيًا.'
+                        : 'تبقى المسودة قابلة للإكمال لدى الموظف حتى مرور 24 ساعة.',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: _pastDraftDeadline(row) ? Colors.deepOrange : Colors.black54,
+                      fontWeight: _pastDraftDeadline(row) ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: id.isEmpty || _saving.contains(id) || !_pastDraftDeadline(row)
+                        ? null
+                        : () => _finalizeDraft(row),
+                    child: const Text('ترحيل نهائي نيابةً عن الموظف'),
+                  ),
+                ],
+              ),
+            ),
           if (status == 'submitted' && !_canReviewSubmissions)
             const Padding(
               padding: EdgeInsets.all(12),
@@ -997,35 +1619,149 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  Widget _dynamicSubmissionCard(Map<String, dynamic> row) {
+    final answers = row['answers'];
+    final id = row['id']?.toString() ?? '';
+    final status = row['status']?.toString() ?? 'غير معروف';
+    return Card(
+      child: ExpansionTile(
+        title: const Text(
+          'تقرير ديناميكي مرتبط بالقالب',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'الموظف: ${row['employee_name'] ?? 'غير محدد'} · الدور: ${uiRoleLabel('${row['role_code'] ?? ''}').isEmpty ? 'غير محدد' : uiRoleLabel('${row['role_code'] ?? ''}')}\nالتاريخ: ${_formattedDate(row['report_date'])}',
+              textAlign: TextAlign.right,
+            ),
+            const SizedBox(height: 5),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Chip(
+                avatar: Icon(
+                  status == 'approved'
+                      ? Icons.verified_outlined
+                      : status == 'returned'
+                      ? Icons.edit_note_outlined
+                      : status == 'submitted'
+                      ? Icons.rate_review_outlined
+                      : Icons.pending_actions_outlined,
+                  size: 16,
+                ),
+                label: Text(_statusLabel(status)),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+        trailing: const _DetailsAffordance(),
+        children: [
+          if (answers is Map)
+            for (final entry in answers.entries)
+              ListTile(
+                title: Text(_submissionFieldLabel(row, entry.key), textAlign: TextAlign.right),
+                leading: Text(entry.key.toString(), textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.black45, fontSize: 11)),
+                subtitle: Text(_displayValue(entry.value), textAlign: TextAlign.right),
+              ),
+          if (answers is! Map || answers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('لا توجد إجابات قابلة للعرض.', textAlign: TextAlign.right),
+            ),
+          if (status == 'draft' && _canReview)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _pastDraftDeadline(row)
+                        ? 'مضى أكثر من 24 ساعة — التقرير غير مرحّل نهائيًا.'
+                        : 'تبقى المسودة قابلة للإكمال لدى الموظف حتى مرور 24 ساعة.',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: _pastDraftDeadline(row) ? Colors.deepOrange : Colors.black54,
+                      fontWeight: _pastDraftDeadline(row) ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: id.isEmpty || _saving.contains(id) || !_pastDraftDeadline(row)
+                        ? null
+                        : () => _finalizeDraft(row),
+                    child: const Text('ترحيل نهائي نيابةً عن الموظف'),
+                  ),
+                ],
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('هذا التقرير محفوظ عبر المسار الديناميكي. تبقى المسودة قابلة للتعديل، ثم تُحال للمراجعة بعد الترحيل النهائي.', textAlign: TextAlign.right),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _reportCard(Map<String, dynamic> row) {
     final status = row['status']?.toString() ?? 'غير معروف';
     final id = row['id']?.toString() ?? '';
+    final isNoReportTask = row['_source'] == 'no_report_task';
     final canAct =
         _canReview &&
         status == 'submitted' &&
         id.isNotEmpty &&
         row['task_id'] != null;
     final isForm = row['report_form_snapshot_id'] != null;
+    final task = _taskFor(row);
+    final employeeName = _employeeForTask(row);
     return Card(
       child: ExpansionTile(
         title: Text(
           _label(row),
           textAlign: TextAlign.right,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             color: AppColors.navy,
           ),
         ),
-        subtitle: Text(
-          '${_statusLabel(status)} · ${row['submitted_at'] ?? 'وقت الإرسال غير متاح'}',
-          textAlign: TextAlign.right,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'الموظف: $employeeName',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              'الإرسال: ${_formattedDate(row['submitted_at'])} · الاستحقاق: ${_formattedDate(task?['due_at'])}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: isNoReportTask
+                  ? const Chip(
+                      avatar: Icon(Icons.fact_check_outlined, size: 15),
+                      label: Text('بانتظار اعتماد المهمة'),
+                    )
+                  : _statusBadge(status),
+            ),
+          ],
         ),
+        trailing: const _DetailsAffordance(),
         children: [
           if (isForm)
-            const Padding(
-              padding: EdgeInsets.all(8),
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Text(
-                'تقرير مرتبط بنموذج مهمة متعدد النماذج.',
+                'القالب: ${_snapshotTitle(row)}',
                 textAlign: TextAlign.right,
               ),
             ),
@@ -1041,7 +1777,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           if (row['values'] is Map)
             for (final entry in (row['values'] as Map).entries)
               ListTile(
-                title: Text(entry.key.toString(), textAlign: TextAlign.right),
+                title: Text(
+                  _taskReportFieldLabel(row, entry.key),
+                  textAlign: TextAlign.right,
+                ),
                 subtitle: Text(
                   _displayValue(entry.value),
                   textAlign: TextAlign.right,
@@ -1092,14 +1831,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     onPressed: _saving.contains(id)
                         ? null
                         : () => _review(row, 'rejected'),
-                    child: const Text('رفض مع ملاحظة'),
+                    child: Text(isNoReportTask ? 'إعادة المهمة' : 'رفض مع ملاحظة'),
                   ),
                   FilledButton(
                     onPressed: _saving.contains(id)
                         ? null
                         : () => _review(row, 'approved'),
                     child: Text(
-                      _saving.contains(id) ? 'جارٍ الحفظ…' : 'اعتماد التقرير',
+                      _saving.contains(id)
+                          ? 'جارٍ الحفظ…'
+                          : isNoReportTask
+                              ? 'اعتماد المهمة'
+                              : 'اعتماد التقرير',
                     ),
                   ),
                 ],
@@ -1117,4 +1860,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+}
+
+class _DetailsAffordance extends StatelessWidget {
+  const _DetailsAffordance();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.expand_more, size: 19, color: AppColors.navy),
+          Text(
+            'عرض التفاصيل',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 9, color: AppColors.muted),
+          ),
+        ],
+      );
 }

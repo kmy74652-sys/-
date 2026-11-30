@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
+import '../../shared/app_customizer.dart';
 import '../../shared/app_shell.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -15,124 +20,43 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   String? _name;
   String? _error;
-  String? _organizationName;
   Map<String, int>? _summary;
   Set<String> _permissions = {};
   Set<String> _roles = {};
+  bool _adminExpanded = false;
+  RealtimeChannel? _tasksRealtime;
+  Timer? _summaryRefreshTimer;
   int _request = 0;
+  static const _homeCachePrefix = '@nexora/home-cache/v1/';
 
   static const _groups = <(String, List<_Module>)>[
     (
       'العمل والمتابعة',
       [
         _Module(
-          'tasks',
-          'إدارة المهام',
-          'إنشاء ومتابعة المهام',
-          Icons.task_alt,
-          '/tasks',
-        ),
-        _Module(
           'reports',
-          'التقارير',
-          'تقارير شاملة ومفصلة',
-          Icons.assessment_outlined,
+          'تقارير الموظفين',
+          'التقارير المرفوعة للمراجعة والاعتماد',
+          Icons.description_outlined,
           '/reports',
         ),
         _Module(
-          'daily-report',
-          'التقرير اليومي',
-          'إرسال تقرير دورك للإدارة',
-          Icons.assignment_outlined,
-          '/reports/daily',
-        ),
-        _Module(
-          'independent-reports',
-          'تقارير الموظف',
-          'النماذج المستقلة والمسودات',
-          Icons.description_outlined,
-          '/reports/independent',
-        ),
-        _Module(
           'performance',
-          'إحصائيات ومقارنة الأداء',
-          'ترتيب الموظفين ومقارنة الفروع',
+          'أداء الموظفين',
+          'تحليل الأداء ومقارنة الفروع',
           Icons.query_stats,
           '/admin/performance',
         ),
       ],
     ),
-    (
-      'الموظفون والفروع',
-      [
-        _Module(
-          'employees',
-          'إدارة الموظفين',
-          'بيانات الموظفين والحسابات',
-          Icons.people_outline,
-          '/settings',
-        ),
-        _Module(
-          'branches',
-          'إدارة الفروع',
-          'إضافة وتعديل الفروع',
-          Icons.account_tree_outlined,
-          '/admin',
-        ),
-      ],
-    ),
-    (
-      'أدوات الإعداد',
-      [
-        _Module(
-          'task-designer',
-          'مصمم المهام',
-          'تصميم مهام دورية ومخصصة',
-          Icons.design_services_outlined,
-          '/admin/task-designer',
-        ),
-        _Module(
-          'report-designer',
-          'مصمم التقارير',
-          'إنشاء تقارير ديناميكية',
-          Icons.edit_note,
-          '/admin/report-designer',
-        ),
-      ],
-    ),
-    (
-      'الموارد والإعدادات',
-      [
-        _Module(
-          'agreements',
-          'اتفاقية العمل',
-          'عرض وقبول اتفاقية الموظف',
-          Icons.description_outlined,
-          '/agreement',
-        ),
-        _Module(
-          'hr',
-          'الموارد البشرية',
-          'العقود والدوام والرواتب',
-          Icons.badge_outlined,
-          '/hr',
-        ),
-        _Module(
-          'permissions',
-          'الصلاحيات',
-          'إدارة صلاحيات المستخدمين',
-          Icons.admin_panel_settings_outlined,
-          '/settings',
-        ),
-        _Module(
-          'settings',
-          'الإعدادات',
-          'إعدادات الحساب',
-          Icons.settings_outlined,
-          '/settings',
-        ),
-      ],
-    ),
+  ];
+  static const _adminModules = <_Module>[
+    _Module('employees', 'الموظفون', 'ملفات الموظفين وبياناتهم الأساسية', Icons.people_outline, '/admin?section=employees'),
+    _Module('activity', 'سجل النشاط', 'متابعة العمليات الإدارية الأخيرة', Icons.history, '/admin?section=activity'),
+    _Module('report-designer', 'مصمم التقارير', 'إدارة قوالب التقارير وإصداراتها', Icons.dashboard_customize_outlined, '/admin/report-designer'),
+    _Module('hr', 'الموارد البشرية', 'اتفاقيات الموظفين وبيانات الموارد البشرية', Icons.badge_outlined, '/hr'),
+    _Module('settings', 'الإعدادات', 'إعدادات الحساب والتطبيق', Icons.settings_outlined, '/settings'),
+    _Module('attachments', 'مكتبة المرفقات', 'ملفات التقارير المحفوظة بحسب الموظف', Icons.folder_copy_outlined, '/attachments'),
   ];
   static const _metrics = <_Metric>[
     _Metric(
@@ -163,48 +87,39 @@ class _HomeScreenState extends State<HomeScreen> {
       Color(0xFFFFE2E7),
       Color(0xFFAB2B37),
     ),
+    _Metric(
+      'reports_pending',
+      'تقارير غير معتمدة',
+      Icons.pending_actions_outlined,
+      Color(0xFFF0E7FF),
+      Color(0xFF68419A),
+    ),
   ];
 
   bool get _manageTasks => _permissions.contains('tasks.manage');
   bool get _employeeManager =>
       _roles.any((r) => r == 'owner' || r == 'admin_followup') &&
       _permissions.contains('employees.manage');
-  bool get _hasDailyReportRole => _roles.any(
-    (r) => const {
-      'accountant',
-      'warehouse_keeper',
-      'warehouse_worker',
-      'admin_followup',
-      'owner',
-    }.contains(r),
-  );
   bool _allowed(String key) {
     switch (key) {
       case 'tasks':
+        return _manageTasks || _permissions.contains('tasks.execute');
+      case 'independentTasks':
         return _manageTasks || _permissions.contains('tasks.execute');
       case 'reports':
         return _manageTasks
             ? (_permissions.contains('reports.read_all') ||
                   _permissions.contains('tasks.review'))
             : _permissions.contains('tasks.execute');
-      case 'daily-report':
-        return _hasDailyReportRole;
-      case 'independent-reports':
-        return _permissions.contains('tasks.execute') ||
-            _permissions.contains('reports.read_all');
       case 'employees':
         return _employeeManager ||
             (_manageTasks && _permissions.contains('employees.read'));
-      case 'branches':
-        return _manageTasks &&
-            (_permissions.contains('branches.manage') ||
-                _permissions.contains('branches.read_all'));
       case 'performance':
         return _manageTasks &&
             (_permissions.contains('tasks.review') ||
                 _permissions.contains('reports.read_all'));
-      case 'task-designer':
-        return _manageTasks && _permissions.contains('task_library.manage');
+      case 'activity':
+        return _manageTasks && _permissions.contains('audit.read');
       case 'report-designer':
         return _manageTasks && _permissions.contains('report_forms.manage');
       case 'agreements':
@@ -215,15 +130,48 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'permissions':
       case 'settings':
         return _employeeManager;
+      case 'attachments':
+        return Supabase.instance.client.auth.currentUser != null;
       default:
         return false;
     }
   }
 
+  String _moduleRoute(_Module item) {
+    if (item.key == 'tasks') return _manageTasks ? '/admin/tasks' : '/tasks';
+    if (item.key == 'reports' && !_manageTasks) return '/reports/independent';
+    return item.route;
+  }
+
   @override
   void initState() {
     super.initState();
+    _subscribeToTaskChanges();
     _load();
+  }
+
+  void _subscribeToTaskChanges() {
+    _tasksRealtime = Supabase.instance.client
+        .channel('home-task-summary-live')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'tasks',
+          callback: (_) => _scheduleSummaryRefresh(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'task_reports',
+          callback: (_) => _scheduleSummaryRefresh(),
+        )
+      ..subscribe();
+  }
+
+  void _scheduleSummaryRefresh() {
+    if (!mounted) return;
+    _summaryRefreshTimer?.cancel();
+    _summaryRefreshTimer = Timer(const Duration(milliseconds: 350), _load);
   }
 
   Future<void> _load() async {
@@ -233,13 +181,17 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) context.go('/login');
       return;
     }
+    final uid = client.auth.currentUser?.id;
+    if (uid != null && _summary == null) await _restoreCache(uid);
     if (mounted)
       setState(() {
         _loading = true;
         _error = null;
-      });
+    });
     try {
-      final raw = await client.rpc('mobile_my_profile');
+      final raw = await client.rpc('mobile_my_profile').timeout(
+        const Duration(seconds: 10),
+      );
       final root = raw is Map ? raw : const <dynamic, dynamic>{};
       final employee = root['employee'];
       if (employee is! Map)
@@ -271,26 +223,95 @@ class _HomeScreenState extends State<HomeScreen> {
         _roles = roles;
       });
 
-      final brandingFuture = _loadBranding(client, organization);
       final summary = await _loadSummary(
         client,
         organization,
         branch,
         permissions.contains('tasks.manage'),
         permissions.contains('tasks.execute'),
-      );
-      final brand = await brandingFuture;
+      ).timeout(const Duration(seconds: 12));
       if (ticket != _request || !mounted) return;
       setState(() {
         _summary = summary;
-        _organizationName = brand;
       });
+      if (uid != null) await _saveCache(uid);
     } catch (e) {
       if (ticket == _request && mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = _friendlyNetworkError(e));
     } finally {
       if (ticket == _request && mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _restoreCache(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_homeCachePrefix$uid');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final map = Map<String, dynamic>.from(decoded);
+      final summary = map['summary'];
+      if (summary is! Map) return;
+      final cachedSummary = <String, int>{};
+      for (final entry in summary.entries) {
+        final value = entry.value;
+        if (value is num) cachedSummary[entry.key.toString()] = value.toInt();
+      }
+      if (cachedSummary.isEmpty || !mounted) return;
+      final permissions = map['permissions'];
+      final roles = map['roles'];
+      setState(() {
+        _name = map['name']?.toString();
+        _summary = cachedSummary;
+        _permissions = permissions is List
+            ? permissions.map((value) => value.toString()).toSet()
+            : <String>{};
+        _roles = roles is List
+            ? roles.map((value) => value.toString()).toSet()
+            : <String>{};
+        _loading = false;
+        _error = 'لا يوجد اتصال حاليًا. الأرقام المعروضة من آخر تحديث محفوظ.';
+      });
+    } catch (_) {
+      // Cache failures must never prevent the online load.
+    }
+  }
+
+  Future<void> _saveCache(String uid) async {
+    final summary = _summary;
+    if (summary == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '$_homeCachePrefix$uid',
+        jsonEncode({
+          'savedAt': DateTime.now().toUtc().toIso8601String(),
+          'name': _name,
+          'permissions': _permissions.toList(),
+          'roles': _roles.toList(),
+          'summary': summary,
+        }),
+      );
+    } catch (_) {
+      // Online data remains valid even if local storage is unavailable.
+    }
+  }
+
+  String _friendlyNetworkError(Object error) {
+    final message = error.toString();
+    final networkError = message.contains('AuthRetryableFetchException') ||
+        message.contains('SocketFailed') ||
+        message.contains('Failed host lookup') ||
+        message.contains('SocketException') ||
+        message.contains('TimeoutException') ||
+        message.contains('statusCode: null');
+    if (networkError) {
+      return _summary == null
+          ? 'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم اضغط إعادة المحاولة.'
+          : 'تعذر تحديث البيانات بسبب ضعف الاتصال. الأرقام المعروضة من آخر تحديث محفوظ.';
+    }
+    return message.replaceFirst('Exception: ', '');
   }
 
   String? _defaultBranch(Map<String, dynamic> profile) {
@@ -305,26 +326,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  Future<String?> _loadBranding(
-    SupabaseClient client,
-    String? organization,
-  ) async {
-    if (organization == null || organization.isEmpty) return null;
-    try {
-      final row = await client
-          .from('organizations')
-          .select('name,settings')
-          .eq('id', organization)
-          .maybeSingle();
-      final name = row?['name'];
-      return name == null || name.toString().trim().isEmpty
-          ? null
-          : name.toString();
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<Map<String, int>> _loadSummary(
     SupabaseClient client,
     String? organization,
@@ -333,7 +334,13 @@ class _HomeScreenState extends State<HomeScreen> {
     bool executes,
   ) async {
     if (!manages && !executes)
-      return {'all': 0, 'in_progress': 0, 'submitted': 0, 'late': 0};
+      return {
+        'all': 0,
+        'in_progress': 0,
+        'submitted': 0,
+        'late': 0,
+        'reports_pending': 0,
+      };
     final user = client.auth.currentUser;
     if (user == null) throw Exception('انتهت الجلسة. سجّل الدخول مجددًا.');
     if (organization == null || organization.isEmpty)
@@ -343,12 +350,11 @@ class _HomeScreenState extends State<HomeScreen> {
     for (var offset = 0; ; offset += pageSize) {
       var query = client
           .from('tasks')
-          .select('id,status,due_at')
+          .select('id,status,due_at,updated_at,created_at,title,description,assigned_to,report_required,report_form_snapshot_id')
           .eq('organization_id', organization);
+      query = query.isFilter('deleted_at', null);
       if (!manages) query = query.eq('assigned_to', user.id);
-      // Managers review the whole organization, even when their role is
-      // assigned to a default branch. Branch scoping applies to employees.
-      if (!manages && branch != null) query = query.eq('branch_id', branch);
+      if (branch != null) query = query.eq('branch_id', branch);
       final page = await query.order('id').range(offset, offset + pageSize - 1);
       tasks.addAll(
         (page as List).whereType<Map>().map(
@@ -357,6 +363,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if ((page as List).length < pageSize) break;
     }
+    // السجلات القديمة وتقارير مصمم التقارير تبقى محفوظة للتاريخ، لكنها لا
+    // تدخل في إجمالي المهام التشغيلية. نستخدم نفس قاعدة شاشة المهام لمنع
+    // ظهور رقم أكبر من عدد المهام الفعلية.
+    final visibleTasks = _deduplicateOperationalTasks(
+      tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
+    ).where((task) => _normalizeStatus('${task['status'] ?? ''}') != 'approved')
+        .toList();
+    tasks
+      ..clear()
+      ..addAll(visibleTasks);
     final reviewIds = <String>{};
     for (var start = 0; start < tasks.length; start += 200) {
       final ids = tasks
@@ -387,10 +403,15 @@ class _HomeScreenState extends State<HomeScreen> {
       if (status == 'submitted' || (id != null && reviewIds.contains(id)))
         submitted++;
       final due = DateTime.tryParse((task['due_at'] ?? '').toString())?.toUtc();
+      final done = {'approved', 'completed'}.contains(status);
+      final completedAt = DateTime.tryParse(
+        (task['completed_at'] ?? (done ? task['updated_at'] : '')).toString(),
+      )?.toUtc();
+      final completedLate =
+          done && due != null && completedAt != null && completedAt.isAfter(due);
       if (status == 'late' ||
-          (!{'approved', 'cancelled'}.contains(status) &&
-              due != null &&
-              due.isBefore(now)))
+          completedLate ||
+          (!done && status != 'cancelled' && due != null && due.isBefore(now)))
         late++;
     }
     return {
@@ -398,7 +419,50 @@ class _HomeScreenState extends State<HomeScreen> {
       'in_progress': active,
       'submitted': submitted,
       'late': late,
+      'reports_pending': submitted,
     };
+  }
+
+  bool _isStandaloneReportTask(Map<String, dynamic> task) {
+    final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+    final description = '${task['description'] ?? ''}'.trim();
+    if (description.contains('الجدول الموحد الرسمي:') ||
+        title.startsWith('الجدول الموحد -')) return false;
+    return title.startsWith('تقرير') ||
+        title.startsWith('report') ||
+        (task['report_required'] == true &&
+            task['report_form_snapshot_id'] == null &&
+            description.contains('يرجى تعبئة التقرير'));
+  }
+
+  List<Map<String, dynamic>> _deduplicateOperationalTasks(
+      List<Map<String, dynamic>> source) {
+    final byKey = <String, Map<String, dynamic>>{};
+    for (final task in source) {
+      final title = '${task['title'] ?? ''}'.trim().toLowerCase();
+      final assigned = '${task['assigned_to'] ?? ''}';
+      final due = '${task['due_at'] ?? ''}'.split('T').first;
+      final key = '$assigned|$due|$title';
+      final current = byKey[key];
+      if (current == null) {
+        byKey[key] = task;
+        continue;
+      }
+      final incomingUnified =
+          '${task['description'] ?? ''}'.contains('الجدول الموحد الرسمي:');
+      final currentUnified =
+          '${current['description'] ?? ''}'.contains('الجدول الموحد الرسمي:');
+      final incomingUpdated =
+          '${task['updated_at'] ?? task['created_at'] ?? ''}';
+      final currentUpdated =
+          '${current['updated_at'] ?? current['created_at'] ?? ''}';
+      if ((incomingUnified && !currentUnified) ||
+          (incomingUnified == currentUnified &&
+              incomingUpdated.compareTo(currentUpdated) > 0)) {
+        byKey[key] = task;
+      }
+    }
+    return byKey.values.toList();
   }
 
   String _normalizeStatus(String status) =>
@@ -415,22 +479,27 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _request++;
+    _summaryRefreshTimer?.cancel();
+    final channel = _tasksRealtime;
+    if (channel != null) Supabase.instance.client.removeChannel(channel);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AppShell(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: AppCustomizer.instance,
+    builder: (context, _) => AppShell(
     title: 'الرئيسية',
-    subtitle:
-        _organizationName ??
-        (_name == null || _name!.isEmpty
-            ? 'بوابة العمل والتواصل الإداري'
-            : 'مرحبًا ${_name!}'),
-    child: RefreshIndicator(
+    subtitle: _name == null || _name!.isEmpty
+        ? 'بوابة العمل والتواصل الإداري'
+        : 'مرحبًا ${_name!}',
+    child: Container(
+      color: Color(AppCustomizer.instance.backgroundColor),
+      child: RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 22),
+        padding: const EdgeInsets.fromLTRB(10, 12, 10, 22),
         children: [
           if (_error != null)
             SectionCard(
@@ -467,60 +536,182 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: LinearProgressIndicator(),
               ),
             _metricGrid(),
-            const SizedBox(height: 14),
-            for (final group in _groups) _moduleGroup(group.$1, group.$2),
+            for (final group in _groups) ...[
+              const SizedBox(height: 14),
+              _moduleGroup(group.$1, group.$2),
+            ],
+            const SizedBox(height: 8),
+            _settingsPanel(),
+            for (final card in AppCustomizer.instance.customCards) ...[
+              const SizedBox(height: 10),
+              _customCard(card),
+            ],
           ],
         ],
       ),
+      ),
+    ),
     ),
   );
 
+  Widget _settingsPanel() {
+    final visible = _adminModules.where((item) => _allowed(item.key)).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+    return SectionCard(
+      title: AppCustomizer.instance.label('settings'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _adminExpanded = !_adminExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  Icon(Icons.settings_outlined,
+                      color: Color(AppCustomizer.instance.primaryColor), size: 30),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _adminExpanded
+                          ? 'إخفاء الأقسام'
+                          : 'عرض الأقسام (${visible.length})',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: _adminExpanded ? .5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: const Icon(Icons.expand_more),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: !_adminExpanded
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _moduleGrid(visible),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _metricGrid() => LayoutBuilder(
     builder: (context, constraints) {
+      final visibleMetrics = _metrics.where(_metricVisible).toList();
       final width = constraints.maxWidth;
-      return Row(
-        textDirection: TextDirection.rtl,
-        children: [
-          for (var i = 0; i < _metrics.length; i++) ...[
-            if (i > 0) const SizedBox(width: 7),
-            Expanded(child: _metricCard(_metrics[i], width < 370)),
+      if (width < 560) {
+        const gap = 7.0;
+        final cardWidth = (width - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          textDirection: TextDirection.rtl,
+          children: [
+            for (var index = 0; index < visibleMetrics.length; index++)
+              SizedBox(
+                width: index == visibleMetrics.length - 1 &&
+                        visibleMetrics.length.isOdd
+                    ? width
+                    : cardWidth,
+                child: _metricCard(visibleMetrics[index], width < 370),
+              ),
           ],
-        ],
+        );
+      }
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: visibleMetrics.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          crossAxisSpacing: 7,
+          mainAxisSpacing: 7,
+          childAspectRatio: 1.35,
+        ),
+        itemBuilder: (context, index) => _metricCard(visibleMetrics[index], false),
       );
     },
   );
 
   Widget _metricCard(_Metric item, bool compact) => Material(
-    color: item.background,
+    color: AppCustomizer.instance.statsStyle == 'white'
+        ? Colors.white
+        : item.background,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(AppCustomizer.instance.radius),
       side: BorderSide(color: item.foreground.withOpacity(0.15)),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(15),
-      onTap: _allowed('tasks') ? () => context.go('/tasks') : null,
+      onTap: _allowed(item.key == 'reports_pending' ? 'reports' : 'tasks')
+          ? () {
+              if (item.key == 'reports_pending') {
+                context.go('/reports?status=submitted');
+                return;
+              }
+              if (item.key == 'submitted') {
+                context.go('/tasks?status=submitted');
+                return;
+              }
+              if (item.key == 'in_progress') {
+                context.go('/tasks?status=in_progress');
+                return;
+              }
+              if (item.key == 'late') {
+                context.go('/tasks?status=late');
+                return;
+              }
+              if (item.key == 'all') {
+                context.go('/tasks');
+                return;
+              }
+              final route = _manageTasks ? '/admin/tasks' : '/tasks';
+              final status = switch (item.key) {
+                'in_progress' => 'in_progress',
+                'submitted' => 'submitted',
+                'late' => 'late',
+                _ => null,
+              };
+              context.go(
+                status == null ? route : '$route?status=$status',
+              );
+            }
+          : null,
       child: SizedBox(
-        height: compact ? 116 : 126,
+        height: compact ? 108 : 126,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(item.icon, color: item.foreground, size: compact ? 25 : 29),
+              Icon(item.icon, color: item.foreground, size: compact ? 23 : 29),
               Text(
                 _summary?[item.key]?.toString() ?? '—',
                 style: TextStyle(
-                  fontSize: compact ? 25 : 29,
+                  fontSize: compact ? 23 : 29,
                   fontWeight: FontWeight.w900,
                   color: item.foreground,
                 ),
               ),
               Text(
-                item.title,
+                AppCustomizer.instance.label(item.labelKey),
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: compact ? 10 : 12,
-                  height: 1.35,
+                  fontSize: compact ? 10.5 : 12,
+                  height: 1.25,
                   fontWeight: FontWeight.w800,
                   color: item.foreground,
                 ),
@@ -533,7 +724,11 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _moduleGroup(String title, List<_Module> modules) {
-    final visible = modules.where((item) => _allowed(item.key)).toList();
+    final groupKey = title == 'العمل والمتابعة' ? 'workSection' : title;
+    if (!AppCustomizer.instance.isVisible(groupKey)) {
+      return const SizedBox.shrink();
+    }
+    final visible = modules.where(_moduleVisible).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
@@ -543,7 +738,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
             child: Text(
-              title,
+              AppCustomizer.instance.label(groupKey),
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: AppColors.navy,
@@ -552,49 +747,63 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          Wrap(
-            textDirection: TextDirection.rtl,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in visible)
-                SizedBox(
-                  width: (MediaQuery.sizeOf(context).width - 40) / 2,
-                  child: _moduleCard(item),
-                ),
-            ],
-          ),
+          _moduleGrid(visible),
         ],
       ),
     );
   }
 
+  Widget _moduleGrid(List<_Module> modules) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = 8.0;
+      final columns = constraints.maxWidth >= 560 ? 3 : 2;
+      final cardWidth = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        textDirection: TextDirection.rtl,
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final item in modules)
+            SizedBox(width: cardWidth, child: _moduleCard(item)),
+        ],
+      );
+    },
+  );
+
   Widget _moduleCard(_Module item) => Card(
     clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppCustomizer.instance.radius),
+    ),
     child: InkWell(
-      onTap: () => context.go(item.route),
+      onTap: () => context.go(_moduleRoute(item)),
       child: SizedBox(
-        height: 86,
+        height: 112,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
           child: Row(
             textDirection: TextDirection.rtl,
             children: [
-              Icon(item.icon, size: 30, color: AppColors.green),
-              const SizedBox(width: 8),
+              Icon(item.icon,
+                  size: 27, color: Color(AppCustomizer.instance.primaryColor)),
+              const SizedBox(width: 7),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      item.title,
+                      AppCustomizer.instance.label(item.labelKey),
                       textAlign: TextAlign.right,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.navy,
-                        fontSize: 14,
+                        fontSize: AppCustomizer.instance.fontSize == 'large'
+                            ? 15
+                            : AppCustomizer.instance.fontSize == 'small'
+                                ? 11
+                                : 13,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -604,10 +813,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       textAlign: TextAlign.right,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Color(0xFF4E596C),
-                        fontSize: 10.5,
-                        height: 1.3,
+                        fontSize: AppCustomizer.instance.fontSize == 'large'
+                            ? 12
+                            : AppCustomizer.instance.fontSize == 'small'
+                                ? 9
+                                : 10.5,
+                        height: 1.4,
                       ),
                     ),
                   ],
@@ -619,12 +832,44 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
   );
+
+  bool _metricVisible(_Metric item) {
+    if (item.key == 'reports_pending' && !_manageTasks) return false;
+    return AppCustomizer.instance.isVisible(item.labelKey);
+  }
+
+  bool _moduleVisible(_Module item) {
+    if (!_allowed(item.key)) return false;
+    return AppCustomizer.instance.isVisible(item.labelKey);
+  }
+
+  Widget _customCard(Map<String, dynamic> card) => Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppCustomizer.instance.radius),
+        ),
+        child: ListTile(
+          leading: Icon(
+            Icons.dashboard_outlined,
+            color: Color(AppCustomizer.instance.primaryColor),
+          ),
+          title: Text('${card['title'] ?? ''}', textAlign: TextAlign.right),
+          subtitle: Text(
+            '${card['description'] ?? ''}',
+            textAlign: TextAlign.right,
+          ),
+        ),
+      );
 }
 
 class _Module {
   const _Module(this.key, this.title, this.subtitle, this.icon, this.route);
   final String key, title, subtitle, route;
   final IconData icon;
+  String get labelKey => switch (key) {
+        'tasks' => 'taskManagement',
+        'independentTasks' => 'independentTasks',
+        _ => key,
+      };
 }
 
 class _Metric {
@@ -638,4 +883,12 @@ class _Metric {
   final String key, title;
   final IconData icon;
   final Color background, foreground;
+  String get labelKey => switch (key) {
+        'all' => 'totalTasks',
+        'in_progress' => 'inProgress',
+        'submitted' => 'submitted',
+        'late' => 'lateTasks',
+        'reports_pending' => 'reports',
+        _ => key,
+      };
 }
