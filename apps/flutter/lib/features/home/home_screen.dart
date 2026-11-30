@@ -346,7 +346,9 @@ class _HomeScreenState extends State<HomeScreen> {
           .select('id,status,due_at')
           .eq('organization_id', organization);
       if (!manages) query = query.eq('assigned_to', user.id);
-      if (branch != null) query = query.eq('branch_id', branch);
+      // Managers review the whole organization, even when their role is
+      // assigned to a default branch. Branch scoping applies to employees.
+      if (!manages && branch != null) query = query.eq('branch_id', branch);
       final page = await query.order('id').range(offset, offset + pageSize - 1);
       tasks.addAll(
         (page as List).whereType<Map>().map(
