@@ -117,6 +117,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     'returned': 'معادة للموظف',
   }['$value'] ?? 'غير محددة';
 
+  String _displayTaskStatusLabel(Map<String, dynamic>? task) {
+    final status = '${task?['status'] ?? ''}';
+    if (status == 'submitted' ||
+        (status == 'report_submitted' && task?['report_required'] != true)) {
+      return 'بانتظار اعتماد الإدارة';
+    }
+    if (status == 'report_submitted') return 'التقرير بانتظار المراجعة';
+    return _taskStatusLabel(status);
+  }
+
   String _priorityLabel(Object? value) => const {
     'low': 'منخفضة',
     'normal': 'عادية',
@@ -2257,7 +2267,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ],
                   ),
                 ),
-              if (_task?['report_flow'] == 'multi_form')
+              if (_task?['report_required'] == true &&
+                  _task?['report_flow'] == 'multi_form')
                 for (final form in _forms)
                   Builder(
                     builder: (context) {
@@ -2408,7 +2419,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       );
                     },
                   ),
-              if (_task?['report_flow'] != 'multi_form' && _fields.isNotEmpty)
+              if (_task?['report_required'] == true &&
+                  _task?['report_flow'] != 'multi_form' &&
+                  _fields.isNotEmpty)
                 SectionCard(
                   title: 'تقرير المهمة',
                   child: Column(
@@ -2465,7 +2478,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    'حالة المهمة: ${_taskStatusLabel(_task!['status'])}',
+                    'حالة المهمة: ${_displayTaskStatusLabel(_task)}',
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
@@ -2486,10 +2499,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       onPressed: _saving ? null : _submitTaskForReview,
                       child: const Text('تم الإنجاز · إرسال للمراجعة'),
                     ),
-                  if (['report_submitted', 'submitted'].contains(_task?['status']))
+                  if (_task?['status'] == 'report_submitted' &&
+                      _task?['report_required'] == true)
                     const Chip(
                       avatar: Icon(Icons.hourglass_top_outlined, size: 17),
-                      label: Text('بانتظار مراجعة الإدارة'),
+                      label: Text('التقرير بانتظار المراجعة'),
+                    ),
+                  if (_task?['status'] == 'submitted' ||
+                      (_task?['status'] == 'report_submitted' &&
+                          _task?['report_required'] != true))
+                    const Chip(
+                      avatar: Icon(Icons.hourglass_top_outlined, size: 17),
+                      label: Text('بانتظار اعتماد الإدارة'),
                     ),
                   if (['completed_approved', 'approved'].contains(_task?['status']))
                     const Chip(

@@ -87,11 +87,21 @@ class _TasksScreenState extends State<TasksScreen>
   static const Map<String, String> _statusLabels = {
     'pending': 'جديدة',
     'in_progress': 'قيد التنفيذ',
-    'submitted': 'بانتظار المراجعة',
+    'submitted': 'بانتظار الاعتماد/المراجعة',
     'approved': 'معتمدة',
     'rejected': 'مرفوضة',
     'late': 'متأخرة',
   };
+
+  String _taskStatusDisplayLabel(Map<String, dynamic> task) {
+    final raw = '${task['status'] ?? ''}';
+    if (raw == 'submitted' ||
+        (raw == 'report_submitted' && task['report_required'] != true)) {
+      return 'بانتظار اعتماد الإدارة';
+    }
+    if (raw == 'report_submitted') return 'التقرير بانتظار المراجعة';
+    return _statusLabels[_normalizedStatus(task)] ?? 'جديدة';
+  }
   static const Map<String, String> _priorityLabels = {
     'low': 'منخفضة',
     'normal': 'عادية',
@@ -1563,7 +1573,7 @@ class _TasksScreenState extends State<TasksScreen>
               outputLine.replaceFirst('المخرج المطلوب:', ''),
             ),
             'statusKey': _normalizedStatus(task),
-            'status': _statusLabels[_normalizedStatus(task)] ?? 'جديدة',
+            'status': _taskStatusDisplayLabel(task),
           });
       } else {
         for (final match in matches) {
@@ -1577,7 +1587,7 @@ class _TasksScreenState extends State<TasksScreen>
               match.group(3)?.trim() ?? '',
             ),
             'statusKey': _normalizedStatus(task),
-            'status': _statusLabels[_normalizedStatus(task)] ?? 'جديدة',
+            'status': _taskStatusDisplayLabel(task),
           });
         }
       }
@@ -1917,7 +1927,6 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _ledgerEntry(Map<String, dynamic> task) {
     final report = _reportByTask['${task['id']}'];
-    final status = _normalizedStatus(task);
     final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
     return InkWell(
       onTap: () => context.push('/tasks/${task['id']}'),
@@ -1941,7 +1950,7 @@ class _TasksScreenState extends State<TasksScreen>
                   Text(_taskTitle(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
                   const SizedBox(height: 3),
                   Text('التاريخ: $date', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                  Text('المهمة: ${_statusLabels[status] ?? uiStatusLabel(status)} · التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)),
+                  Text('المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)),
                 ],
               ),
             ),
