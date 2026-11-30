@@ -205,11 +205,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 ))
             .where((branch) => branch.id.isNotEmpty && branch.name.isNotEmpty)
             .toList();
-        _existingUnifiedTasks = (baseResults[2] as List)
-            .whereType<Map>()
-            .map((row) => Map<String, dynamic>.from(row))
-            .where(_isUnifiedTask)
-            .toList();
+        _existingUnifiedTasks = _deduplicateUnifiedTasks(
+          (baseResults[2] as List)
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .where(_isUnifiedTask)
+              .toList(),
+        );
         _selectedEmployeeTasks = widget.employeeUserId == null ||
                 widget.employeeUserId!.trim().isEmpty
             ? const []
@@ -257,6 +259,30 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     }
     return _text(task['title']).startsWith('الجدول الموحد -') ||
         _text(task['description']).contains('الجدول الموحد الرسمي:');
+  }
+
+  List<Map<String, dynamic>> _deduplicateUnifiedTasks(
+      List<Map<String, dynamic>> tasks) {
+    final byKey = <String, Map<String, dynamic>>{};
+    for (final task in tasks) {
+      final assigned = _text(task['assigned_to']);
+      final due = _text(task['due_at']).split('T').first;
+      final title = _text(task['title']).trim().toLowerCase();
+      final key = '$assigned|$due|$title';
+      final current = byKey[key];
+      if (current == null) {
+        byKey[key] = task;
+        continue;
+      }
+      final incomingUpdated =
+          _text(task['updated_at'], _text(task['created_at']));
+      final currentUpdated =
+          _text(current['updated_at'], _text(current['created_at']));
+      if (incomingUpdated.compareTo(currentUpdated) > 0) {
+        byKey[key] = task;
+      }
+    }
+    return byKey.values.toList();
   }
 
   String _lineValue(String text, String label) {
