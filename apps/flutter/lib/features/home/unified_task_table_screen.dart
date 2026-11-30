@@ -557,6 +557,16 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         _copyDraftWithRows(
           draft,
           newRows,
+          // لا نمرر مخططات المهام السابقة إلى مسار إنشاء المهمة الجديدة؛
+          // حتى لا يحدث تطابق بالمفتاح أو إعادة استخدام نموذج قديم.
+          reportSchemasByTask: {
+            for (final row in newRows)
+              if (draft.reportSchemasByTask.containsKey(unifiedTaskReportKey(row)))
+                unifiedTaskReportKey(row):
+                    draft.reportSchemasByTask[unifiedTaskReportKey(row)]!
+                        .map((field) => <String, dynamic>{...field})
+                        .toList(),
+          },
           // لا ننشئ تقريرًا عامًا ثانيًا عند إضافة صفوف إلى جدول قائم.
           reportMode: draft.reportMode == 'general' ? 'auto' : draft.reportMode,
         ),
@@ -608,6 +618,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     UnifiedTaskTableDraft draft,
     List<UnifiedTaskRowData> rows, {
     String? reportMode,
+    Map<String, List<Map<String, dynamic>>>? reportSchemasByTask,
   }) => UnifiedTaskTableDraft(
         employee: draft.employee,
         employeeUserId: draft.employeeUserId,
@@ -628,7 +639,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         breakPeriod: draft.breakPeriod,
         secondPeriod: draft.secondPeriod,
         kpis: draft.kpis,
-        reportSchemasByTask: draft.reportSchemasByTask,
+        reportSchemasByTask: reportSchemasByTask ?? draft.reportSchemasByTask,
         reportTemplateId: draft.reportTemplateId,
         reportVersionId: draft.reportVersionId,
         reportMode: reportMode ?? draft.reportMode,
