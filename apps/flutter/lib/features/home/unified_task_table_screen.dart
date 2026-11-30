@@ -522,6 +522,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   Future<void> _updateSelectedEmployeeTasks(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
     if (organizationId == null) return;
+    final existingCount = _selectedEmployeeTasks.length;
+    final addingRows = draft.rows.length > existingCount;
     for (var index = 0;
         index < _selectedEmployeeTasks.length && index < draft.rows.length;
         index++) {
@@ -542,9 +544,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         'p_role_code': _roleCode(draft.role),
         'p_priority': normalizeUnifiedTaskPriority(row.priority),
       });
-      await _updateTaskReportConfiguration(task['id'], draft, row);
+      // عند إضافة صف جديد، يبقى تقرير كل مهمة سابقة ثابتًا. إعداد التقرير
+      // المختار في المحرر يخص الصف الجديد فقط، أما عند تعديل جدول قائم دون
+      // إضافة صفوف فنحدّث تقرير المهمة المحددة كما هو متوقع من زر (+).
+      if (!addingRows) {
+        await _updateTaskReportConfiguration(task['id'], draft, row);
+      }
     }
-    final existingCount = _selectedEmployeeTasks.length;
     if (draft.rows.length > existingCount) {
       final newRows = draft.rows.skip(existingCount).toList();
       await _send(
