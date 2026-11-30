@@ -1,6 +1,7 @@
 name: Flutter CI/CD
 
 on:
+  workflow_dispatch:
   push:
     branches: ['**']
     paths:
@@ -11,8 +12,7 @@ on:
     paths:
       - 'apps/flutter/**'
       - '.github/workflows/flutter-ci.yml'
-  # التشغيل تلقائي مع كل commit؛ لا نستخدم تشغيلًا يدويًا موازيًا حتى لا
-  # يلغي أحد التشغيلين الآخر بسبب cancel-in-progress.
+  # التشغيل اليدوي مفيد لترحيلات Supabase التي لا تغيّر ملفات Flutter.
 
 permissions:
   contents: read
