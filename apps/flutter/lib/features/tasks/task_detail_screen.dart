@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/offline_attachment_store.dart';
 import '../../core/offline_queue.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/ui_labels.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
 

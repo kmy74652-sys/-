@@ -109,6 +109,14 @@ class NotificationsRepository {
     }
   }
 
+  static Future<bool> deleteNotification(String notificationId) async {
+    try {
+      await Supabase.instance.client.from('notifications').delete().eq('id', notificationId);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   static Future<bool> markRead(String notificationId) async {
     final result = await Supabase.instance.client.rpc(
       'mark_notification_read',

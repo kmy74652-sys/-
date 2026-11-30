@@ -9,6 +9,7 @@ import '../core/notifications_repository.dart';
 import '../core/notifications_runtime.dart';
 import '../core/theme.dart';
 import 'app_customizer.dart';
+import 'ui_labels.dart';
 import 'organization_branding.dart';
 
 class AppShell extends StatefulWidget {

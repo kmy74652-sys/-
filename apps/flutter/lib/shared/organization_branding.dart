@@ -26,9 +26,9 @@ class OrganizationBrandingStore {
         final settings = row?['settings'] is Map ? Map<String, dynamic>.from(row!['settings'] as Map) : <String, dynamic>{};
         final branding = settings['branding'] is Map ? Map<String, dynamic>.from(settings['branding'] as Map) : <String, dynamic>{};
         _cached = OrganizationBranding(
-          name: '${row?['name'] ?? branding['name'] ?? fallback.name}',
-          tagline: '${branding['tagline'] ?? fallback.tagline}',
-          englishName: '${branding['english_name'] ?? fallback.englishName}',
+          name: '${row?['name'] ?? branding['name'] ?? OrganizationBranding.fallback.name}',
+          tagline: '${branding['tagline'] ?? OrganizationBranding.fallback.tagline}',
+          englishName: '${branding['english_name'] ?? OrganizationBranding.fallback.englishName}',
           phone: '${branding['phone'] ?? ''}', email: '${branding['email'] ?? ''}',
           address: '${branding['address'] ?? ''}', logoUrl: branding['logo_url']?.toString(),
         );

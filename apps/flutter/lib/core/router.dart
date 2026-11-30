@@ -198,9 +198,7 @@ void initializeRouter() {
             },
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: AdminScreen(
-                initialSection: state.uri.queryParameters['section'],
-              ),
+              child: const AdminScreen(),
             ),
           ),
           GoRoute(
@@ -209,10 +207,7 @@ void initializeRouter() {
               key: state.pageKey,
               child: _PermissionGate(
                 permissions: {'tasks.manage'},
-                child: TaskManagementScreen(
-                  unifiedOnly: true,
-                  initialTaskFilter: state.uri.queryParameters['status'],
-                ),
+                child: const TaskManagementScreen(),
               ),
             ),
           ),
@@ -222,7 +217,7 @@ void initializeRouter() {
               key: state.pageKey,
               child: const _PermissionGate(
                 permissions: {'tasks.manage'},
-                child: TaskManagementScreen(unifiedOnly: true),
+                child: const TaskManagementScreen(),
               ),
             ),
           ),
