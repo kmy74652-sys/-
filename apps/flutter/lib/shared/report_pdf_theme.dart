@@ -435,6 +435,8 @@ class ReportPdfTheme {
 
   static Future<pw.Font> regularFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
   static Future<pw.Font> boldFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansArabic-Bold.ttf'));
+  /// الخط العربي المضمن للمؤسسة، ويستخدم في الجداول والنصوص العربية الطويلة.
+  static Future<pw.Font> naskhFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/AlshaeriArabic-Regular.ttf'));
   static Future<pw.Font> latinRegularFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
   static Future<pw.Font> latinBoldFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
 

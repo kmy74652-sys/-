@@ -1031,19 +1031,17 @@ class _TasksScreenState extends State<TasksScreen>
   );
 
   String _tasksPdfFileName() {
-    final employee = _selectedEmployeeLabel().trim();
-    final suffix = employee.isEmpty || employee == 'كل الموظفين' ? 'المهام الحالية' : 'مهام $employee';
-    final safe = suffix.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    return '${safe.isEmpty ? 'المهام الحالية' : safe}.pdf';
+    return 'المهام الحالية.pdf';
   }
 
-  pw.Widget _tasksPdfCell(String value, {bool bold = false}) => pw.Padding(
+  pw.Widget _tasksPdfCell(String value, {bool bold = false, pw.Font? font}) => pw.Padding(
         padding: const pw.EdgeInsets.all(7),
         child: pw.Text(
           reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
+            font: font,
             fontSize: 9,
             fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
@@ -1096,62 +1094,102 @@ class _TasksScreenState extends State<TasksScreen>
     return rows;
   }
 
+  String _tasksPdfAdministrativeRecommendations(
+    List<Map<String, dynamic>> tasks,
+  ) {
+    final candidates = <String>[];
+    for (final task in tasks) {
+      final description = '${task['description'] ?? ''}';
+      for (final label in const ['التوصيات الإدارية', 'التعليمات']) {
+        final line = description.split('\n').firstWhere(
+              (item) => item.startsWith('$label:'),
+              orElse: () => '',
+            );
+        final value = line.isEmpty ? '' : line.substring(label.length + 1).trim();
+        if (value.isNotEmpty && value != '—' && !candidates.contains(value)) {
+          candidates.add(value);
+        }
+      }
+    }
+    return candidates.join('\n');
+  }
+
   Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
     if (tasks.isEmpty) return;
     try {
       final reportTheme = await ReportPdfTheme.load();
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final naskhFont = await ReportPdfTheme.naskhFont();
       final rows = _tasksPdfRows(tasks);
-      final employee = _selectedEmployeeLabel().trim();
-      final title = employee.isEmpty || employee == 'كل الموظفين'
-          ? 'المهام الحالية'
-          : 'المهام الحالية للموظف: $employee';
+      final recommendations = _tasksPdfAdministrativeRecommendations(tasks);
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) => [
             reportTheme.header('كشف المهام الحالية'),
-            pw.Text(
-              reportPdfSafeText(title),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 5),
-            pw.Text(
-              reportPdfSafeText('عدد المهام: ${rows.length}'),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: const pw.TextStyle(fontSize: 9),
+            pw.Container(
+              width: double.infinity,
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                reportPdfSafeText('عدد المهام: ${rows.length}'),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: naskhFont, fontSize: 10),
+              ),
             ),
             pw.SizedBox(height: 14),
-            pw.Table(
-              border: reportTheme.tableBorder,
-              columnWidths: const {
-                0: pw.FixedColumnWidth(72),
-                1: pw.FlexColumnWidth(2.3),
-                2: pw.FlexColumnWidth(3.8),
-                3: pw.FixedColumnWidth(78),
-              },
-              children: [
-                pw.TableRow(
-                  decoration: reportTheme.tableHeaderDecoration,
+            pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Table(
+                border: reportTheme.tableBorder,
+                columnWidths: const {
+                  0: pw.FixedColumnWidth(72),
+                  1: pw.FlexColumnWidth(2.3),
+                  2: pw.FlexColumnWidth(3.8),
+                  3: pw.FixedColumnWidth(78),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: reportTheme.tableHeaderDecoration,
+                    children: [
+                      _tasksPdfCell('الحالة', bold: true, font: naskhFont),
+                      _tasksPdfCell('المخرج', bold: true, font: naskhFont),
+                      _tasksPdfCell('المهمة', bold: true, font: naskhFont),
+                      _tasksPdfCell('الوقت', bold: true, font: naskhFont),
+                    ],
+                  ),
+                  ...rows.map((row) => pw.TableRow(children: [
+                        _tasksPdfCell('${row['status'] ?? 'جديدة'}', font: naskhFont),
+                        _tasksPdfCell('${row['output'] ?? '—'}', font: naskhFont),
+                        _tasksPdfCell('${row['title'] ?? '—'}', font: naskhFont),
+                        _tasksPdfCell('${row['time'] ?? '—'}', font: naskhFont),
+                      ])),
+                ],
+              ),
+            ),
+            if (recommendations.isNotEmpty) ...[
+              reportTheme.sectionHeader('التوصيات الإدارية'),
+              pw.Directionality(
+                textDirection: pw.TextDirection.rtl,
+                child: pw.Table(
+                  border: reportTheme.tableBorder,
                   children: [
-                    _tasksPdfCell('الحالة', bold: true),
-                    _tasksPdfCell('المخرج', bold: true),
-                    _tasksPdfCell('المهمة', bold: true),
-                    _tasksPdfCell('الوقت', bold: true),
+                    pw.TableRow(children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          reportPdfSafeText(recommendations),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(font: naskhFont, fontSize: 10),
+                        ),
+                      ),
+                    ]),
                   ],
                 ),
-                ...rows.map((row) => pw.TableRow(children: [
-                      _tasksPdfCell('${row['status'] ?? 'جديدة'}'),
-                      _tasksPdfCell('${row['output'] ?? '—'}'),
-                      _tasksPdfCell('${row['title'] ?? '—'}'),
-                      _tasksPdfCell('${row['time'] ?? '—'}'),
-                    ])),
-              ],
-            ),
+              ),
+            ],
           ],
           footer: (context) => reportTheme.footer(context),
         ),
