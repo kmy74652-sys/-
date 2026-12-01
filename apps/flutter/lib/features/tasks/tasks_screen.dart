@@ -1045,12 +1045,6 @@ class _TasksScreenState extends State<TasksScreen>
         ),
       );
 
-  String _tasksPdfDescription(Map<String, dynamic> task) {
-    final description = '${task['description'] ?? ''}'.trim();
-    if (description.isNotEmpty) return description;
-    return '${task['title'] ?? 'مهمة'}';
-  }
-
   List<Map<String, dynamic>> _tasksPdfRows(
     List<Map<String, dynamic>> tasks,
   ) {
