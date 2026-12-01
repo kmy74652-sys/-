@@ -170,7 +170,9 @@ class _TasksScreenState extends State<TasksScreen>
       final cached = await TaskCache.load(uid);
       if (cached != null && mounted && _tasks.isEmpty) {
         setState(() {
-          _tasks = cached.tasks;
+          _tasks = _deduplicateVisibleTasks(
+            cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
+          );
           _showingCachedTasks = true;
         });
       }
@@ -220,7 +222,7 @@ class _TasksScreenState extends State<TasksScreen>
         }
       _showingCachedTasks = false;
       if (uid != null) {
-        await TaskCache.save(uid, rows);
+        await TaskCache.save(uid, _tasks);
         await OfflineQueue.flush();
         _pendingCount = await OfflineQueue.pendingCount();
         _failedCount = await OfflineQueue.failedCount();
@@ -229,7 +231,9 @@ class _TasksScreenState extends State<TasksScreen>
       final uid = Supabase.instance.client.auth.currentUser?.id;
       final cached = uid == null ? null : await TaskCache.load(uid);
       if (cached != null) {
-        _tasks = cached.tasks;
+        _tasks = _deduplicateVisibleTasks(
+          cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
+        );
         _showingCachedTasks = true;
         _error = null;
       } else {
@@ -251,7 +255,8 @@ class _TasksScreenState extends State<TasksScreen>
         title.startsWith('report') ||
         (task['report_required'] == true &&
             task['report_form_snapshot_id'] == null &&
-            description.contains('يرجى تعبئة التقرير'));
+            (description.contains('يرجى تعبئة التقرير') ||
+                description.startsWith('التقرير المطلوب:')));
   }
 
   List<Map<String, dynamic>> _deduplicateVisibleTasks(
