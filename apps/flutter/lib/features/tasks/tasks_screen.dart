@@ -1094,7 +1094,7 @@ class _TasksScreenState extends State<TasksScreen>
     return rows;
   }
 
-  String _tasksPdfAdministrativeRecommendations(
+  List<String> _tasksPdfAdministrativeRecommendations(
     List<Map<String, dynamic>> tasks,
   ) {
     final candidates = <String>[];
@@ -1111,7 +1111,13 @@ class _TasksScreenState extends State<TasksScreen>
         }
       }
     }
-    return candidates.join('\n');
+    return candidates
+        .expand((value) => value
+            .split(RegExp(r'\r?\n'))
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty))
+        .toSet()
+        .toList();
   }
 
   Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
@@ -1174,18 +1180,30 @@ class _TasksScreenState extends State<TasksScreen>
                 textDirection: pw.TextDirection.rtl,
                 child: pw.Table(
                   border: reportTheme.tableBorder,
+                  columnWidths: const {
+                    0: pw.FixedColumnWidth(62),
+                    1: pw.FixedColumnWidth(68),
+                    2: pw.FixedColumnWidth(78),
+                    3: pw.FlexColumnWidth(1),
+                  },
                   children: [
-                    pw.TableRow(children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text(
-                          reportPdfSafeText(recommendations),
-                          textDirection: pw.TextDirection.rtl,
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(font: naskhFont, fontSize: 10),
-                        ),
-                      ),
-                    ]),
+                    pw.TableRow(
+                      decoration: reportTheme.tableHeaderDecoration,
+                      children: [
+                        _tasksPdfCell('الحالة', bold: true, font: naskhFont),
+                        _tasksPdfCell('الأولوية', bold: true, font: naskhFont),
+                        _tasksPdfCell('المسؤول', bold: true, font: naskhFont),
+                        _tasksPdfCell('التوصية', bold: true, font: naskhFont),
+                      ],
+                    ),
+                    ...recommendations.map(
+                      (recommendation) => pw.TableRow(children: [
+                        _tasksPdfCell('جديدة', font: naskhFont),
+                        _tasksPdfCell('عادية', font: naskhFont),
+                        _tasksPdfCell('الإدارة', font: naskhFont),
+                        _tasksPdfCell(recommendation, font: naskhFont),
+                      ]),
+                    ),
                   ],
                 ),
               ),
