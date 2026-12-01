@@ -1069,7 +1069,7 @@ class _TasksScreenState extends State<TasksScreen>
                 ...tasks.map((task) => pw.TableRow(children: [
                       _tasksPdfCell(_taskStatusDisplayLabel(task)),
                       _tasksPdfCell(_priorityLabels[_taskPriorityKey(task['priority'])] ?? 'عادية'),
-                      _tasksPdfCell(_localDateTime(task['due_at'])),
+                      _tasksPdfCell(_formatLedgerDate(task['due_at'])),
                       _tasksPdfCell('${task['title'] ?? 'مهمة'}'),
                       _tasksPdfCell(_tasksPdfDescription(task)),
                     ])),
