@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
@@ -10,6 +13,7 @@ import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/report_pdf_theme.dart';
 
 String _displayTaskTableTime(Object? raw) {
   final value = raw?.toString().trim() ?? '';
@@ -935,6 +939,15 @@ class _TasksScreenState extends State<TasksScreen>
                         ),
                         if (_view == 'ledger')
                           const Text('اضغط على السجل لعرض التفاصيل', style: TextStyle(color: AppColors.muted, fontSize: 11)),
+                        if (_view == 'tasks' && visibleTasks.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 6),
+                            child: OutlinedButton.icon(
+                              onPressed: () => _exportCurrentTasksPdf(visibleTasks),
+                              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                              label: const Text('تصدير PDF'),
+                            ),
+                          ),
                       ],
                     ),
                     if (_view == 'approved_cycles')
@@ -977,6 +990,103 @@ class _TasksScreenState extends State<TasksScreen>
             ),
     ),
   );
+
+  String _tasksPdfFileName() {
+    final employee = _selectedEmployeeLabel().trim();
+    final suffix = employee.isEmpty || employee == 'كل الموظفين' ? 'المهام الحالية' : 'مهام $employee';
+    final safe = suffix.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return '${safe.isEmpty ? 'المهام الحالية' : safe}.pdf';
+  }
+
+  pw.Widget _tasksPdfCell(String value, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.all(7),
+        child: pw.Text(
+          reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontSize: 9,
+            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          ),
+        ),
+      );
+
+  String _tasksPdfDescription(Map<String, dynamic> task) {
+    final description = '${task['description'] ?? ''}'.trim();
+    if (description.isNotEmpty) return description;
+    return '${task['title'] ?? 'مهمة'}';
+  }
+
+  Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
+    if (tasks.isEmpty) return;
+    try {
+      final reportTheme = await ReportPdfTheme.load();
+      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final employee = _selectedEmployeeLabel().trim();
+      final title = employee.isEmpty || employee == 'كل الموظفين'
+          ? 'المهام الحالية'
+          : 'المهام الحالية للموظف: $employee';
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (_) => [
+            reportTheme.header('كشف المهام الحالية'),
+            pw.Text(
+              reportPdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 5),
+            pw.Text(
+              reportPdfSafeText('عدد المهام: ${tasks.length}  ·  تاريخ التصدير: ${DateTime.now().toLocal().toString().split('.').first}'),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+            pw.SizedBox(height: 14),
+            pw.Table(
+              border: reportTheme.tableBorder,
+              columnWidths: const {
+                0: pw.FixedColumnWidth(72),
+                1: pw.FixedColumnWidth(68),
+                2: pw.FixedColumnWidth(78),
+                3: pw.FlexColumnWidth(2.3),
+                4: pw.FlexColumnWidth(3.8),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: reportTheme.tableHeaderDecoration,
+                  children: [
+                    _tasksPdfCell('الحالة', bold: true),
+                    _tasksPdfCell('الأولوية', bold: true),
+                    _tasksPdfCell('الموعد', bold: true),
+                    _tasksPdfCell('المهمة', bold: true),
+                    _tasksPdfCell('التفاصيل', bold: true),
+                  ],
+                ),
+                ...tasks.map((task) => pw.TableRow(children: [
+                      _tasksPdfCell(_taskStatusDisplayLabel(task)),
+                      _tasksPdfCell(_priorityLabels[_taskPriorityKey(task['priority'])] ?? 'عادية'),
+                      _tasksPdfCell(_localDateTime(task['due_at'])),
+                      _tasksPdfCell('${task['title'] ?? 'مهمة'}'),
+                      _tasksPdfCell(_tasksPdfDescription(task)),
+                    ])),
+              ],
+            ),
+          ],
+          footer: (context) => reportTheme.footer(context),
+        ),
+      );
+      await Printing.sharePdf(bytes: await document.save(), filename: _tasksPdfFileName());
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تصدير مهام الموظف إلى PDF: $error')),
+      );
+    }
+  }
 
   Widget _approvedCyclesCard() {
     if (_cyclesLoading) {
