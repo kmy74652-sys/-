@@ -1051,11 +1051,58 @@ class _TasksScreenState extends State<TasksScreen>
     return '${task['title'] ?? 'مهمة'}';
   }
 
+  List<Map<String, dynamic>> _tasksPdfRows(
+    List<Map<String, dynamic>> tasks,
+  ) {
+    final rows = <Map<String, dynamic>>[];
+    final rowPattern = RegExp(
+      r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
+      multiLine: true,
+    );
+    for (final task in tasks) {
+      final description = '${task['description'] ?? ''}';
+      final matches = rowPattern.allMatches(description).toList();
+      if (matches.isEmpty) {
+        final timeLine = description.split('\n').firstWhere(
+              (line) => line.startsWith('الوقت المحدد:'),
+              orElse: () => 'الوقت المحدد: —',
+            );
+        final outputLine = description.split('\n').firstWhere(
+              (line) => line.startsWith('المخرج المطلوب:'),
+              orElse: () => 'المخرج المطلوب: —',
+            );
+        rows.add({
+          'time': _displayTaskTableTime(
+            timeLine.replaceFirst('الوقت المحدد:', '').trim(),
+          ),
+          'title': _taskTitle(task),
+          'output': _cleanOfficialOutput(
+            _taskTitle(task),
+            outputLine.replaceFirst('المخرج المطلوب:', ''),
+          ),
+          'status': _taskStatusDisplayLabel(task),
+        });
+        continue;
+      }
+      for (final match in matches) {
+        final title = match.group(2)?.trim() ?? '—';
+        rows.add({
+          'time': _displayTaskTableTime(match.group(1)?.trim() ?? 'غير محدد'),
+          'title': title,
+          'output': _cleanOfficialOutput(title, match.group(3)?.trim() ?? ''),
+          'status': _taskStatusDisplayLabel(task),
+        });
+      }
+    }
+    return rows;
+  }
+
   Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
     if (tasks.isEmpty) return;
     try {
       final reportTheme = await ReportPdfTheme.load();
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final rows = _tasksPdfRows(tasks);
       final employee = _selectedEmployeeLabel().trim();
       final title = employee.isEmpty || employee == 'كل الموظفين'
           ? 'المهام الحالية'
@@ -1074,7 +1121,7 @@ class _TasksScreenState extends State<TasksScreen>
             ),
             pw.SizedBox(height: 5),
             pw.Text(
-              reportPdfSafeText('عدد المهام: ${tasks.length}  ·  تاريخ التصدير: ${DateTime.now().toLocal().toString().split('.').first}'),
+              reportPdfSafeText('عدد المهام: ${rows.length}'),
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9),
@@ -1084,28 +1131,25 @@ class _TasksScreenState extends State<TasksScreen>
               border: reportTheme.tableBorder,
               columnWidths: const {
                 0: pw.FixedColumnWidth(72),
-                1: pw.FixedColumnWidth(68),
-                2: pw.FixedColumnWidth(78),
-                3: pw.FlexColumnWidth(2.3),
-                4: pw.FlexColumnWidth(3.8),
+                1: pw.FlexColumnWidth(2.3),
+                2: pw.FlexColumnWidth(3.8),
+                3: pw.FixedColumnWidth(78),
               },
               children: [
                 pw.TableRow(
                   decoration: reportTheme.tableHeaderDecoration,
                   children: [
                     _tasksPdfCell('الحالة', bold: true),
-                    _tasksPdfCell('الأولوية', bold: true),
-                    _tasksPdfCell('الموعد', bold: true),
+                    _tasksPdfCell('المخرج', bold: true),
                     _tasksPdfCell('المهمة', bold: true),
-                    _tasksPdfCell('التفاصيل', bold: true),
+                    _tasksPdfCell('الوقت', bold: true),
                   ],
                 ),
-                ...tasks.map((task) => pw.TableRow(children: [
-                      _tasksPdfCell(_taskStatusDisplayLabel(task)),
-                      _tasksPdfCell(_priorityLabels[_taskPriorityKey(task['priority'])] ?? 'عادية'),
-                      _tasksPdfCell(_formatLedgerDate(task['due_at'])),
-                      _tasksPdfCell('${task['title'] ?? 'مهمة'}'),
-                      _tasksPdfCell(_tasksPdfDescription(task)),
+                ...rows.map((row) => pw.TableRow(children: [
+                      _tasksPdfCell('${row['status'] ?? 'جديدة'}'),
+                      _tasksPdfCell('${row['output'] ?? '—'}'),
+                      _tasksPdfCell('${row['title'] ?? '—'}'),
+                      _tasksPdfCell('${row['time'] ?? '—'}'),
                     ])),
               ],
             ),
