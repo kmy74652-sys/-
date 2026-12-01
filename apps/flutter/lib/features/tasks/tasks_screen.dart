@@ -342,7 +342,9 @@ class _TasksScreenState extends State<TasksScreen>
     try {
       final raw = await Supabase.instance.client.rpc('list_approved_task_cycles');
       final rows = raw is List
-          ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+          ? _deduplicateApprovedCycles(
+              raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(),
+            )
           : <Map<String, dynamic>>[];
       if (mounted) setState(() => _approvedCycles = rows);
     } catch (_) {
@@ -350,6 +352,38 @@ class _TasksScreenState extends State<TasksScreen>
     } finally {
       if (mounted) setState(() => _cyclesLoading = false);
     }
+  }
+
+  List<Map<String, dynamic>> _deduplicateApprovedCycles(
+    List<Map<String, dynamic>> cycles,
+  ) {
+    final canonical = <String, Map<String, dynamic>>{};
+    for (final cycle in cycles) {
+      final title = '${cycle['title'] ?? ''}'
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final key = [
+        '${cycle['organization_id'] ?? ''}',
+        '${cycle['employee_user_id'] ?? ''}',
+        '${cycle['branch_id'] ?? ''}',
+        title,
+      ].join('|');
+      final current = canonical[key];
+      if (current == null ||
+          _approvedCycleSortKey(cycle).compareTo(_approvedCycleSortKey(current)) < 0) {
+        canonical[key] = cycle;
+      }
+    }
+    return canonical.values.toList();
+  }
+
+  String _approvedCycleSortKey(Map<String, dynamic> cycle) {
+    final active = cycle['active'] == true ? '0' : '1';
+    final count = int.tryParse('${cycle['issued_count'] ?? 0}') ?? 0;
+    final issuedRank = (999999 - count).toString().padLeft(6, '0');
+    final approvedAt = '${cycle['approved_at'] ?? ''}';
+    return '$active|$issuedRank|$approvedAt|${cycle['id'] ?? ''}';
   }
 
   void _selectSection(String view, {bool loadCycles = true}) {
