@@ -432,7 +432,8 @@ class _HomeScreenState extends State<HomeScreen> {
         title.startsWith('report') ||
         (task['report_required'] == true &&
             task['report_form_snapshot_id'] == null &&
-            description.contains('يرجى تعبئة التقرير'));
+            (description.contains('يرجى تعبئة التقرير') ||
+                description.startsWith('التقرير المطلوب:')));
   }
 
   List<Map<String, dynamic>> _deduplicateOperationalTasks(
