@@ -1034,15 +1034,25 @@ class _TasksScreenState extends State<TasksScreen>
     return 'المهام الحالية.pdf';
   }
 
-  pw.Widget _tasksPdfCell(String value, {bool bold = false, pw.Font? font}) => pw.Padding(
-        padding: const pw.EdgeInsets.all(7),
+  pw.Widget _tasksPdfCell(
+    String value, {
+    bool bold = false,
+    pw.Font? font,
+    double fontSize = 8.5,
+    double horizontalPadding = 5,
+    double verticalPadding = 5,
+  }) => pw.Padding(
+        padding: pw.EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: verticalPadding,
+        ),
         child: pw.Text(
           reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             font: font,
-            fontSize: 9,
+            fontSize: fontSize,
             fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
         ),
@@ -1149,11 +1159,12 @@ class _TasksScreenState extends State<TasksScreen>
               textDirection: pw.TextDirection.rtl,
               child: pw.Table(
                 border: reportTheme.tableBorder,
+                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
                 columnWidths: const {
-                  0: pw.FixedColumnWidth(72),
-                  1: pw.FlexColumnWidth(2.3),
-                  2: pw.FlexColumnWidth(3.8),
-                  3: pw.FixedColumnWidth(78),
+                  0: pw.FixedColumnWidth(64),
+                  1: pw.FlexColumnWidth(2.8),
+                  2: pw.FlexColumnWidth(5.2),
+                  3: pw.FixedColumnWidth(72),
                 },
                 children: [
                   pw.TableRow(
@@ -1180,10 +1191,11 @@ class _TasksScreenState extends State<TasksScreen>
                 textDirection: pw.TextDirection.rtl,
                 child: pw.Table(
                   border: reportTheme.tableBorder,
+                  defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
                   columnWidths: const {
-                    0: pw.FixedColumnWidth(62),
-                    1: pw.FixedColumnWidth(68),
-                    2: pw.FixedColumnWidth(78),
+                    0: pw.FixedColumnWidth(58),
+                    1: pw.FixedColumnWidth(65),
+                    2: pw.FixedColumnWidth(75),
                     3: pw.FlexColumnWidth(1),
                   },
                   children: [
