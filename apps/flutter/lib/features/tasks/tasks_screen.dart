@@ -1110,7 +1110,7 @@ class _TasksScreenState extends State<TasksScreen>
     final candidates = <String>[];
     for (final task in tasks) {
       final description = '${task['description'] ?? ''}';
-      for (final label in const ['التوصيات الإدارية', 'التعليمات']) {
+      for (final label in const ['التوصيات الإدارية']) {
         final line = description.split('\n').firstWhere(
               (item) => item.startsWith('$label:'),
               orElse: () => '',
@@ -1130,6 +1130,38 @@ class _TasksScreenState extends State<TasksScreen>
         .toList();
   }
 
+  List<Map<String, String>> _tasksPdfAdministrativeDetails(
+    List<Map<String, dynamic>> tasks,
+  ) {
+    const fields = <(String, List<String>)>[
+      ('الصلاحيات', ['الصلاحيات']),
+      ('المسؤوليات الأساسية', ['المسؤوليات']),
+      ('مؤشرات الأداء', ['مؤشرات الأداء']),
+      ('ملاحظات وتعليمات الإدارة', ['ملاحظات وتعليمات إضافية', 'التعليمات']),
+    ];
+    final details = <Map<String, String>>[];
+    for (final field in fields) {
+      final values = <String>[];
+      for (final task in tasks) {
+        final description = '${task['description'] ?? ''}';
+        for (final label in field.$2) {
+          final line = description.split('\n').firstWhere(
+                (item) => item.startsWith('$label:'),
+                orElse: () => '',
+              );
+          final value = line.isEmpty ? '' : line.substring(label.length + 1).trim();
+          if (value.isNotEmpty && value != '—' && !values.contains(value)) {
+            values.add(value);
+          }
+        }
+      }
+      if (values.isNotEmpty) {
+        details.add({'title': field.$1, 'value': values.join('\n')});
+      }
+    }
+    return details;
+  }
+
   Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
     if (tasks.isEmpty) return;
     try {
@@ -1138,6 +1170,36 @@ class _TasksScreenState extends State<TasksScreen>
       final naskhFont = await ReportPdfTheme.naskhFont();
       final rows = _tasksPdfRows(tasks);
       final recommendations = _tasksPdfAdministrativeRecommendations(tasks);
+      final administrativeDetails = _tasksPdfAdministrativeDetails(tasks);
+      pw.Widget textSection(String title, List<String> values) {
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            reportTheme.sectionHeader(title),
+            pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Table(
+                border: reportTheme.tableBorder,
+                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                columnWidths: const {0: pw.FlexColumnWidth(1)},
+                children: [
+                  pw.TableRow(
+                    decoration: reportTheme.tableHeaderDecoration,
+                    children: [
+                      _tasksPdfCell('التفاصيل', bold: true, font: naskhFont),
+                    ],
+                  ),
+                  ...values.map(
+                    (value) => pw.TableRow(children: [
+                      _tasksPdfCell(value, font: naskhFont),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -1186,40 +1248,10 @@ class _TasksScreenState extends State<TasksScreen>
               ),
             ),
             if (recommendations.isNotEmpty) ...[
-              reportTheme.sectionHeader('التوصيات الإدارية'),
-              pw.Directionality(
-                textDirection: pw.TextDirection.rtl,
-                child: pw.Table(
-                  border: reportTheme.tableBorder,
-                  defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-                  columnWidths: const {
-                    0: pw.FixedColumnWidth(58),
-                    1: pw.FixedColumnWidth(65),
-                    2: pw.FixedColumnWidth(75),
-                    3: pw.FlexColumnWidth(1),
-                  },
-                  children: [
-                    pw.TableRow(
-                      decoration: reportTheme.tableHeaderDecoration,
-                      children: [
-                        _tasksPdfCell('الحالة', bold: true, font: naskhFont),
-                        _tasksPdfCell('الأولوية', bold: true, font: naskhFont),
-                        _tasksPdfCell('المسؤول', bold: true, font: naskhFont),
-                        _tasksPdfCell('التوصية', bold: true, font: naskhFont),
-                      ],
-                    ),
-                    ...recommendations.map(
-                      (recommendation) => pw.TableRow(children: [
-                        _tasksPdfCell('جديدة', font: naskhFont),
-                        _tasksPdfCell('عادية', font: naskhFont),
-                        _tasksPdfCell('الإدارة', font: naskhFont),
-                        _tasksPdfCell(recommendation, font: naskhFont),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
+              textSection('التوصيات الإدارية', recommendations),
             ],
+            for (final detail in administrativeDetails)
+              textSection(detail['title']!, [detail['value']!]),
           ],
           footer: (context) => reportTheme.footer(context),
         ),
