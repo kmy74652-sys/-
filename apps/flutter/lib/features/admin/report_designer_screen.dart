@@ -1319,7 +1319,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
             children: [
               Expanded(
                 child: TextFormField(
-                  key: ValueKey('opt_${i}_${j}_${options[j]}'),
+                  key: ValueKey('opt_${i}_$j'),
                   initialValue: options[j],
                   textAlign: TextAlign.right,
                   decoration: InputDecoration(labelText: 'خيار ${j + 1}'),
