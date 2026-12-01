@@ -1171,6 +1171,7 @@ class _TasksScreenState extends State<TasksScreen>
       final rows = _tasksPdfRows(tasks);
       final recommendations = _tasksPdfAdministrativeRecommendations(tasks);
       final administrativeDetails = _tasksPdfAdministrativeDetails(tasks);
+      final employee = _selectedEmployeeLabel().trim();
       pw.Widget textSection(String title, List<String> values) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1205,7 +1206,10 @@ class _TasksScreenState extends State<TasksScreen>
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) => [
-            reportTheme.header('كشف المهام الحالية'),
+            reportTheme.header(
+              'كشف المهام الحالية',
+              employee: employee.isEmpty || employee == 'كل الموظفين' ? null : employee,
+            ),
             pw.Container(
               width: double.infinity,
               alignment: pw.Alignment.centerRight,
