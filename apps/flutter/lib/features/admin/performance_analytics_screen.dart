@@ -21,7 +21,7 @@ class _PerformanceAnalyticsScreenState
   String? _error;
   String _search = '';
   String _sort = 'completion';
-  String _taskSource = 'unified';
+  String _taskSource = 'all';
   String _evaluationMode = 'best';
   String _evaluationScope = 'employees';
   String? _employeeFilter;
@@ -157,6 +157,10 @@ class _PerformanceAnalyticsScreenState
             .from('employee_role_reports')
             .select('id,employee_user_id,status,report_date')
             .limit(2000),
+        db
+            .from('report_submissions')
+            .select('id,employee_id,status,report_date')
+            .limit(2000),
       ]);
       final tasks = _rows(results[0]);
       final members = _rows(results[1]);
@@ -164,6 +168,7 @@ class _PerformanceAnalyticsScreenState
       final branchRows = _rows(results[3]);
       final taskReports = _rows(results[4]);
       final roleReports = _rows(results[5]);
+      final formReports = _rows(results[6]);
       if (!mounted || token != _loadToken) return;
       final unifiedTaskIds = tasks
           .where(_isUnifiedTask)
@@ -217,6 +222,35 @@ class _PerformanceAnalyticsScreenState
       if (_taskSource != 'unified') {
         for (final row in roleReports) {
           final employeeId = _str(row['employee_user_id']);
+          final reportDate = DateTime.tryParse(_str(row['report_date']))?.toLocal();
+          final day = reportDate == null
+              ? null
+              : DateTime(reportDate.year, reportDate.month, reportDate.day);
+          final from = _fromDate == null
+              ? null
+              : DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
+          final to = _toDate == null
+              ? null
+              : DateTime(_toDate!.year, _toDate!.month, _toDate!.day);
+          if (_employeeFilter != null && employeeId != _employeeFilter) continue;
+          if ((from != null || to != null) && day == null) continue;
+          if (day != null &&
+              ((from != null && day.isBefore(from)) ||
+                  (to != null && day.isAfter(to)))) continue;
+          final status = _str(row['status']);
+          if (employeeId.isNotEmpty) {
+            reportCounts[employeeId] = (reportCounts[employeeId] ?? 0) + 1;
+            if (status == 'approved') {
+              approvedReportCounts[employeeId] =
+                  (approvedReportCounts[employeeId] ?? 0) + 1;
+            }
+          }
+          if (status.isNotEmpty) {
+            reportStatusCounts[status] = (reportStatusCounts[status] ?? 0) + 1;
+          }
+        }
+        for (final row in formReports) {
+          final employeeId = _str(row['employee_id']);
           final reportDate = DateTime.tryParse(_str(row['report_date']))?.toLocal();
           final day = reportDate == null
               ? null
@@ -479,7 +513,7 @@ class _PerformanceAnalyticsScreenState
             ),
             DropdownMenuItem(
               value: 'all',
-              child: Text('كل المهام'),
+              child: Text('كل المهام والتقارير (تقييم شامل)'),
             ),
           ],
           onChanged: (value) {
@@ -492,7 +526,7 @@ class _PerformanceAnalyticsScreenState
         Text(
           _taskSource == 'unified'
               ? 'يتم احتساب الإنجاز والتأخير والتقارير المرتبطة بمهام الجدول الموحد فقط.'
-              : 'يتم احتساب جميع المهام المتاحة لصلاحيات الحساب.',
+              : 'يتم احتساب جميع المهام والتقارير العامة المتاحة لصلاحيات الحساب في تقييم شامل.',
           textAlign: TextAlign.right,
           style: const TextStyle(fontSize: 12, color: AppColors.muted),
         ),
