@@ -378,6 +378,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _label(Map<String, dynamic> row) {
+    final explicitTitle = row['report_title'] ?? row['form_title'];
+    if (explicitTitle is String && explicitTitle.trim().isNotEmpty) {
+      return explicitTitle.trim();
+    }
+    final template = row['template'];
+    if (template is Map && '${template['title'] ?? ''}'.trim().isNotEmpty) {
+      return '${template['title']}'.trim();
+    }
     final task = _taskFor(row);
     if (task == null) {
       return row['task_id'] == null
@@ -560,9 +568,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   ? pw.Row(children: [
                                       pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
                                       pw.SizedBox(width: 8),
-                                      pw.Text(_pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
+                                      pw.Text(_pdfSafeText('${_pdfSubmissionFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
                                     ])
-                                  : _pdfReportField(_reportFieldLabel(rows[index], entry.key), _displayValue(entry.value)),
+                                  : _pdfSubmissionValue(rows[index], entry.key, entry.value),
                         ],
                       ),
                     ),
@@ -988,6 +996,68 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ],
       ),
     );
+  }
+
+  String _pdfSubmissionFieldLabel(Map<String, dynamic> row, Object? key) {
+    final isDynamic = row['_source'] == 'dynamic' || row['version_id'] != null;
+    return isDynamic ? _submissionFieldLabel(row, key) : _reportFieldLabel(row, key);
+  }
+
+  String _pdfColumnLabel(String key, List<Map<String, dynamic>> columns) {
+    for (final column in columns) {
+      if ('${column['key'] ?? column['field_key'] ?? ''}' == key) {
+        final label = '${column['label'] ?? ''}'.trim();
+        if (label.isNotEmpty) return label;
+      }
+    }
+    final match = RegExp(r'^(?:column|عمود)_?(\d+)$', caseSensitive: false).firstMatch(key);
+    return match == null ? key : 'العمود ${match.group(1)}';
+  }
+
+  pw.Widget _pdfSubmissionTable(Map<String, dynamic> row, Object? fieldKey, List<dynamic> rawRows) {
+    final meta = _submissionFieldMeta(row, fieldKey);
+    final config = meta?['config'];
+    final columns = config is Map && config['columns'] is List
+        ? (config['columns'] as List).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : <Map<String, dynamic>>[];
+    final rows = rawRows.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    final keys = columns.isNotEmpty
+        ? columns.map((column) => '${column['key'] ?? column['field_key'] ?? ''}').where((key) => key.isNotEmpty).toList()
+        : rows.expand((item) => item.keys.map((key) => '$key')).toSet().toList();
+    if (keys.isEmpty) return pw.Text('لا توجد صفوف قابلة للعرض.', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right);
+    return pw.Table(
+      border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .5),
+      children: [
+        pw.TableRow(
+          decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
+          children: [
+            for (final key in keys)
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(4),
+                child: pw.Text(_pdfSafeText(_pdfColumnLabel(key, columns)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
+              ),
+          ],
+        ),
+        for (final item in rows)
+          pw.TableRow(
+            children: [
+              for (final key in keys)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(4),
+                  child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  pw.Widget _pdfSubmissionValue(Map<String, dynamic> row, Object? key, Object? value) {
+    final meta = _submissionFieldMeta(row, key);
+    if (meta?['field_type'] == 'table' && value is List) {
+      return _pdfSubmissionTable(row, key, value);
+    }
+    return _pdfReportField(_pdfSubmissionFieldLabel(row, key), _displayValue(value));
   }
 
   String _taskReportFieldLabel(Map<String, dynamic> row, Object? key) {
