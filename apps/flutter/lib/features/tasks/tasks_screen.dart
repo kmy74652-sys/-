@@ -462,7 +462,7 @@ class _TasksScreenState extends State<TasksScreen>
     final employeeUserId = '${cycle['employee_user_id'] ?? ''}'.trim();
     if (employeeUserId.isEmpty) return;
     await context.push(
-      '/admin/unified-tasks?employee=${Uri.encodeComponent(employeeUserId)}',
+      '/admin/unified-tasks?employee=${Uri.encodeComponent(employeeUserId)}&customize=true',
     );
     if (mounted) await _loadApprovedCycles();
   }

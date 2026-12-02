@@ -9,9 +9,14 @@ import '../../shared/ui_labels.dart';
 import 'unified_task_table_editor.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
-  const UnifiedTaskTableScreen({super.key, this.employeeUserId});
+  const UnifiedTaskTableScreen({
+    super.key,
+    this.employeeUserId,
+    this.approvedCycleCustomization = false,
+  });
 
   final String? employeeUserId;
+  final bool approvedCycleCustomization;
 
   @override
   State<UnifiedTaskTableScreen> createState() => _UnifiedTaskTableScreenState();
@@ -176,7 +181,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           .whereType<UnifiedReportOption>()
           .toList();
       Map<String, dynamic>? approvedCycle;
-      if (widget.employeeUserId != null && widget.employeeUserId!.trim().isNotEmpty) {
+      if (widget.approvedCycleCustomization &&
+          widget.employeeUserId != null &&
+          widget.employeeUserId!.trim().isNotEmpty) {
         try {
           final cycles = await _db.rpc('list_approved_task_cycles');
           for (final row in (cycles as List).whereType<Map>()) {
@@ -219,9 +226,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 .where((task) =>
                     _text(task['assigned_to']) == widget.employeeUserId)
                 .toList();
-        if (_selectedEmployeeTasks.isNotEmpty) {
-          _editingTask = _selectedEmployeeTasks.first;
-        }
         _approvedCycle = approvedCycle;
         _reports = reports;
         _loading = false;

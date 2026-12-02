@@ -169,6 +169,8 @@ void initializeRouter() {
               // طبقة تحميل ثانية بين الرئيسية وشاشة إنشاء المهام.
               child: UnifiedTaskTableScreen(
                 employeeUserId: state.uri.queryParameters['employee'],
+                approvedCycleCustomization:
+                    state.uri.queryParameters['customize'] == 'true',
               ),
             ),
           ),
