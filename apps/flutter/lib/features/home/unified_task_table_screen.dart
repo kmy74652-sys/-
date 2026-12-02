@@ -725,13 +725,23 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                     match.group(2)?.trim() ?? '',
                   ])
               .toList();
-      for (final row in taskRows) {
-        rows.add(
-          DataRow(
-            cells: [
-              DataCell(Text(
-                uiStatusLabel(_text(task['status'], 'new')),
-                textAlign: TextAlign.right,
+          for (final row in taskRows) {
+            rows.add(
+              DataRow(
+                cells: [
+                  DataCell(
+                    IconButton(
+                      tooltip: 'تعديل هذه المهمة',
+                      icon: const Icon(Icons.edit_outlined, color: Color(0xFF0B588A)),
+                      onPressed: () {
+                        if (!mounted) return;
+                        setState(() => _editingTask = task);
+                      },
+                    ),
+                  ),
+                  DataCell(Text(
+                    uiStatusLabel(_text(task['status'], 'new')),
+                    textAlign: TextAlign.right,
               )),
               DataCell(Text(
                 _branchName(_text(task['branch_id'])).isEmpty
@@ -785,6 +795,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
               child: DataTable(
                 headingRowColor: WidgetStatePropertyAll(Color(0xFFEAF1EF)),
                 columns: const [
+                  DataColumn(label: Text('إجراء')),
                   DataColumn(label: Text('الحالة')),
                   DataColumn(label: Text('الفرع')),
                   DataColumn(label: Text('الموظف')),
@@ -1531,20 +1542,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                           previousTasks: widget.employeeUserId == null
                               ? const []
                               : _selectedEmployeeTasks,
-                          initialDraft: _approvedCycle != null
-                              ? _draftFromApprovedCycle(_approvedCycle!)
-                              : _selectedEmployeeTasks.isNotEmpty
-                              ? _draftFromEmployeeTasks(_selectedEmployeeTasks)
-                              : (_editingTask == null
-                                  ? null
-                                  : _draftFromExistingTask(_editingTask!)),
-                          onSave: _approvedCycle != null
-                              ? _updateApprovedCycle
-                              : _selectedEmployeeTasks.isNotEmpty
-                              ? _updateSelectedEmployeeTasks
-                              : (_editingTask == null
-                                  ? null
-                                  : _updateExistingTask),
+                            initialDraft: _approvedCycle != null
+                                ? _draftFromApprovedCycle(_approvedCycle!)
+                                : _editingTask != null
+                                ? _draftFromExistingTask(_editingTask!)
+                                : (_selectedEmployeeTasks.isNotEmpty
+                                  ? _draftFromEmployeeTasks(_selectedEmployeeTasks)
+                                  : null),
+                            onSave: _approvedCycle != null
+                                ? _updateApprovedCycle
+                                : _editingTask != null
+                                ? _updateExistingTask
+                                : (_selectedEmployeeTasks.isNotEmpty
+                                  ? _updateSelectedEmployeeTasks
+                                  : null),
                           reportSchemaBuilder:
                               (row, purpose, instructions, kpis) =>
                                   _automaticReportSchema(
