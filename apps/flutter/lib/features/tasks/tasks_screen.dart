@@ -268,7 +268,13 @@ class _TasksScreenState extends State<TasksScreen>
       final due = '${task['due_at'] ?? ''}'.split('T').first;
       final description = '${task['description'] ?? ''}';
       final unified = description.contains('الجدول الموحد الرسمي:');
-      final key = '$assigned|$due|$title';
+      // لا نخفي مهمتين مستقلتين لمجرد تشابه العنوان والموعد؛
+      // التكرار الحقيقي ينتج نفس وصف الجدول أيضًا.
+      final normalizedDescription = description
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim()
+          .toLowerCase();
+      final key = '$assigned|$due|$title|$normalizedDescription';
       final current = byKey[key];
       if (current == null) {
         byKey[key] = task;
@@ -1918,12 +1924,15 @@ class _TasksScreenState extends State<TasksScreen>
                                 content: Text('حدد موظفًا أولًا لعرض جميع مهامه في الجدول الموحد.'),
                               ),
                             )
-                        : () => context.push(
+                        : () async {
+                            await context.push(
                               Uri(
                                 path: '/admin/unified-tasks',
                                 queryParameters: {'employee': _employeeFilter},
                               ).toString(),
-                            ),
+                            );
+                            if (mounted) await _load();
+                          },
                     icon: const Icon(Icons.add, size: 25, color: AppColors.green),
                   ),
               ],
