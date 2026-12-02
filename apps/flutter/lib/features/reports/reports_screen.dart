@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 
 import 'package:http/http.dart' as http;
+import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
