@@ -383,7 +383,12 @@ class _PerformanceAnalyticsScreenState
 
   bool _isUnifiedTask(Map<String, dynamic> task) {
     final description = _str(task['description']);
-    return description.contains('الجدول الموحد:') ||
+    // The current unified-task writer uses "الجدول الموحد الرسمي:" while
+    // older rows used "الجدول الموحد:". Keep both markers so the unified
+    // evaluation includes all generated rows instead of only title-prefixed
+    // rows.
+    return description.contains('الجدول الموحد الرسمي:') ||
+        description.contains('الجدول الموحد:') ||
         _str(task['title']).startsWith('الجدول الموحد -');
   }
 
