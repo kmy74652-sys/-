@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
 
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -33,6 +37,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Map<String, String> _employeeNames = {};
   Map<String, Map<String, dynamic>> _snapshotsById = {};
   Map<String, Map<String, String>> _submissionFieldLabels = {};
+  Map<String, Map<String, String>> _submissionFieldLabelsByVersion = {};
   bool _canRead = false;
   bool _canReview = false;
   bool _canReviewRoleReports = false;
@@ -41,6 +46,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _canFilterEmployees = false;
   String _employeeFilter = 'all';
   final Set<String> _saving = {};
+  final Set<String> _openingAttachments = {};
+  final Map<String, Uint8List> _submissionAttachmentCache = {};
   String _filter = 'all';
   String _stream = 'tasks';
   bool _filtersExpanded = false;
@@ -235,6 +242,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             // لا نمنع عرض مسار report_submissions إذا كانت بنية المسار الديناميكي غير منشورة.
           }
           _submissionFieldLabels = {};
+          _submissionFieldLabelsByVersion = {};
           try {
             final formIds = _submissionRows
                 .map((row) => row['form_id']?.toString() ?? '')
@@ -246,17 +254,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   .from('report_form_versions')
                   .select('id,template_id,version_no,status,approved_by,approved_at')
                   .inFilter('template_id', formIds)
-                  .eq('status', 'published')
                   .order('version_no', ascending: false)
-                  .limit(500));
-              final latest = <String, Map<String, dynamic>>{};
+                  .limit(1000));
+              final latestPublished = <String, Map<String, dynamic>>{};
               for (final version in versions) {
                 final templateId = version['template_id']?.toString() ?? '';
-                if (templateId.isNotEmpty && !latest.containsKey(templateId)) {
-                  latest[templateId] = version;
+                if (templateId.isNotEmpty &&
+                    version['status'] == 'published' &&
+                    !latestPublished.containsKey(templateId)) {
+                  latestPublished[templateId] = version;
                 }
               }
-              final versionIds = latest.values
+              final versionIds = versions
                   .map((version) => version['id']?.toString() ?? '')
                   .where((id) => id.isNotEmpty)
                   .toList();
@@ -266,7 +275,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     .select('version_id,field_key,label,sort_order')
                     .inFilter('version_id', versionIds)
                     .order('sort_order')
-                    .limit(3000));
+                    .limit(5000));
                 final labelsByVersion = <String, Map<String, String>>{};
                 for (final field in fields) {
                   final versionId = field['version_id']?.toString() ?? '';
@@ -276,7 +285,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     labelsByVersion.putIfAbsent(versionId, () => {})[key] = label;
                   }
                 }
-                for (final entry in latest.entries) {
+                _submissionFieldLabelsByVersion = labelsByVersion;
+                for (final entry in latestPublished.entries) {
                   final versionId = entry.value['id']?.toString() ?? '';
                   final labels = labelsByVersion[versionId];
                   if (labels != null) _submissionFieldLabels[entry.key] = labels;
@@ -284,7 +294,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               }
             }
           } catch (_) {
-            // عرض التقرير لا يتوقف إذا تعذر جلب عناوين الحقول؛ نستخدم عنوانًا عربيًا عامًا.
+            // لا نوقف عرض التقرير عند تعذر تحميل تعريف الحقول.
           }
           _submissionError = null;
         } catch (_) {
@@ -968,9 +978,137 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _submissionFieldLabel(Map<String, dynamic> row, Object? key) {
+    final versionId = row['version_id']?.toString() ?? '';
     final formId = row['form_id']?.toString() ?? '';
-    return _submissionFieldLabels[formId]?[key.toString()] ?? 'حقل التقرير';
+    final labels = versionId.isNotEmpty
+        ? _submissionFieldLabelsByVersion[versionId]
+        : _submissionFieldLabels[formId];
+    final label = labels?[key.toString()]?.trim() ?? '';
+    if (label.isNotEmpty) return label;
+    return _technicalReportFieldLabels[key.toString()] ?? 'حقل التقرير';
   }
+
+  String _structuredSubmissionText(Object? value) {
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${_structuredSubmissionText(entry.value)}')
+          .join('، ');
+    }
+    if (value is List) {
+      return value.map(_structuredSubmissionText).join('، ');
+    }
+    return _displayValue(value);
+  }
+
+  String _submissionAttachmentKey(Map<String, dynamic> item) =>
+      '${item['id'] ?? item['attachment_id'] ?? item['name'] ?? item['contentBase64']?.hashCode ?? identityHashCode(item)}';
+
+  Future<Uint8List?> _submissionAttachmentBytes(Map<String, dynamic> item) async {
+    final key = _submissionAttachmentKey(item);
+    final cached = _submissionAttachmentCache[key];
+    if (cached != null) return cached;
+    try {
+      final encoded = '${item['contentBase64'] ?? item['content_base64'] ?? ''}'.trim();
+      Uint8List? bytes;
+      if (encoded.isNotEmpty) {
+        final clean = encoded.contains(',') ? encoded.substring(encoded.indexOf(',') + 1) : encoded;
+        bytes = Uint8List.fromList(base64Decode(clean));
+      } else {
+        final url = '${item['url'] ?? item['publicUrl'] ?? ''}'.trim();
+        if (url.startsWith('http://') || url.startsWith('https://')) {
+          final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+          if (response.statusCode >= 200 && response.statusCode < 300) bytes = response.bodyBytes;
+        }
+      }
+      if (bytes != null && bytes.isNotEmpty) _submissionAttachmentCache[key] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _submissionAttachmentIsImage(Map<String, dynamic> item) {
+    final mime = '${item['mimeType'] ?? item['mime_type'] ?? ''}'.toLowerCase();
+    final name = '${item['name'] ?? item['file_name'] ?? ''}'.toLowerCase();
+    return mime.startsWith('image/') || RegExp(r'\.(png|jpe?g|webp|gif|bmp)$').hasMatch(name);
+  }
+
+  bool _submissionAttachmentIsPdf(Map<String, dynamic> item) {
+    final mime = '${item['mimeType'] ?? item['mime_type'] ?? ''}'.toLowerCase();
+    final name = '${item['name'] ?? item['file_name'] ?? ''}'.toLowerCase();
+    return mime == 'application/pdf' || name.endsWith('.pdf');
+  }
+
+  Future<void> _openSubmissionAttachment(Map<String, dynamic> item) async {
+    final key = _submissionAttachmentKey(item);
+    if (_openingAttachments.contains(key)) return;
+    setState(() => _openingAttachments.add(key));
+    try {
+      final bytes = await _submissionAttachmentBytes(item);
+      if (!mounted) return;
+      if (bytes == null) throw Exception('attachment_download_failed');
+      final name = '${item['name'] ?? item['file_name'] ?? 'المرفق'}'.trim();
+      if (_submissionAttachmentIsImage(item)) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(title: Text(name.isEmpty ? 'معاينة الصورة' : name), leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))),
+              body: Center(child: InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة.')))),
+            ),
+          ),
+        );
+      } else if (_submissionAttachmentIsPdf(item)) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(title: Text(name.isEmpty ? 'معاينة المستند' : name), leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))),
+              body: PdfPreview(canChangeOrientation: false, canChangePageFormat: false, allowPrinting: true, allowSharing: true, pdfFileName: name.isEmpty ? 'attachment.pdf' : name, build: (_) async => bytes),
+            ),
+          ),
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('المرفق جاهز'),
+            content: Text('تم تحميل الملف داخل التطبيق: ${name.isEmpty ? 'مرفق' : name}\nالحجم: ${bytes.length} بايت', textAlign: TextAlign.right),
+            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق'))],
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة داخل التطبيق.')));
+    } finally {
+      if (mounted) setState(() => _openingAttachments.remove(key));
+    }
+  }
+
+  Widget _submissionValueWidget(Object? raw) {
+    final items = reportPdfAttachmentItems(raw);
+    if (items.isNotEmpty) {
+      return Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: [for (final item in items) _submissionAttachmentButton(item)],
+      );
+    }
+    return Text(_structuredSubmissionText(raw), textAlign: TextAlign.right);
+  }
+
+  Widget _submissionAttachmentButton(Map<String, dynamic> item) {
+    final key = _submissionAttachmentKey(item);
+    final name = '${item['name'] ?? item['file_name'] ?? 'المرفق'}'.trim();
+    final opening = _openingAttachments.contains(key);
+    return OutlinedButton.icon(
+      onPressed: opening ? null : () => _openSubmissionAttachment(item),
+      icon: opening ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(_submissionAttachmentIsImage(item) ? Icons.image_outlined : Icons.attach_file),
+      label: Text(opening ? 'جارٍ فتح المرفق…' : (name.isEmpty ? 'فتح المرفق' : name)),
+    );
+  }
+
 
   bool _matchesEmployee(Map<String, dynamic> row) {
     if (!_canFilterEmployees || _employeeFilter == 'all') return true;
@@ -1481,15 +1619,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   _submissionFieldLabel(row, entry.key),
                   textAlign: TextAlign.right,
                 ),
-                leading: Text(
-                  entry.key.toString(),
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.black45, fontSize: 11),
-                ),
-                subtitle: Text(
-                  _displayValue(entry.value),
-                  textAlign: TextAlign.right,
-                ),
+                subtitle: _submissionValueWidget(entry.value),
               ),
           if (row['answers'] is! Map || (row['answers'] as Map).isEmpty)
             const Padding(
@@ -1619,6 +1749,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  Future<void> _changeDynamicStatus(Map<String, dynamic> row, String status) async {
+    final id = row['id']?.toString() ?? '';
+    if (id.isEmpty || _saving.contains(id)) return;
+    final note = (_submissionNotes[id]?.text ?? row['review_note']?.toString() ?? '').trim();
+    if (status == 'returned' && note.isEmpty) {
+      setState(() => _submissionError = 'اكتب سبب إعادة التقرير.');
+      return;
+    }
+    setState(() { _saving.add(id); _submissionError = null; });
+    try {
+      await _client.rpc('review_employee_dynamic_report', params: {
+        'p_report_id': id,
+        'p_decision': status,
+        'p_note': note.isEmpty ? null : note,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        status == 'reviewed' ? 'تمت مراجعة التقرير وإحالته للاعتماد.' :
+        status == 'approved' ? 'تم اعتماد التقرير نهائيًا.' : 'تمت إعادة التقرير للموظف.',
+      )));
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _submissionError = 'تعذر تنفيذ اعتماد التقرير الديناميكي: ${error.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _saving.remove(id));
+    }
+  }
+
   Widget _dynamicSubmissionCard(Map<String, dynamic> row) {
     final answers = row['answers'];
     final id = row['id']?.toString() ?? '';
@@ -1663,8 +1821,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             for (final entry in answers.entries)
               ListTile(
                 title: Text(_submissionFieldLabel(row, entry.key), textAlign: TextAlign.right),
-                leading: Text(entry.key.toString(), textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.black45, fontSize: 11)),
-                subtitle: Text(_displayValue(entry.value), textAlign: TextAlign.right),
+                subtitle: _submissionValueWidget(entry.value),
               ),
           if (answers is! Map || answers.isEmpty)
             const Padding(
@@ -1692,6 +1849,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         ? null
                         : () => _finalizeDraft(row),
                     child: const Text('ترحيل نهائي نيابةً عن الموظف'),
+                  ),
+                ],
+              ),
+            ),
+          if (status == 'submitted' && (_canReviewSubmissions || _canReview) ||
+              status == 'reviewed' && _canApproveSubmissions)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _submissionNotes.putIfAbsent(id, () => TextEditingController(text: row['review_note']?.toString() ?? '')),
+                    maxLines: 3,
+                    textAlign: TextAlign.right,
+                    decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'ملاحظة أو سبب الإعادة'),
+                  ),
+                  const SizedBox(height: 8),
+                  if (status == 'submitted') FilledButton(
+                    onPressed: _saving.contains(id) ? null : () => _changeDynamicStatus(row, 'reviewed'),
+                    child: Text(_saving.contains(id) ? 'جارٍ الحفظ…' : 'اعتماد المراجعة وإحالة التقرير'),
+                  ),
+                  if (status == 'reviewed') FilledButton(
+                    onPressed: _saving.contains(id) ? null : () => _changeDynamicStatus(row, 'approved'),
+                    child: Text(_saving.contains(id) ? 'جارٍ الحفظ…' : 'اعتماد التقرير نهائيًا'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _saving.contains(id) ? null : () => _changeDynamicStatus(row, 'returned'),
+                    child: const Text('إعادة التقرير للموظف'),
                   ),
                 ],
               ),
