@@ -220,7 +220,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
               )
               .order('report_date', ascending: false)
               .limit(200);
-          _submissionRows = _maps(submissions);
+          _submissionRows = _maps(submissions).map((row) {
+            final employeeId = row['employee_id']?.toString() ?? '';
+            final storedName = row['employee_name']?.toString().trim() ?? '';
+            return {
+              ...row,
+              if (storedName.isEmpty && employeeId.isNotEmpty)
+                'employee_name': _employeeNames[employeeId] ?? 'موظف غير معروف',
+            };
+          }).toList();
           try {
             final dynamicRows = _maps(await _client
                 .from('employee_dynamic_reports')
@@ -285,8 +293,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   final key = field['field_key']?.toString() ?? '';
                   final label = field['label']?.toString().trim() ?? '';
                   if (versionId.isNotEmpty && key.isNotEmpty) {
-                    if (label.isNotEmpty) labelsByVersion.putIfAbsent(versionId, () => {})[key] = label;
-                    metaByVersion.putIfAbsent(versionId, () => {})[key] = field;
+                    final labels = labelsByVersion.putIfAbsent(versionId, () => {});
+                    final meta = metaByVersion.putIfAbsent(versionId, () => {});
+                    if (label.isNotEmpty) labels[key] = label;
+                    meta[key] = field;
+                    // بعض التقارير القديمة حفظت الإجابات بمفتاح رقمي بدل
+                    // field_key. اربط الرقم بترتيب الحقل، مع إبقاء المفتاح
+                    // الصريح هو الأولوية عند وجوده.
+                    final order = int.tryParse('${field['sort_order'] ?? ''}');
+                    if (order != null) {
+                      if (label.isNotEmpty) {
+                        labels.putIfAbsent('$order', () => label);
+                        labels.putIfAbsent('${order + 1}', () => label);
+                      }
+                      meta.putIfAbsent('$order', () => field);
+                      meta.putIfAbsent('${order + 1}', () => field);
+                    }
                   }
                 }
                 _submissionFieldLabelsByVersion = labelsByVersion;
@@ -346,6 +368,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _employeeForTask(Map<String, dynamic> row) {
+    final explicitName = row['employee_name']?.toString().trim() ?? '';
+    if (explicitName.isNotEmpty && explicitName != 'غير محدد') return explicitName;
+    final employeeId = row['employee_id']?.toString();
+    final employeeName = employeeId == null ? null : _employeeNames[employeeId];
+    if (employeeName != null && employeeName.trim().isNotEmpty) return employeeName;
     final task = _taskFor(row);
     final assignedId = task?['assigned_to']?.toString();
     final submittedId = row['submitted_by']?.toString();
@@ -503,7 +530,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final values = row['values'] ?? row['answers'];
       if (values is Map) {
         for (final entry in values.entries) {
-          buffer.writeln('${entry.key}: ${_displayValue(entry.value)}');
+          buffer.writeln('${_pdfSubmissionFieldLabel(row, entry.key)}: ${_displayValue(entry.value)}');
         }
       }
       buffer.writeln();
@@ -541,8 +568,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
           reportTheme.header('تقارير الموظفين', status: 'تصدير جماعي'),
           pw.SizedBox(height: 14),
           for (var index = 0; index < rows.length; index++) ...[
-            // Partition يسمح بتقسيم التقرير الطويل بين الصفحات بدلاً من وضعه
-            // داخل Container واحد قد يتجاوز ارتفاع الصفحة.
             pw.Partition(
               child: pw.Directionality(
                 textDirection: pw.TextDirection.rtl,
@@ -562,18 +587,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
                           if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
                           if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
-                          if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
-                            for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
-                              reportPdfIsSignature(entry.value)
-                                  ? pw.Row(children: [
-                                      pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
-                                      pw.SizedBox(width: 8),
-                                      pw.Text(_pdfSafeText('${_pdfSubmissionFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
-                                    ])
-                                  : _pdfSubmissionValue(rows[index], entry.key, entry.value),
                         ],
                       ),
                     ),
+                    if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
+                      for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
+                        pw.Container(
+                          padding: const pw.EdgeInsets.fromLTRB(10, 4, 10, 4),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border(
+                              left: pw.BorderSide(color: PdfColor.fromInt(0xFFB8C9D6), width: .5),
+                              right: pw.BorderSide(color: PdfColor.fromInt(0xFFB8C9D6), width: .5),
+                            ),
+                          ),
+                          child: reportPdfIsSignature(entry.value)
+                              ? pw.Column(
+                                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                                  children: [
+                                    pw.Text(_pdfSafeText('${_pdfSubmissionFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                                    pw.Container(
+                                      margin: const pw.EdgeInsets.only(top: 3),
+                                      padding: const pw.EdgeInsets.all(4),
+                                      decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColor.fromInt(0xFFD8E4E0)), borderRadius: pw.BorderRadius.circular(4)),
+                                      child: reportPdfSignatureWidget(entry.value),
+                                    ),
+                                  ],
+                                )
+                              : _pdfSubmissionValue(rows[index], entry.key, entry.value),
+                        ),
                   ],
                 ),
               ),
@@ -924,6 +965,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String _displayValue(Object? value) {
     if (value == null) return '—';
+    if (value is bool) return value ? 'نعم' : 'لا';
     if (reportPdfIsAttachment(value)) {
       return reportPdfAttachmentText(value);
     }
