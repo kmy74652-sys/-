@@ -37,6 +37,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Map<String, Map<String, dynamic>> _snapshotsById = {};
   Map<String, Map<String, String>> _submissionFieldLabels = {};
   Map<String, Map<String, String>> _submissionFieldLabelsByVersion = {};
+  Map<String, Map<String, Map<String, dynamic>>> _submissionFieldMetaByVersion = {};
   bool _canRead = false;
   bool _canReview = false;
   bool _canReviewRoleReports = false;
@@ -243,6 +244,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           }
           _submissionFieldLabels = {};
           _submissionFieldLabelsByVersion = {};
+          _submissionFieldMetaByVersion = {};
           try {
             final formIds = _submissionRows
                 .map((row) => row['form_id']?.toString() ?? '')
@@ -272,20 +274,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
               if (versionIds.isNotEmpty) {
                 final fields = _maps(await _client
                     .from('report_form_version_fields')
-                    .select('version_id,field_key,label,sort_order')
+                    .select('version_id,field_key,label,sort_order,field_type,config')
                     .inFilter('version_id', versionIds)
                     .order('sort_order')
                     .limit(5000));
                 final labelsByVersion = <String, Map<String, String>>{};
+                final metaByVersion = <String, Map<String, Map<String, dynamic>>>{};
                 for (final field in fields) {
                   final versionId = field['version_id']?.toString() ?? '';
                   final key = field['field_key']?.toString() ?? '';
                   final label = field['label']?.toString().trim() ?? '';
-                  if (versionId.isNotEmpty && key.isNotEmpty && label.isNotEmpty) {
-                    labelsByVersion.putIfAbsent(versionId, () => {})[key] = label;
+                  if (versionId.isNotEmpty && key.isNotEmpty) {
+                    if (label.isNotEmpty) labelsByVersion.putIfAbsent(versionId, () => {})[key] = label;
+                    metaByVersion.putIfAbsent(versionId, () => {})[key] = field;
                   }
                 }
                 _submissionFieldLabelsByVersion = labelsByVersion;
+                _submissionFieldMetaByVersion = metaByVersion;
                 for (final entry in latestPublished.entries) {
                   final versionId = entry.value['id']?.toString() ?? '';
                   final labels = labelsByVersion[versionId];
@@ -525,46 +530,48 @@ class _ReportsScreenState extends State<ReportsScreen> {
       pw.MultiPage(
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
-          pw.Directionality(
-            textDirection: pw.TextDirection.rtl,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                reportTheme.header('تقارير الموظفين', status: 'تصدير جماعي'),
-                pw.SizedBox(height: 14),
-                for (var index = 0; index < rows.length; index++)
-                  pw.Container(
-                    margin: const pw.EdgeInsets.only(bottom: 12),
-                    padding: const pw.EdgeInsets.all(10),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: reportTheme.primary),
-                      borderRadius: pw.BorderRadius.circular(6),
-                    ),
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                      children: [
-                        pw.Text(_pdfSafeText('${index + 1}. ${_label(rows[index])}'), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
-                        if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
-                        if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
-                        if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
-                          for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
-                            reportPdfIsSignature(entry.value)
-                                ? pw.Directionality(
-                                    textDirection: pw.TextDirection.rtl,
-                                    child: pw.Row(children: [
+          reportTheme.header('تقارير الموظفين', status: 'تصدير جماعي'),
+          pw.SizedBox(height: 14),
+          for (var index = 0; index < rows.length; index++) ...[
+            // Partition يسمح بتقسيم التقرير الطويل بين الصفحات بدلاً من وضعه
+            // داخل Container واحد قد يتجاوز ارتفاع الصفحة.
+            pw.Partition(
+              child: pw.Directionality(
+                textDirection: pw.TextDirection.rtl,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.all(10),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: reportTheme.primary),
+                        borderRadius: pw.BorderRadius.circular(6),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                        children: [
+                          pw.Text(_pdfSafeText('${index + 1}. ${_label(rows[index])}'), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                          if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
+                          if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
+                          if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
+                          if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
+                            for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
+                              reportPdfIsSignature(entry.value)
+                                  ? pw.Row(children: [
                                       pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
                                       pw.SizedBox(width: 8),
                                       pw.Text(_pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
-                                    ]),
-                                  )
-                                : _pdfReportField(_reportFieldLabel(rows[index], entry.key), _displayValue(entry.value)),
-                      ],
+                                    ])
+                                  : _pdfReportField(_reportFieldLabel(rows[index], entry.key), _displayValue(entry.value)),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
-          ),
+            pw.SizedBox(height: 12),
+          ],
         ],
         footer: (context) => reportTheme.footer(context),
       ),
@@ -580,13 +587,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       final bytes = await _buildPdfBytes(rows);
       if (bytes == null || bytes.isEmpty) throw Exception('pdf_empty');
-      await Printing.layoutPdf(
-        name: _pdfFileName(rows),
-        onLayout: (_) async => bytes,
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('معاينة التقرير قبل التصدير'),
+              leading: IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            body: PdfPreview(
+              canChangeOrientation: false,
+              canChangePageFormat: false,
+              allowPrinting: true,
+              allowSharing: true,
+              pdfFileName: _pdfFileName(rows),
+              build: (_) async => bytes,
+            ),
+          ),
+        ),
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم فتح معاينة التصدير. اختر حفظ كـ PDF أو الطباعة.')));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر فتح تصدير PDF داخل التطبيق.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح معاينة PDF: $error')));
     }
   }
 
@@ -598,9 +623,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       final bytes = await _buildPdfBytes(rows);
       if (bytes == null || bytes.isEmpty) throw Exception('pdf_empty');
-      await Printing.sharePdf(bytes: bytes, filename: _pdfFileName(rows));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذرت مشاركة ملف PDF.')));
+      try {
+        await Printing.sharePdf(bytes: bytes, filename: _pdfFileName(rows));
+      } catch (_) {
+        // بعض إصدارات Android لا تتعامل مع اسم ملف عربي في Intent المشاركة.
+        await Printing.sharePdf(bytes: bytes, filename: 'nexora_report.pdf');
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذرت مشاركة ملف PDF: $error')));
     }
   }
 
@@ -988,6 +1018,61 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return _technicalReportFieldLabels[key.toString()] ?? 'حقل التقرير';
   }
 
+  Map<String, dynamic>? _submissionFieldMeta(Map<String, dynamic> row, Object? key) {
+    final versionId = row['version_id']?.toString() ?? '';
+    return _submissionFieldMetaByVersion[versionId]?[key.toString()];
+  }
+
+  Widget _submissionFieldCard(Map<String, dynamic> row, Object? key, Object? value) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blueGrey.withAlpha(45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_submissionFieldLabel(row, key), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy)),
+          const SizedBox(height: 8),
+          _submissionValueWidget(value, row: row, fieldKey: key),
+        ],
+      ),
+    );
+  }
+
+  Widget _submissionTableWidget(Map<String, dynamic> row, Object? fieldKey, List<dynamic> rows) {
+    final meta = _submissionFieldMeta(row, fieldKey);
+    final config = meta?['config'];
+    final columns = config is Map && config['columns'] is List ? (config['columns'] as List).whereType<Map>().map((c) => Map<String, dynamic>.from(c)).toList() : <Map<String, dynamic>>[];
+    final keys = columns.isNotEmpty ? columns.map((c) => '${c['key'] ?? ''}').where((k) => k.isNotEmpty).toList() : rows.whereType<Map>().expand((r) => r.keys.map((k) => '$k')).toSet().toList();
+    if (keys.isEmpty) return const Text('لا توجد صفوف قابلة للعرض.', textAlign: TextAlign.right);
+    String columnLabel(String key) {
+      final configured = columns.where((c) => '${c['key'] ?? ''}' == key).firstOrNull?['label']?.toString().trim() ?? '';
+      if (configured.isNotEmpty) return configured;
+      final match = RegExp(r'^(?:column|عمود)_?(\d+)$', caseSensitive: false).firstMatch(key);
+      return match == null ? key : 'العمود ${match.group(1)}';
+    }
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(border: Border.all(color: Colors.blueGrey.withAlpha(55)), borderRadius: BorderRadius.circular(8)),
+      child: Column(
+        children: [
+          Container(color: AppColors.navy.withAlpha(18), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7), child: Row(children: [for (final key in keys) Expanded(child: Text(columnLabel(key), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)))])),
+          for (final raw in rows.whereType<Map>())
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.blueGrey.withAlpha(35)))),
+              child: Row(children: [for (final key in keys) Expanded(child: Text(_structuredSubmissionText(raw[key]), textAlign: TextAlign.right))]),
+            ),
+        ],
+      ),
+    );
+  }
+
   String _structuredSubmissionText(Object? value) {
     if (value is Map) {
       return value.entries
@@ -1085,7 +1170,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Widget _submissionValueWidget(Object? raw) {
+  Widget _submissionValueWidget(Object? raw, {Map<String, dynamic>? row, Object? fieldKey}) {
+    final meta = row == null ? null : _submissionFieldMeta(row, fieldKey);
+    if (meta?['field_type'] == 'table' && raw is List) return _submissionTableWidget(row!, fieldKey, raw);
     if (reportPdfIsSignature(raw)) {
       final value = raw is Map ? raw : const <dynamic, dynamic>{};
       final acknowledged = value['acknowledged'] == true;
@@ -1630,13 +1717,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           if (row['answers'] is Map)
             for (final entry in (row['answers'] as Map).entries)
-              ListTile(
-                title: Text(
-                  _submissionFieldLabel(row, entry.key),
-                  textAlign: TextAlign.right,
-                ),
-                subtitle: _submissionValueWidget(entry.value),
-              ),
+              _submissionFieldCard(row, entry.key, entry.value),
           if (row['answers'] is! Map || (row['answers'] as Map).isEmpty)
             const Padding(
               padding: EdgeInsets.all(12),
@@ -1837,10 +1918,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           if (answers is Map)
             for (final entry in answers.entries)
-              ListTile(
-                title: Text(_submissionFieldLabel(row, entry.key), textAlign: TextAlign.right),
-                subtitle: _submissionValueWidget(entry.value),
-              ),
+              _submissionFieldCard(row, entry.key, entry.value),
           if (answers is! Map || answers.isEmpty)
             const Padding(
               padding: EdgeInsets.all(12),
