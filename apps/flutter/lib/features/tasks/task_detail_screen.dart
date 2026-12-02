@@ -29,6 +29,7 @@ class TaskDetailScreen extends StatefulWidget {
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool _busy = true, _saving = false;
+  bool _canReviewTask = false;
   String? _error;
   Map<String, dynamic>? _task;
   List<Map<String, dynamic>> _fields = [], _steps = [];
@@ -217,6 +218,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           .eq('id', widget.taskId)
           .single();
       _task = Map<String, dynamic>.from(task as Map);
+      try {
+        final profile = await db.rpc('mobile_my_profile');
+        final employee = profile is Map ? profile['employee'] : null;
+        final permissions = employee is Map ? employee['permissions'] : null;
+        _canReviewTask = permissions is List &&
+            permissions.map((item) => item.toString()).any(
+                  (permission) =>
+                      permission == 'tasks.review' ||
+                      permission == 'tasks.manage',
+                );
+      } catch (_) {
+        _canReviewTask = false;
+      }
       final fieldsFuture = _task!['report_flow'] == 'multi_form'
           ? Future.value(const <Map<String, dynamic>>[])
           : db
@@ -490,6 +504,96 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       return;
     }
     await _submitReport();
+  }
+
+  Future<void> _reviewTask(String decision) async {
+    if (!_canReviewTask || _saving || _task == null) return;
+    final isReturn = decision == 'returned' || decision == 'rejected';
+    final noteController = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(isReturn ? 'إعادة المهمة للموظف' : 'اعتماد المهمة'),
+          content: TextField(
+            controller: noteController,
+            maxLines: 3,
+            textAlign: TextAlign.right,
+            decoration: InputDecoration(
+              labelText: isReturn ? 'سبب الإعادة' : 'ملاحظة الإدارة (اختياري)',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = noteController.text.trim();
+                if (isReturn && value.isEmpty) return;
+                Navigator.pop(dialogContext, value);
+              },
+              child: Text(isReturn ? 'تأكيد الإعادة' : 'تأكيد الاعتماد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    noteController.dispose();
+    if (note == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final reportFlow = '${_task!['report_flow'] ?? ''}';
+      if (reportFlow == 'multi_form') {
+        final reports = await Supabase.instance.client
+            .from('task_reports')
+            .select('id')
+            .eq('task_id', widget.taskId)
+            .eq('status', 'submitted')
+            .order('submitted_at', ascending: false)
+            .limit(1);
+        if (reports is! List || reports.isEmpty) {
+          throw Exception('لا يوجد تقرير مرسل للمراجعة لهذه المهمة.');
+        }
+        await Supabase.instance.client.rpc(
+          'mobile_review_task_form_report',
+          params: {
+            'p_report_id': reports.first['id'],
+            'p_decision': isReturn ? 'returned' : 'approved',
+            'p_note': note.trim().isEmpty ? null : note.trim(),
+          },
+        );
+      } else {
+        await Supabase.instance.client.rpc(
+          'mobile_review_task',
+          params: {
+            'p_task_id': widget.taskId,
+            'p_decision': isReturn ? 'rejected' : 'approved',
+            'p_note': note.trim().isEmpty ? null : note.trim(),
+          },
+        );
+      }
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(isReturn ? 'تمت إعادة المهمة للموظف.' : 'تم اعتماد المهمة بنجاح.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تنفيذ الاعتماد: ${_operationError(error, 'تحقق من الصلاحية وحالة المهمة.')}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Object? _convert(String value, String type) {
@@ -2517,6 +2621,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       avatar: Icon(Icons.verified_outlined, size: 17),
                       label: Text('مكتملة ومعتمدة'),
                     ),
+                  if (_canReviewTask &&
+                      !_saving &&
+                      ['submitted', 'report_submitted'].contains(_task?['status'])) ...[
+                    FilledButton.icon(
+                      onPressed: () => _reviewTask('approved'),
+                      icon: const Icon(Icons.verified_outlined),
+                      label: const Text('اعتماد الإدارة'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _reviewTask('returned'),
+                      icon: const Icon(Icons.replay_outlined),
+                      label: const Text('إعادة للموظف'),
+                    ),
+                  ],
                   OutlinedButton.icon(
                     onPressed: _goBackFromDetails,
                     icon: const Icon(Icons.arrow_back),
