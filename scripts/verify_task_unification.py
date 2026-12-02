@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Repository-level contract checks for the unified/legacy task paths."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def require(text: str, pattern: str, label: str) -> None:
+    if not re.search(pattern, text, re.MULTILINE):
+        raise AssertionError(f"missing {label}: {pattern}")
+
+
+def main() -> None:
+    detail_migration = read(
+        "supabase/migrations/20261202150000_unified_task_detail_read_api.sql"
+    )
+    list_migration = read(
+        "supabase/migrations/20261202120000_unified_task_read_api.sql"
+    )
+    list_expansion = read(
+        "supabase/migrations/20261202153000_expand_task_list_read_api.sql"
+    )
+    delete_migration = read(
+        "supabase/migrations/20261202160000_admin_unified_task_delete_api.sql"
+    )
+    detail_screen = read("apps/flutter/lib/features/tasks/task_detail_screen.dart")
+    table_screen = read(
+        "apps/flutter/lib/features/home/unified_task_table_screen.dart"
+    )
+    admin_screen = read("apps/flutter/lib/features/admin/task_management_screen.dart")
+
+    require(detail_migration, r"create or replace function public\.get_visible_task_details", "detail RPC")
+    for key in ("'task'", "'fields'", "'steps'", "'snapshots'", "'reports'", "'drafts'"):
+        require(detail_migration, re.escape(key), f"detail payload key {key}")
+    require(list_migration, r"create or replace function public\.list_visible_tasks", "list RPC")
+    require(list_expansion, r"branch_id uuid", "list branch contract")
+    require(delete_migration, r"create or replace function public\.admin_delete_unified_task", "unified delete RPC")
+    require(delete_migration, r"public\.admin_delete_task\(", "legacy delete delegation")
+
+    require(detail_screen, r"rpc\(\s*['\"]get_visible_task_details['\"]", "details RPC caller")
+    require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")
+    require(table_screen, r"rpc\(['\"]create_task_with_report_form['\"]", "create RPC caller")
+    require(table_screen, r"rpc\(['\"]admin_update_unified_task['\"]", "unified update RPC caller")
+    require(table_screen, r"rpc\(['\"]admin_update_unified_task_report['\"]", "report update RPC caller")
+    require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
+    require(admin_screen, r"admin_delete_task", "legacy admin delete caller")
+    require(admin_screen, r"admin_update_task", "legacy admin update caller")
+
+    # The migrated task screens may retain compatibility reads for duplicate
+    # detection, but must not directly mutate the tasks source table.
+    for relative in (
+        "apps/flutter/lib/features/home/unified_task_table_screen.dart",
+        "apps/flutter/lib/features/tasks/task_detail_screen.dart",
+    ):
+        source = read(relative)
+        if re.search(r"\.from\(['\"]tasks['\"]\)[\s\S]{0,240}\.(insert|update|upsert|delete)\(", source):
+            raise AssertionError(f"direct tasks mutation remains in {relative}")
+
+    print("task unification contract checks: PASS")
+
+
+if __name__ == "__main__":
+    main()
