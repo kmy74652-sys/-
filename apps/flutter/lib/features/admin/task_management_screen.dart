@@ -701,7 +701,21 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
           ? 'المهمة: ${title.text.trim()}'
           : descriptionText.trim();
       if (existing != null) {
-        await _db.rpc('admin_update_task', params: {'p_organization_id': _orgId, 'p_task_id': existing['id'], 'p_title': title.text.trim(), 'p_description': safeDescription, 'p_due_at': dueIso, 'p_priority': priority});
+        if (isUnifiedExisting) {
+          await _db.rpc('admin_update_unified_task', params: {
+            'p_organization_id': _orgId,
+            'p_task_id': existing['id'],
+            'p_title': title.text.trim(),
+            'p_description': safeDescription,
+            'p_due_at': dueIso,
+            'p_assigned_to': existing['assigned_to'],
+            'p_branch_id': branchId,
+            'p_role_code': role,
+            'p_priority': priority,
+          });
+        } else {
+          await _db.rpc('admin_update_task', params: {'p_organization_id': _orgId, 'p_task_id': existing['id'], 'p_title': title.text.trim(), 'p_description': safeDescription, 'p_due_at': dueIso, 'p_priority': priority});
+        }
       } else {
         await _db.rpc('create_task_with_report_form', params: {'p_organization_id': _orgId, 'p_title': title.text.trim(), 'p_description': safeDescription, 'p_due_at': dueIso, 'p_priority': priority, 'p_branch_id': branchId, 'p_role_code': role, 'p_template_id': null, 'p_assigned_to': assignee, 'p_report_template_id': reportTemplateId, 'p_report_version_id': reportVersionId, 'p_report_required': reportRequired});
       }
@@ -747,7 +761,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     setState(() => _busy = true);
     try {
       await _db.rpc(
-        'admin_delete_task',
+        _isUnifiedTask(task) ? 'admin_delete_unified_task' : 'admin_delete_task',
         params: {'p_organization_id': _orgId, 'p_task_id': taskId},
       );
       _message('تم حذف المهمة من الإدارة ومن حساب الموظف.');
