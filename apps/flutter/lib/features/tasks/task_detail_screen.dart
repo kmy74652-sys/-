@@ -558,7 +558,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             .eq('status', 'submitted')
             .order('submitted_at', ascending: false)
             .limit(1);
-        if (reports is! List || reports.isEmpty) {
+        if (reports.isEmpty) {
           throw Exception('لا يوجد تقرير مرسل للمراجعة لهذه المهمة.');
         }
         await Supabase.instance.client.rpc(
