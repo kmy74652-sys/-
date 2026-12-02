@@ -185,41 +185,48 @@ class _TasksScreenState extends State<TasksScreen>
       final client = Supabase.instance.client;
       final rows = <Map<String, dynamic>>[];
       for (var offset = 0; ; offset += 500) {
-        final page = await client
-            .from('tasks')
-            .select(
-              'id,organization_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
-            )
-            .isFilter('deleted_at', null)
-            .order('due_at')
-            .range(offset, offset + 499);
-        rows.addAll(List<Map<String, dynamic>>.from(page));
-        if (page.length < 500) break;
+        final page = await client.rpc(
+          'list_visible_tasks',
+          params: {
+            'p_organization_id': null,
+            'p_status': null,
+            'p_assigned_to': null,
+            'p_limit': 500,
+            'p_offset': offset,
+          },
+        );
+        final pageRows = (page as List)
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+        rows.addAll(pageRows);
+        if (pageRows.length < 500) break;
       }
-        // التقارير القديمة التي أُنشئت قبل فصل مصمم التقارير كانت تُحفظ
-        // كسجلات داخل tasks. لا نعرضها كمهمات، مع إبقاء السجلات في القاعدة
-        // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
-        final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
-        _tasks = _deduplicateVisibleTasks(visibleRows);
-        _reportByTask.clear();
-        if (rows.isNotEmpty) {
-          final ids = rows.map((row) => '${row['id']}').toList();
-          for (var reportOffset = 0; ; reportOffset += 500) {
-            final reports = await client
-                .from('task_reports')
-                .select('id,task_id,status,submitted_at,reviewed_at,review_note')
-                .inFilter('task_id', ids)
-                .order('submitted_at', ascending: false)
-                .range(reportOffset, reportOffset + 499);
-            for (final report in (reports as List).whereType<Map>()) {
-              final taskId = '${report['task_id'] ?? ''}';
-              if (taskId.isNotEmpty && !_reportByTask.containsKey(taskId)) {
-                _reportByTask[taskId] = Map<String, dynamic>.from(report);
-              }
-            }
-            if (reports.length < 500) break;
-          }
-        }
+      // التقارير القديمة التي أُنشئت قبل فصل مصمم التقارير كانت تُحفظ
+      // كسجلات داخل tasks. لا نعرضها كمهمات، مع إبقاء السجلات في القاعدة
+      // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
+      final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
+      _tasks = _deduplicateVisibleTasks(visibleRows);
+      _reportByTask
+        ..clear()
+        ..addEntries(
+          rows
+              .where((row) => row['report_id'] != null)
+              .map(
+                (row) => MapEntry(
+                  '${row['id'] ?? ''}',
+                  <String, dynamic>{
+                    'id': row['report_id'],
+                    'task_id': row['id'],
+                    'status': row['report_status'],
+                    'submitted_at': row['report_submitted_at'],
+                    'reviewed_at': row['report_reviewed_at'],
+                    'review_note': row['report_review_note'],
+                  },
+                ),
+              )
+              .where((entry) => entry.key.isNotEmpty),
+        );
       _showingCachedTasks = false;
       if (uid != null) {
         await TaskCache.save(uid, _tasks);
