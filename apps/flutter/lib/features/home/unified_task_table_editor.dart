@@ -1196,16 +1196,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final align = '${AppCustomizer.instance.unifiedFieldLayout(key)['align'] ?? 'right'}';
     return align == 'left' ? TextAlign.left : align == 'center' ? TextAlign.center : TextAlign.right;
   }
-  double _scheduleFieldWidth(String key) {
-    final span = '${AppCustomizer.instance.unifiedFieldLayout(key)['span'] ?? 'half'}';
-    if (span == 'full') return 300;
-    if (span == 'third') return 130;
-    if (key == 'time') return 210;
-    if (key == 'appointment') return 150;
-    if (key == 'priority') return 130;
-    if (key == 'output') return 190;
-    return 230;
-  }
 
   Widget _editableList(String title, List<TextEditingController> list) => _section(title, Column(children: [for (var i = 0; i < list.length; i++) Row(children: [Expanded(child: TextField(controller: list[i], onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, hintText: 'أضف بندًا'))), IconButton(onPressed: () { widget.onChanged?.call(); _removeTextRow(list, i); }, icon: const Icon(Icons.delete_outline))]), Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () { widget.onChanged?.call(); _addTextRow(list); }, icon: const Icon(Icons.add), label: const Text('إضافة بند')))]));
 
