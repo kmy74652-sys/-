@@ -197,6 +197,7 @@ class _PerformanceAnalyticsScreenState
       for (final row in taskReports) {
         final task = taskById[_str(row['task_id'])];
         if (task == null ||
+            _str(task['status']) == 'cancelled' ||
             (_taskSource == 'unified' &&
                 !unifiedTaskIds.contains(_str(row['task_id']))) ||
             !_matchesTaskFilter(task)) continue;
@@ -273,6 +274,10 @@ class _PerformanceAnalyticsScreenState
         if (employee == null) continue;
         final status = _str(task['status']);
         final priority = _str(task['priority'], 'normal');
+        if (status == 'cancelled') {
+          employee.cancelledExcluded++;
+          continue;
+        }
         final bucket = ['low', 'normal', 'high', 'urgent'].contains(priority)
             ? priority
             : 'normal';
@@ -285,6 +290,7 @@ class _PerformanceAnalyticsScreenState
         )?.toLocal();
         final completedLate =
             isDone && due != null && completedAt != null && completedAt.isAfter(due);
+        if (isDone && !completedLate) employee.completedOnTime++;
         if (status == 'late' ||
             completedLate ||
             (!isDone && status != 'cancelled' && due != null && due.isBefore(DateTime.now())))
@@ -1077,6 +1083,8 @@ class _PerformanceAnalyticsScreenState
                 ),
               ),
               const SizedBox(height: 8),
+              _fairEvaluationCard(employee),
+              const SizedBox(height: 8),
               SectionCard(
                 title: 'زمن التسليم والاستلام',
                 child: Column(
@@ -1130,6 +1138,57 @@ class _PerformanceAnalyticsScreenState
           ],
         ),
       ),
+    ),
+  );
+
+  Widget _fairEvaluationCard(_Employee employee) => SectionCard(
+    title: 'بطاقة التقييم التفصيلية والعادلة',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'تُحسب النسبة من المهام الفعلية غير الملغاة فقط. لا تدخل المهام الملغاة في النجاح أو الإخفاق.',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
+        _fairMetric('المهام المحتسبة', '${employee.totalRequired}'),
+        _fairMetric('المهام المكتملة', '${employee.totalDone}'),
+        _fairMetric('مكتملة في الموعد', '${employee.completedOnTime}'),
+        _fairMetric('قيد التنفيذ / غير مكتملة', '${employee.totalRequired - employee.totalDone}'),
+        _fairMetric('متأخرة', '${employee.delayed}'),
+        _fairMetric('مستبعدة لأنها ملغاة', '${employee.cancelledExcluded}', muted: true),
+        _fairMetric('التقارير المعتمدة', '${employee.approvedReports} من ${employee.reports}'),
+        const Divider(height: 18),
+        Text(
+          'معادلة المؤشر: ${employee.totalDone} مكتملة ÷ ${employee.totalRequired} مهام محتسبة = ${employee.rate.toStringAsFixed(1)}%',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'هذه البطاقة مؤشر مساعد للمراجعة وليست قرارًا إداريًا منفردًا. يجب مراجعة أسباب التأخير وسجل المهمة قبل اعتماد أي تقييم.',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontSize: 11, color: Colors.orange),
+        ),
+      ],
+    ),
+  );
+
+  Widget _fairMetric(String label, String value, {bool muted = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(child: Text(label, textAlign: TextAlign.right)),
+        Text(
+          value,
+          textAlign: TextAlign.left,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: muted ? AppColors.muted : AppColors.navy,
+          ),
+        ),
+      ],
     ),
   );
 
@@ -1266,7 +1325,7 @@ class _Employee {
   });
   final String id, userId, name, roleCode, roleName, branchName;
   final int reports, approvedReports;
-  int delayed = 0;
+  int delayed = 0, cancelledExcluded = 0, completedOnTime = 0;
   final Map<String, int> required = {
     'urgent': 0,
     'high': 0,
