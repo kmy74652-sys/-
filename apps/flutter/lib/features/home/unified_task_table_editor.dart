@@ -263,7 +263,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   List<Widget> _unifiedSections() {
     final store = AppCustomizer.instance;
     final sections = <String, Widget>{
-      'employee': _employeeCard(),
+      'employee': _taskDetailsCard(store),
       'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 2, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
       'hours': _workHours(),
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
@@ -278,6 +278,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         .where((key) => store.isUnifiedVisible(key))
         .where(sections.containsKey)
         .toList();
+    // Keep the employee, purpose, work-hours, and schedule inputs together
+    // visually on the phone. Their individual visibility settings are still
+    // respected inside the grouped card.
+    if (visibleKeys.contains('employee')) {
+      visibleKeys.removeWhere((key) => {'purpose', 'hours', 'daily', 'exception'}.contains(key));
+    }
     if (visibleKeys.isEmpty) {
       return [
         Padding(
@@ -329,6 +335,41 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final keys = fields.keys.where(AppCustomizer.instance.isUnifiedFieldVisible).toList()..sort((a, b) { final la = AppCustomizer.instance.unifiedFieldLayout(a), lb = AppCustomizer.instance.unifiedFieldLayout(b); final row = ((la['row'] as num?)?.toInt() ?? 0).compareTo((lb['row'] as num?)?.toInt() ?? 0); return row != 0 ? row : ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0); });
     return Wrap(textDirection: TextDirection.rtl, spacing: AppCustomizer.instance.unifiedSpacing, runSpacing: AppCustomizer.instance.unifiedSpacing, children: keys.map((key) { final layout = AppCustomizer.instance.unifiedFieldLayout(key); final span = '${layout['span'] ?? 'half'}'; final width = span == 'full' ? constraints.maxWidth : span == 'third' ? (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing * 2) / 3 : (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing) / 2; return SizedBox(width: width, child: Align(alignment: _alignment('${layout['align'] ?? 'right'}'), child: fields[key])); }).toList());
   }));
+
+  Widget _taskDetailsCard(AppCustomizer store) => _section(
+        'بيانات المهمة والموظف ومواعيد التنفيذ',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _employeeCard(),
+            if (store.isUnifiedVisible('purpose')) ...[
+              const SizedBox(height: 10),
+              _section(
+                store.unifiedLabel('purpose'),
+                TextField(
+                  controller: _purpose,
+                  onChanged: (_) => widget.onChanged?.call(),
+                  textAlign: TextAlign.right,
+                  maxLines: 2,
+                  decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')),
+                ),
+              ),
+            ],
+            if (store.isUnifiedVisible('hours')) ...[
+              const SizedBox(height: 10),
+              _workHours(),
+            ],
+            if (store.isUnifiedVisible('daily')) ...[
+              const SizedBox(height: 10),
+              _scheduleTable(store.unifiedLabel('daily'), _rows),
+            ],
+            if (store.isUnifiedVisible('exception')) ...[
+              const SizedBox(height: 10),
+              _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
+            ],
+          ],
+        ),
+      );
 
   Alignment _alignment(String value) => value == 'left' ? Alignment.centerLeft : value == 'center' ? Alignment.center : Alignment.centerRight;
 
@@ -879,45 +920,65 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final visible = <String>[...configured];
     if (!visible.contains('appointment')) visible.insert(1, 'appointment');
     if (!visible.contains('priority')) visible.insert(2, 'priority');
+    final ordered = <String>[
+      'task',
+      'appointment',
+      'time',
+      'priority',
+      ...visible.where((key) => !{'task', 'appointment', 'time', 'priority'}.contains(key)),
+    ];
     return _section(
       title,
-      Scrollbar(
-        thumbVisibility: false,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: 18,
-            columns: [
-              ...visible.map((key) => DataColumn(
-                    label: SizedBox(
-                      width: _scheduleFieldWidth(key),
-                      child: Text(
-                        _scheduleColumnLabel(key),
-                        softWrap: true,
-                        textAlign: TextAlign.right,
+      Column(
+        children: source.asMap().entries.map((entry) {
+          final i = entry.key;
+          final row = entry.value;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            elevation: 0,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: const BorderSide(color: Color(0xFFD8E4E0)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: const Color(0xFFE7F3EE),
+                        child: Text('${i + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.navy)),
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+                      IconButton(
+                        tooltip: 'إضافة مهمة بعد هذا الصف',
+                        onPressed: () { widget.onChanged?.call(); setState(() => source.insert(i + 1, _UnifiedRow('', '', ''))); },
+                        icon: const Icon(Icons.add_circle_outline, size: 20),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف المهمة',
+                        onPressed: source.isEmpty ? null : () { widget.onChanged?.call(); final removed = source.removeAt(i); removed.dispose(); setState(() {}); },
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final key in ordered)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _scheduleField(key, row),
                     ),
-                  )),
-              const DataColumn(
-                label: SizedBox(
-                  width: 96,
-                  child: Text('إجراءات', softWrap: true, textAlign: TextAlign.center),
-                ),
+                ],
               ),
-            ],
-            rows: source.asMap().entries.map((entry) {
-            final i = entry.key;
-            final row = entry.value;
-            return DataRow(cells: [
-              for (final key in visible) DataCell(SizedBox(width: _scheduleFieldWidth(key), child: _scheduleField(key, row))),
-              DataCell(SizedBox(width: 96, child: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(onPressed: () { widget.onChanged?.call(); setState(() => source.insert(i + 1, _UnifiedRow('', '', ''))); }, icon: const Icon(Icons.add, size: 19)),
-                IconButton(onPressed: source.isEmpty ? null : () { widget.onChanged?.call(); final removed = source.removeAt(i); removed.dispose(); setState(() {}); }, icon: const Icon(Icons.delete_outline, size: 19)),
-              ]))),
-            ]);
-            }).toList(),
-          ),
-        ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -940,7 +1001,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               : row.custom(key),
       onChanged: (_) => widget.onChanged?.call(),
       textAlign: _textAlign(key),
-      decoration: const InputDecoration(isDense: true),
+      decoration: InputDecoration(isDense: true, labelText: _scheduleColumnLabel(key)),
     );
   }
 
@@ -952,6 +1013,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
       decoration: const InputDecoration(
+        labelText: 'موعد التنفيذ',
         isDense: true,
         suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
       ),
@@ -975,7 +1037,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _rowPriorityField(_UnifiedRow row) => DropdownButtonFormField<String>(
         value: const ['low', 'normal', 'high', 'urgent'].contains(row.priority) ? row.priority : 'normal',
         isExpanded: true,
-        decoration: const InputDecoration(isDense: true),
+        decoration: const InputDecoration(labelText: 'الأولوية', isDense: true),
         items: const [
           DropdownMenuItem(value: 'low', child: Text('منخفضة')),
           DropdownMenuItem(value: 'normal', child: Text('عادية')),
