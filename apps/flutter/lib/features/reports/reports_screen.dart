@@ -638,24 +638,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final bytes = await _buildPdfBytes(rows);
       if (bytes == null || bytes.isEmpty) throw Exception('pdf_empty');
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text('معاينة التقرير قبل التصدير'),
-              leading: IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: Colors.white,
+              appBar: AppBar(
+                title: const Text('معاينة التقرير قبل التصدير'),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
               ),
-            ),
-            body: PdfPreview(
-              canChangeOrientation: false,
-              canChangePageFormat: false,
-              allowPrinting: true,
-              allowSharing: true,
-              pdfFileName: _pdfFileName(rows),
-              build: (_) async => bytes,
+              body: PdfPreview(
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                allowPrinting: true,
+                allowSharing: true,
+                pdfFileName: _pdfFileName(rows),
+                build: (_) async => bytes,
+              ),
             ),
           ),
         ),
@@ -1019,22 +1023,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Expanded(
-            child: pw.Text(
-              safeValue,
-              textDirection: valueDirection,
-              textAlign: valueDirection == pw.TextDirection.ltr
-                  ? pw.TextAlign.left
-                  : pw.TextAlign.right,
-              style: const pw.TextStyle(fontSize: 9),
-            ),
-          ),
-          pw.SizedBox(width: 8),
           pw.Text(
             '$safeLabel:',
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.right,
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+          ),
+          pw.SizedBox(width: 8),
+          pw.Expanded(
+            child: pw.Text(
+              safeValue,
+              textDirection: valueDirection,
+              textAlign: pw.TextAlign.left,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
           ),
         ],
       ),
