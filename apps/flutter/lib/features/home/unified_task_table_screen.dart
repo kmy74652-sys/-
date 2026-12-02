@@ -550,6 +550,30 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     );
   }
 
+  Future<void> _updateUnifiedTask({
+    required String taskId,
+    required String organizationId,
+    required String title,
+    required String description,
+    required DateTime dueAt,
+    required String? assignedTo,
+    required String? branchId,
+    required String roleCode,
+    required String priority,
+  }) async {
+    await _db.rpc('admin_update_unified_task', params: {
+      'p_organization_id': organizationId,
+      'p_task_id': taskId,
+      'p_title': title,
+      'p_description': description,
+      'p_due_at': dueAt.toIso8601String(),
+      'p_assigned_to': assignedTo,
+      'p_branch_id': branchId,
+      'p_role_code': roleCode,
+      'p_priority': priority,
+    });
+  }
+
   Future<void> _updateSelectedEmployeeTasks(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
     if (organizationId == null) return;
@@ -560,21 +584,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         index++) {
       final task = _selectedEmployeeTasks[index];
       final row = draft.rows[index];
-      await _db.rpc('admin_update_unified_task', params: {
-        'p_organization_id': organizationId,
-        'p_task_id': task['id'],
-        'p_title': _dispatchTitle(row.task),
-        'p_description': _descriptionForRow(draft, row),
-        'p_due_at': _dueForRow(
+      await _updateUnifiedTask(
+        taskId: '${task['id']}',
+        organizationId: organizationId,
+        title: _dispatchTitle(row.task),
+        description: _descriptionForRow(draft, row),
+        dueAt: _dueForRow(
           row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
           row.time,
-        ).toIso8601String(),
-        'p_assigned_to':
-            draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
-        'p_branch_id': draft.branchId,
-        'p_role_code': _roleCode(draft.role),
-        'p_priority': normalizeUnifiedTaskPriority(row.priority),
-      });
+        ),
+        assignedTo: draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
+        branchId: draft.branchId,
+        roleCode: _roleCode(draft.role),
+        priority: normalizeUnifiedTaskPriority(row.priority),
+      );
       // عند إضافة صف جديد، يبقى تقرير كل مهمة سابقة ثابتًا. إعداد التقرير
       // المختار في المحرر يخص الصف الجديد فقط، أما عند تعديل جدول قائم دون
       // إضافة صفوف فنحدّث تقرير المهمة المحددة كما هو متوقع من زر (+).
@@ -822,21 +845,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final row = draft.rows.isEmpty
         ? const UnifiedTaskRowData(time: '', task: 'مهمة', output: '')
         : draft.rows.first;
-    await _db.rpc('admin_update_unified_task', params: {
-      'p_organization_id': organizationId,
-      'p_task_id': task['id'],
-      'p_title': 'الجدول الموحد - ${draft.role} · ${row.task}',
-      'p_description': _descriptionForRow(draft, row),
-      'p_due_at': _dueForRow(
+    await _updateUnifiedTask(
+      taskId: '${task['id']}',
+      organizationId: organizationId,
+      title: 'الجدول الموحد - ${draft.role} · ${row.task}',
+      description: _descriptionForRow(draft, row),
+      dueAt: _dueForRow(
         row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
         row.time,
-      ).toIso8601String(),
-      'p_assigned_to':
-          draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
-      'p_branch_id': draft.branchId,
-      'p_role_code': _roleCode(draft.role),
-      'p_priority': normalizeUnifiedTaskPriority(row.priority),
-    });
+      ),
+      assignedTo: draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
+      branchId: draft.branchId,
+      roleCode: _roleCode(draft.role),
+      priority: normalizeUnifiedTaskPriority(row.priority),
+    );
     await _updateTaskReportConfiguration(task['id'], draft, row);
     if (!mounted) return;
     setState(() {
@@ -1260,6 +1282,31 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         },
       ];
 
+  Future<Map<String, dynamic>> _createUnifiedTask({
+    required Map<String, dynamic> commonParams,
+    required String dispatchKey,
+    required bool reportRequired,
+    required List<Map<String, dynamic>> reportSchema,
+    required String? reportTemplateId,
+    required String? reportVersionId,
+  }) async {
+    final params = <String, dynamic>{
+      ...commonParams,
+      'p_report_template_id': reportRequired ? reportTemplateId : null,
+      'p_report_version_id': reportRequired ? reportVersionId : null,
+      'p_report_required': reportRequired,
+      'p_idempotency_key': dispatchKey,
+    };
+    if (reportRequired) params['p_report_schema'] = reportSchema;
+    final raw = await _db.rpc('create_task_with_report_form', params: params);
+    if (raw is! Map) throw Exception('task_creation_invalid_response');
+    final result = Map<String, dynamic>.from(raw);
+    if ('${result['id'] ?? ''}'.trim().isEmpty) {
+      throw Exception('task_creation_missing_id');
+    }
+    return result;
+  }
+
   Future<void> _send(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
     if (organizationId == null || organizationId.isEmpty) {
@@ -1397,24 +1444,14 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_template_id': draft.reportTemplateId,
           'p_assigned_to': userId,
         };
-        if (!reportRequired) {
-          await _db.rpc('create_task_with_report_form', params: {
-            ...commonParams,
-            'p_report_template_id': null,
-            'p_report_version_id': null,
-            'p_report_required': false,
-            'p_idempotency_key': dispatchKey,
-          });
-        } else {
-          await _db.rpc('create_task_with_report_form', params: {
-            ...commonParams,
-            'p_report_template_id': reportRequired ? draft.reportTemplateId : null,
-            'p_report_version_id': reportRequired ? draft.reportVersionId : null,
-            'p_report_required': reportRequired,
-            'p_idempotency_key': dispatchKey,
-            'p_report_schema': reportRequired ? reportSchema : null,
-          });
-        }
+        await _createUnifiedTask(
+          commonParams: commonParams,
+          dispatchKey: dispatchKey,
+          reportRequired: reportRequired,
+          reportSchema: reportSchema,
+          reportTemplateId: draft.reportTemplateId,
+          reportVersionId: draft.reportVersionId,
+        );
         _successfulDispatches.add(dispatchKey);
         sentCount++;
         } catch (error) {
