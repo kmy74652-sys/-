@@ -83,14 +83,11 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             .eq('is_active', true)
             .order('name')
             .limit(200),
-      _db
-            .from('tasks')
-            .select(
-                'id,title,description,branch_id,assigned_to,due_at,status,report_required,priority,updated_at,deleted_at,idempotency_key')
-            .eq('organization_id', organization)
-            .isFilter('deleted_at', null)
-            .order('updated_at', ascending: false)
-            .limit(500),
+          _db.rpc('list_visible_tasks', params: {
+            'p_organization_id': organization,
+            'p_limit': 500,
+            'p_offset': 0,
+          }),
       ]).timeout(const Duration(seconds: 20));
       List<dynamic> reportResults = const [];
       try {

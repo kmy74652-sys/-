@@ -210,14 +210,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (mounted) setState(() => _busy = true);
     try {
       final db = Supabase.instance.client;
-      final task = await db
-          .from('tasks')
-          .select(
-            'id,title,description,due_at,priority,status,task_instructions,proof_required,proof_instructions,report_flow,report_required',
-          )
-          .eq('id', widget.taskId)
-          .single();
-      _task = Map<String, dynamic>.from(task as Map);
+      final rawDetails = await db.rpc(
+        'get_visible_task_details',
+        params: {'p_task_id': widget.taskId},
+      );
+      if (rawDetails is! Map || rawDetails['task'] is! Map) {
+        throw Exception('task_details_invalid_response');
+      }
+      final details = Map<String, dynamic>.from(rawDetails);
+      _task = Map<String, dynamic>.from(details['task'] as Map);
       try {
         final profile = await db.rpc('mobile_my_profile');
         final employee = profile is Map ? profile['employee'] : null;
@@ -231,54 +232,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       } catch (_) {
         _canReviewTask = false;
       }
-      final fieldsFuture = _task!['report_flow'] == 'multi_form'
-          ? Future.value(const <Map<String, dynamic>>[])
-          : db
-                .from('task_report_fields')
-                .select(
-                  'id,label,field_key,field_type,is_required,options,sort_order',
-                )
-                .eq('task_id', widget.taskId)
-                .order('sort_order')
-                .then(
-                  (rows) => List<Map<String, dynamic>>.from(rows as List),
-                );
-      // Unified-table tasks use immutable report snapshots and do not have
-      // execution-step rows. Do not query that optional table for them: an
-      // employee may read the task while RLS correctly hides step rows.
-      final stepsFuture = _task!['report_flow'] == 'multi_form'
-          ? Future.value(const <Map<String, dynamic>>[])
-          : db
-                .from('task_execution_steps')
-                .select(
-                  'id,title,instructions,sort_order,is_required,evidence_required,evidence_instructions,completed_at',
-                )
-                .eq('task_id', widget.taskId)
-                .order('sort_order')
-                .then((rows) => List<Map<String, dynamic>>.from(rows as List));
-      final results = await Future.wait<dynamic>([fieldsFuture, stepsFuture]);
-      _fields = List<Map<String, dynamic>>.from(results[0] as List);
-      _steps = List<Map<String, dynamic>>.from(results[1] as List);
+      List<Map<String, dynamic>> mapList(dynamic value) => value is List
+          ? value
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList()
+          : <Map<String, dynamic>>[];
+      _fields = mapList(details['fields']);
+      _steps = mapList(details['steps']);
       _forms = [];
       if (_task!['report_flow'] == 'multi_form') {
-        final snapshots = await db
-            .from('task_report_form_snapshots')
-            .select('id,task_id,title,sort_order,is_required,schema')
-            .eq('task_id', widget.taskId)
-            .order('sort_order')
-            .order('id');
-        final reports = await db
-            .from('task_reports')
-            .select('id,report_form_snapshot_id,values,status,review_note')
-            .eq('task_id', widget.taskId)
-            .order('submitted_at', ascending: false);
-        final drafts = await db
-            .from('task_report_drafts')
-            .select('snapshot_id,values,updated_at')
-            .eq('task_id', widget.taskId)
-            .order('updated_at', ascending: false);
-        final reportRows = List<Map<String, dynamic>>.from(reports);
-        final draftRows = List<Map<String, dynamic>>.from(drafts);
+        final snapshots = mapList(details['snapshots']);
+        final reportRows = mapList(details['reports']);
+        final draftRows = mapList(details['drafts']);
         // Keep a second client-side guard as defense in depth. A report form
         // must never be rendered unless its immutable snapshot belongs to the
         // task currently open, even if a future query or view changes.
@@ -330,6 +296,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           return {
             ...snapshot,
             'schema': schema,
+            'report_id': report?['id'],
             'status': report?['status'],
             'values': report?['values'],
             'review_note': report?['review_note'],
@@ -551,20 +518,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     try {
       final reportFlow = '${_task!['report_flow'] ?? ''}';
       if (reportFlow == 'multi_form') {
-        final reports = await Supabase.instance.client
-            .from('task_reports')
-            .select('id')
-            .eq('task_id', widget.taskId)
-            .eq('status', 'submitted')
-            .order('submitted_at', ascending: false)
-            .limit(1);
-        if (reports.isEmpty) {
+        final submittedForm = _forms.where(
+          (form) => form['status'] == 'submitted' &&
+              '${form['report_id'] ?? ''}'.isNotEmpty,
+        );
+        if (submittedForm.isEmpty) {
           throw Exception('لا يوجد تقرير مرسل للمراجعة لهذه المهمة.');
         }
         await Supabase.instance.client.rpc(
           'mobile_review_task_form_report',
           params: {
-            'p_report_id': reports.first['id'],
+            'p_report_id': submittedForm.first['report_id'],
             'p_decision': isReturn ? 'returned' : 'approved',
             'p_note': note.trim().isEmpty ? null : note.trim(),
           },
