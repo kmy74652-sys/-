@@ -224,7 +224,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           try {
             final dynamicRows = _maps(await _client
                 .from('employee_dynamic_reports')
-                .select('id,template_id,version_id,employee_user_id,role_code,branch_id,report_date,values,status,review_note,created_at,submitted_at')
+                .select('id,template_id,version_id,employee_user_id,role_code,branch_id,report_date,values,status,review_note,created_at,submitted_at,template:report_form_templates(title)')
                 .eq('organization_id', organizationId)
                 .order('submitted_at', ascending: false)
                 .limit(200));
@@ -235,6 +235,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   'employee_name': _employeeNames[row['employee_user_id']?.toString()] ?? 'موظف',
                   'branch_name': 'غير محدد',
                   'answers': row['values'],
+                  'form_title': row['template'] is Map ? row['template']['title'] : null,
                   'created_at': row['created_at'],
                   'submitted_at': row['submitted_at'],
                 }));
@@ -517,17 +518,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Future<void> _savePdf(List<Map<String, dynamic>> rows) async {
-    if (rows.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لا توجد تقارير مطابقة للتصدير.')),
-      );
-      return;
-    }
+  Future<Uint8List?> _buildPdfBytes(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return null;
     final reportTheme = await ReportPdfTheme.load();
-    final document = pw.Document(
-      theme: await ReportPdfTheme.pdfTheme(),
-    );
+    final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     document.addPage(
       pw.MultiPage(
         margin: const pw.EdgeInsets.all(28),
@@ -550,11 +544,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                       children: [
-                        pw.Text(
-                          _pdfSafeText('${index + 1}. ${_label(rows[index])}'),
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
+                        pw.Text(_pdfSafeText('${index + 1}. ${_label(rows[index])}'), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                         if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
                         if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
                         if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
@@ -563,44 +553,55 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             reportPdfIsSignature(entry.value)
                                 ? pw.Directionality(
                                     textDirection: pw.TextDirection.rtl,
-                                    child: pw.Row(
-                                      children: [
-                                        pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
-                                        pw.SizedBox(width: 8),
-                                        pw.Text(
-                                          _pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'),
-                                          textDirection: pw.TextDirection.rtl,
-                                          textAlign: pw.TextAlign.right,
-                                        ),
-                                      ],
-                                    ),
+                                    child: pw.Row(children: [
+                                      pw.Expanded(child: reportPdfSignatureWidget(entry.value)),
+                                      pw.SizedBox(width: 8),
+                                      pw.Text(_pdfSafeText('${_reportFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right),
+                                    ]),
                                   )
-                                : _pdfReportField(
-                                    _reportFieldLabel(rows[index], entry.key),
-                                    _displayValue(entry.value),
-                                  ),
+                                : _pdfReportField(_reportFieldLabel(rows[index], entry.key), _displayValue(entry.value)),
                       ],
                     ),
                   ),
               ],
             ),
           ),
-          ],
-          footer: (context) => reportTheme.footer(context),
+        ],
+        footer: (context) => reportTheme.footer(context),
       ),
     );
-    final bytes = await document.save();
-    final path = await FilePicker.saveFile(
-      dialogTitle: 'حفظ تقارير NEXORA بصيغة PDF',
-      fileName: _pdfFileName(rows),
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-      bytes: bytes,
-    );
-    if (mounted && path != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم حفظ ${rows.length} تقرير في ملف PDF.')),
+    return document.save();
+  }
+
+  Future<void> _savePdf(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد تقارير مطابقة للتصدير.')));
+      return;
+    }
+    try {
+      final bytes = await _buildPdfBytes(rows);
+      if (bytes == null || bytes.isEmpty) throw Exception('pdf_empty');
+      await Printing.layoutPdf(
+        name: _pdfFileName(rows),
+        onLayout: (_) async => bytes,
       );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم فتح معاينة التصدير. اختر حفظ كـ PDF أو الطباعة.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر فتح تصدير PDF داخل التطبيق.')));
+    }
+  }
+
+  Future<void> _sharePdf(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد تقارير مطابقة للمشاركة.')));
+      return;
+    }
+    try {
+      final bytes = await _buildPdfBytes(rows);
+      if (bytes == null || bytes.isEmpty) throw Exception('pdf_empty');
+      await Printing.sharePdf(bytes: bytes, filename: _pdfFileName(rows));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذرت مشاركة ملف PDF.')));
     }
   }
 
@@ -1086,6 +1087,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _submissionValueWidget(Object? raw) {
+    if (reportPdfIsSignature(raw)) {
+      final value = raw is Map ? raw : const <dynamic, dynamic>{};
+      final acknowledged = value['acknowledged'] == true;
+      final signedAt = '${value['signed_at'] ?? ''}'.trim();
+      return Text(
+        acknowledged
+            ? 'تم التوقيع والإقرار${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}'
+            : 'تم التوقيع${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}',
+        textAlign: TextAlign.right,
+      );
+    }
     final items = reportPdfAttachmentItems(raw);
     if (items.isNotEmpty) {
       return Wrap(
@@ -1428,6 +1440,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 onPressed: () => _savePdf(exportRows),
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('تصدير PDF'),
+              ),
+              TextButton.icon(
+                onPressed: () => _sharePdf(exportRows),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('مشاركة PDF'),
               ),
               TextButton.icon(
                 onPressed: () => _copyReports(exportRows),
@@ -1783,10 +1800,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final status = row['status']?.toString() ?? 'غير معروف';
     return Card(
       child: ExpansionTile(
-        title: const Text(
-          'تقرير ديناميكي مرتبط بالقالب',
+        title: Text(
+          (row['form_title']?.toString().trim().isNotEmpty == true)
+              ? row['form_title'].toString()
+              : 'تقرير النموذج',
           textAlign: TextAlign.right,
-          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy),
+          style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
