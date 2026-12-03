@@ -41,6 +41,21 @@ String userErrorMessage(Object error, {String fallback = 'تعذر إكمال ا
   if (text.contains('report_form_version_without_template')) {
     return 'تعذر ربط إصدار التقرير بالقالب المحدد. اختر القالب مرة أخرى.';
   }
+  if (text.contains('consolidated_report_tasks_required')) {
+    return 'حدد مهمة واحدة على الأقل لإنشاء التقرير الموحد.';
+  }
+  if (text.contains('consolidated_report_task_invalid')) {
+    return 'إحدى المهام المحددة لا تخص الموظف المختار أو لم تعد متاحة.';
+  }
+  if (text.contains('consolidated_report_task_already_grouped')) {
+    return 'إحدى المهام مرتبطة مسبقًا بتقرير موحد آخر.';
+  }
+  if (text.contains('consolidated_report_task_has_report')) {
+    return 'لا يمكن نقل مهمة أُرسل تقريرها سابقًا إلى تقرير موحد جديد.';
+  }
+  if (text.contains('consolidated_report_duplicate_tasks')) {
+    return 'لا يمكن تكرار المهمة داخل التقرير الموحد.';
+  }
   if (text.contains('task_role_missing')) {
     return 'حدد الدور الوظيفي للمهمة قبل اختيار قالب التقرير.';
   }
