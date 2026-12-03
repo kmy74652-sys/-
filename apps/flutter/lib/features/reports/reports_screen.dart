@@ -565,62 +565,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     document.addPage(
       pw.MultiPage(
-        margin: const pw.EdgeInsets.all(28),
+        margin: const pw.EdgeInsets.fromLTRB(28, 24, 28, 30),
         build: (context) => [
           reportTheme.header('تقارير الموظفين', status: 'تصدير جماعي'),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 8),
           for (var index = 0; index < rows.length; index++) ...[
-            pw.Partition(
-              child: pw.Directionality(
-                textDirection: pw.TextDirection.rtl,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                  children: [
-                    pw.Container(
-                      padding: const pw.EdgeInsets.all(10),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(color: reportTheme.primary),
-                        borderRadius: pw.BorderRadius.circular(6),
-                      ),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                        children: [
-                          pw.Text(_pdfSafeText('${index + 1}. ${_label(rows[index])}'), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                          if (reportTheme.settings.reportShowEmployee) pw.Text(_pdfSafeText('الموظف: ${_employeeForTask(rows[index])}'), textAlign: pw.TextAlign.right),
-                          if (reportTheme.settings.reportShowExportDate) pw.Text(_pdfSafeText('التاريخ: ${_formattedDate(rows[index]['submitted_at'] ?? rows[index]['report_date'])}'), textAlign: pw.TextAlign.right),
-                          if (reportTheme.settings.reportShowStatus) pw.Text(_pdfSafeText('الحالة: ${_statusLabel(rows[index]['status']?.toString() ?? '')}'), textAlign: pw.TextAlign.right),
-                        ],
-                      ),
-                    ),
-                    if ((rows[index]['values'] ?? rows[index]['answers']) is Map)
-                      for (final entry in ((rows[index]['values'] ?? rows[index]['answers']) as Map).entries)
-                        pw.Container(
-                          padding: const pw.EdgeInsets.fromLTRB(10, 4, 10, 4),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border(
-                              left: pw.BorderSide(color: PdfColor.fromInt(0xFFB8C9D6), width: .5),
-                              right: pw.BorderSide(color: PdfColor.fromInt(0xFFB8C9D6), width: .5),
-                            ),
-                          ),
-                          child: reportPdfIsSignature(entry.value)
-                              ? pw.Column(
-                                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                                  children: [
-                                    pw.Text(_pdfSafeText('${_pdfSubmissionFieldLabel(rows[index], entry.key)}:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                                    pw.Container(
-                                      margin: const pw.EdgeInsets.only(top: 3),
-                                      padding: const pw.EdgeInsets.all(4),
-                                      decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColor.fromInt(0xFFD8E4E0)), borderRadius: pw.BorderRadius.circular(4)),
-                                      child: reportPdfSignatureWidget(entry.value),
-                                    ),
-                                  ],
-                                )
-                              : _pdfSubmissionValue(rows[index], entry.key, entry.value),
-                        ),
-                  ],
-                ),
-              ),
-            ),
+            _pdfReportBlock(rows[index], index + 1, reportTheme),
             pw.SizedBox(height: 12),
           ],
         ],
@@ -629,6 +579,201 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
     return document.save();
   }
+
+  pw.Widget _pdfReportBlock(
+    Map<String, dynamic> row,
+    int number,
+    ReportPdfTheme reportTheme,
+  ) {
+    final rawValues = row['values'] ?? row['answers'];
+    final entries = rawValues is Map ? rawValues.entries.toList() : <MapEntry>[];
+    final content = <pw.Widget>[
+      pw.Container(
+        padding: const pw.EdgeInsets.fromLTRB(11, 9, 11, 8),
+        decoration: pw.BoxDecoration(
+          color: reportTheme.primary,
+          borderRadius: const pw.BorderRadius.only(
+            topLeft: pw.Radius.circular(8),
+            topRight: pw.Radius.circular(8),
+          ),
+        ),
+        child: pw.Row(
+          children: [
+            pw.Container(
+              width: 24,
+              height: 24,
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                borderRadius: pw.BorderRadius.circular(12),
+              ),
+              child: pw.Text(
+                '$number',
+                textDirection: pw.TextDirection.ltr,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  color: reportTheme.primary,
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 8),
+            pw.Expanded(
+              child: pw.Text(
+                _pdfSafeText(_label(row)),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      _pdfReportMetaTable(row, reportTheme),
+    ];
+    final normalFields = <pw.Widget>[];
+    void flushNormalFields() {
+      if (normalFields.isEmpty) return;
+      for (var i = 0; i < normalFields.length; i += 2) {
+        final right = normalFields[i];
+        final left = i + 1 < normalFields.length ? normalFields[i + 1] : pw.SizedBox();
+        content.add(pw.Table(
+          border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .45),
+          columnWidths: const {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)},
+          children: [pw.TableRow(children: [right, left])],
+        ));
+      }
+      normalFields.clear();
+    }
+    for (final entry in entries) {
+      final key = entry.key;
+      final value = entry.value;
+      final meta = _submissionFieldMeta(row, key);
+      if (meta?['field_type'] == 'table' && value is List) {
+        flushNormalFields();
+        content.add(_pdfComplexField(
+          _pdfSubmissionFieldLabel(row, key),
+          _pdfSubmissionTable(row, key, value),
+        ));
+      } else if (reportPdfIsSignature(value)) {
+        flushNormalFields();
+        content.add(_pdfComplexField(
+          _pdfSubmissionFieldLabel(row, key),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(6),
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#FBFCFE'),
+              border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .5),
+              borderRadius: pw.BorderRadius.circular(5),
+            ),
+            child: reportPdfSignatureWidget(value),
+          ),
+        ));
+      } else {
+        normalFields.add(_pdfFieldCell(
+          _pdfSubmissionFieldLabel(row, key),
+          _displayValue(value),
+        ));
+      }
+    }
+    flushNormalFields();
+    if (entries.isEmpty) {
+      content.add(_pdfComplexField('البيانات', _pdfTextBox('لا توجد بيانات مدخلة.')));
+    }
+    return pw.Directionality(
+      textDirection: pw.TextDirection.rtl,
+      child: pw.Container(
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: reportTheme.primary, width: .8),
+          borderRadius: pw.BorderRadius.circular(8),
+        ),
+        child: pw.ClipRRect(
+          horizontalRadius: 8,
+          verticalRadius: 8,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: content,
+          ),
+        ),
+      ),
+    );
+  }
+
+  pw.Widget _pdfReportMetaTable(
+    Map<String, dynamic> row,
+    ReportPdfTheme reportTheme,
+  ) {
+    final items = <List<String>>[
+      if (reportTheme.settings.reportShowEmployee)
+        ['الموظف', _employeeForTask(row)],
+      if (reportTheme.settings.reportShowExportDate)
+        ['التاريخ', _formattedDate(row['submitted_at'] ?? row['report_date'])],
+      if (reportTheme.settings.reportShowStatus)
+        ['الحالة', _statusLabel(row['status']?.toString() ?? '')],
+      if ((row['branch_name']?.toString().trim() ?? '').isNotEmpty)
+        ['الفرع', row['branch_name'].toString()],
+    ];
+    final rows = <pw.TableRow>[];
+    for (var i = 0; i < items.length; i += 2) {
+      rows.add(pw.TableRow(children: [
+        _pdfMetaCell(items[i][0], items[i][1]),
+        i + 1 < items.length ? _pdfMetaCell(items[i + 1][0], items[i + 1][1]) : pw.SizedBox(),
+      ]));
+    }
+    return pw.Table(
+      border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .45),
+      columnWidths: const {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)},
+      children: rows,
+    );
+  }
+
+  pw.Widget _pdfMetaCell(String label, String value) => pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    color: PdfColor.fromHex('#F3F7FC'),
+    child: pw.Row(
+      children: [
+        pw.Expanded(child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5))),
+        pw.SizedBox(width: 5),
+        pw.Text(_pdfSafeText('$label:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
+      ],
+    ),
+  );
+
+  pw.Widget _pdfFieldCell(String label, String value) => pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
+        pw.SizedBox(height: 3),
+        pw.Text(_pdfSafeText(value.trim().isEmpty ? '—' : value), textDirection: _isLeftToRightPdfValue(value) ? pw.TextDirection.ltr : pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+      ],
+    ),
+  );
+
+  pw.Widget _pdfComplexField(String label, pw.Widget child) => pw.Container(
+    padding: const pw.EdgeInsets.all(8),
+    decoration: pw.BoxDecoration(color: PdfColors.white, border: pw.Border(bottom: pw.BorderSide(color: ReportPdfTheme.officialBorder, width: .45))),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
+        pw.SizedBox(height: 5),
+        child,
+      ],
+    ),
+  );
+
+  pw.Widget _pdfTextBox(String value) => pw.Container(
+    padding: const pw.EdgeInsets.all(7),
+    decoration: pw.BoxDecoration(color: PdfColor.fromHex('#FBFCFE'), border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .5), borderRadius: pw.BorderRadius.circular(5)),
+    child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+  );
 
   Future<void> _savePdf(List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) {
@@ -1136,7 +1281,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Map<String, dynamic>? _submissionFieldMeta(Map<String, dynamic> row, Object? key) {
     final versionId = row['version_id']?.toString() ?? '';
-    return _submissionFieldMetaByVersion[versionId]?[key.toString()];
+    final dynamicMeta = _submissionFieldMetaByVersion[versionId]?[key.toString()];
+    if (dynamicMeta != null) return dynamicMeta;
+    final snapshotId = row['report_form_snapshot_id']?.toString() ?? '';
+    final schema = snapshotId.isEmpty ? null : _snapshotsById[snapshotId]?['schema'];
+    if (schema is List) {
+      for (final rawField in schema) {
+        if (rawField is! Map) continue;
+        final field = Map<String, dynamic>.from(rawField);
+        final fieldKey = field['key'] ?? field['field_key'];
+        if ('$fieldKey' == '${key ?? ''}') {
+          return {
+            ...field,
+            'field_type': field['field_type'] ?? field['type'] ?? 'short_text',
+            'config': field['config'] is Map ? field['config'] : <String, dynamic>{},
+          };
+        }
+      }
+    }
+    return null;
   }
 
   Widget _submissionFieldCard(Map<String, dynamic> row, Object? key, Object? value) {
