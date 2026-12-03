@@ -183,19 +183,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     }
   }
 
-  void _addTextRow(List<TextEditingController> list) {
-    widget.onChanged?.call();
-    setState(() => list.add(TextEditingController()));
-  }
-
-  void _removeTextRow(List<TextEditingController> list, int index) {
-    if (list.length == 1) return;
-    widget.onChanged?.call();
-    final controller = list.removeAt(index);
-    controller.dispose();
-    setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
     try {
