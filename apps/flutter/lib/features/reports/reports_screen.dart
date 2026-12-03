@@ -1251,19 +1251,46 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (_submissionAttachmentIsImage(item)) {
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          useSafeArea: true,
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
-              appBar: AppBar(title: Text(name.isEmpty ? 'معاينة الصورة' : name), leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))),
-              body: Center(child: InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة.')))),
+              appBar: AppBar(
+                title: Text(name.isEmpty ? 'معاينة الصورة' : name),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: Center(
+                child: InteractiveViewer(
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    cacheWidth: (MediaQuery.sizeOf(dialogContext).width *
+                            MediaQuery.devicePixelRatioOf(dialogContext) *
+                            2)
+                        .round(),
+                    errorBuilder: (_, __, ___) =>
+                        const Text('تعذر عرض الصورة.'),
+                  ),
+                ),
+              ),
             ),
           ),
         );
       } else if (_submissionAttachmentIsPdf(item)) {
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          useSafeArea: true,
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
-              appBar: AppBar(title: Text(name.isEmpty ? 'معاينة المستند' : name), leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))),
+              appBar: AppBar(
+                title: Text(name.isEmpty ? 'معاينة المستند' : name),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
               body: PdfPreview(canChangeOrientation: false, canChangePageFormat: false, allowPrinting: true, allowSharing: true, pdfFileName: name.isEmpty ? 'attachment.pdf' : name, build: (_) async => bytes),
             ),
           ),
@@ -1271,10 +1298,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       } else {
         await showDialog<void>(
           context: context,
-          builder: (_) => AlertDialog(
+          builder: (dialogContext) => AlertDialog(
             title: const Text('المرفق جاهز'),
             content: Text('تم تحميل الملف داخل التطبيق: ${name.isEmpty ? 'مرفق' : name}\nالحجم: ${bytes.length} بايت', textAlign: TextAlign.right),
-            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق'))],
+            actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('إغلاق'))],
           ),
         );
       }
