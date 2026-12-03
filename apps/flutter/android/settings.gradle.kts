@@ -12,6 +12,10 @@ pluginManagement {
 
     repositories {
         google()
+        // Plugin Portal avoids transient Maven Central rate limits for Gradle plugins.
+        maven { url = uri("https://plugins.gradle.org/m2/") }
+        // Central mirror used as a fallback when Maven Central returns HTTP 429.
+        maven { url = uri("https://maven.aliyun.com/repository/central") }
         mavenCentral()
         gradlePluginPortal()
     }

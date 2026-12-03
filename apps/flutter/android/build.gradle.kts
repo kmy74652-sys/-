@@ -1,6 +1,8 @@
 allprojects {
     repositories {
         google()
+        // Central mirror used as a fallback when Maven Central returns HTTP 429.
+        maven { url = uri("https://maven.aliyun.com/repository/central") }
         mavenCentral()
     }
 }
