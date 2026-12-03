@@ -25,6 +25,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       _description = '',
       _role = 'admin_followup';
   List<Map<String, dynamic>> _templates = [], _fields = [], _employees = [];
+  Map<String, Set<String>> _employeeRoles = {};
   int? _selected;
 
   static const _roles = <String, String>{
@@ -126,16 +127,44 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           .limit(100);
       final employees = await _db
           .from('organization_memberships')
-          .select('user_id,display_name,employee_no')
+          .select('id,user_id,display_name,employee_no')
           .eq('organization_id', org)
           .eq('is_active', true)
           .order('display_name')
           .limit(300);
+      final memberships = _maps(employees);
+      final membershipIds = memberships
+          .map((row) => row['id']?.toString())
+          .whereType<String>()
+          .where((id) => id.isNotEmpty)
+          .toList();
+      final assignments = membershipIds.isEmpty
+          ? <dynamic>[]
+          : await _db
+              .from('role_assignments')
+              .select('membership_id,role_code')
+              .inFilter('membership_id', membershipIds)
+              .limit(1000);
+      final rolesByMembership = <String, Set<String>>{};
+      for (final row in _maps(assignments)) {
+        final membershipId = row['membership_id']?.toString();
+        final role = row['role_code']?.toString();
+        if (membershipId == null || role == null || role.isEmpty) continue;
+        rolesByMembership.putIfAbsent(membershipId, () => <String>{}).add(role);
+      }
+      final rolesByUser = <String, Set<String>>{};
+      for (final row in memberships) {
+        final userId = row['user_id']?.toString();
+        final membershipId = row['id']?.toString();
+        if (userId == null || membershipId == null) continue;
+        rolesByUser[userId] = rolesByMembership[membershipId] ?? <String>{};
+      }
       if (mounted) {
         setState(() {
           _orgId = org;
           _templates = _maps(rows);
-          _employees = _maps(employees);
+          _employees = memberships;
+          _employeeRoles = rolesByUser;
         });
       }
     } catch (e) {
@@ -155,6 +184,23 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }
     if (message.contains('invalid_calculated_report_reference')) {
       return 'الحقل المحسوب يشير إلى حقل غير موجود أو غير رقمي. استخدم مفتاح حقل من نوع رقم أو كمية أو مبلغ.';
+    }
+    if (message.contains('employee_report_role_assignment_invalid')) {
+      return 'لا يمكن إتاحة التقرير لهذا الموظف لأن دوره الوظيفي لا يطابق دور القالب. اختر موظفًا من القائمة المطابقة أو اربطه بالدور أولًا.';
+    }
+    if (message.contains('report_template_role_immutable')) {
+      return 'دور القالب ثابت بعد إنشائه. أنشئ نسخة مستقلة إذا أردت استخدام دور مختلف.';
+    }
+    if (message.contains('report_form_version_requires_approval')) {
+      return 'يجب اعتماد إصدار التقرير أولًا قبل إتاحته للموظف.';
+    }
+    if (message.contains('dynamic_report_already_submitted')) {
+      return 'تم إرسال هذا التقرير مسبقًا ولا يمكن إنشاء تكليف مكرر لنفس الموظف والتاريخ.';
+    }
+    if (message.contains('PostgrestException') ||
+        message.contains('Bad Request') ||
+        message.contains('code:')) {
+      return 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.';
     }
     return message;
   }
@@ -577,6 +623,20 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       setState(() => _error = 'لا يمكن إرسال التقرير؛ أضف حقلًا واحدًا على الأقل ثم احفظه واعتمده.');
       return;
     }
+    final eligibleEmployees = _employees
+        .where(
+          (employee) =>
+              _employeeRoles[employee['user_id']?.toString()]?.contains(_role) ==
+              true,
+        )
+        .toList();
+    if (eligibleEmployees.isEmpty) {
+      setState(
+        () => _error =
+            'لا يوجد موظف مرتبط بدور «${_roles[_role] ?? _role}». اربط الموظف بهذا الدور أولًا ثم أعد الإرسال.',
+      );
+      return;
+    }
     String? employeeId;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -595,7 +655,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     value: null,
                     child: Text('اختر الموظف'),
                   ),
-                  ..._employees.map(
+                  ...eligibleEmployees.map(
                     (e) => DropdownMenuItem(
                       value: e['user_id']?.toString(),
                       child: Text(
