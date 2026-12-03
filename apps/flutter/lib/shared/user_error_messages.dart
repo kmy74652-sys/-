@@ -28,6 +28,22 @@ String userErrorMessage(Object error, {String fallback = 'تعذر إكمال ا
   if (text.contains('dynamic_report_required_field')) {
     return 'أكمل الحقول المطلوبة في التقرير ثم حاول مرة أخرى.';
   }
+  if (text.contains('report_form_version_requires_approval') ||
+      text.contains('report_form_version_required')) {
+    return 'قالب التقرير لا يملك إصدارًا منشورًا ومعتمدًا. اعتمد الإصدار ثم حاول مرة أخرى.';
+  }
+  if (text.contains('report_form_fields_required')) {
+    return 'قالب التقرير المعتمد لا يحتوي على حقول قابلة للتعبئة.';
+  }
+  if (text.contains('report_template_role_mismatch')) {
+    return 'قالب التقرير لا يطابق الدور الوظيفي المحدد للمهمة.';
+  }
+  if (text.contains('report_form_version_without_template')) {
+    return 'تعذر ربط إصدار التقرير بالقالب المحدد. اختر القالب مرة أخرى.';
+  }
+  if (text.contains('task_role_missing')) {
+    return 'حدد الدور الوظيفي للمهمة قبل اختيار قالب التقرير.';
+  }
   if (text.contains('already_approved')) {
     return 'تم اعتماد هذا العنصر ولا يمكن تعديله.';
   }
