@@ -219,6 +219,16 @@ void initializeRouter() {
             ),
           ),
           GoRoute(
+            path: '/admin/task-management',
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const _PermissionGate(
+                permissions: {'tasks.manage'},
+                child: TaskManagementScreen(),
+              ),
+            ),
+          ),
+          GoRoute(
             path: '/admin/unified-task-management',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
