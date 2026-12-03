@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -270,7 +271,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
       'exception': _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
       'report': _reportSelector(),
-      'lists': Column(children: [_editableList('المسؤوليات الأساسية', _responsibilities), const SizedBox(height: 10), _editableList('الصلاحيات وحدود المسؤولية', _authorities), const SizedBox(height: 10), _editableList('التعليمات الإدارية', _instructions)]),
       'kpi': _kpiTable(),
       'notes': _section(store.unifiedLabel('notes'), TextField(controller: _reportNotes, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 3, decoration: const InputDecoration(hintText: 'تعليمات إضافية اختيارية؛ نموذج التقرير يحدده القالب المعتمد'))),
       'approval': _approvalStatus(),
@@ -513,6 +513,23 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              const Expanded(
+                child: Text(
+                  'أنشئ قالبًا جديدًا أو عدّل قالبًا من مصمم التقارير',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+              IconButton(
+                tooltip: 'فتح مصمم التقارير',
+                onPressed: () => context.push('/admin/report-designer'),
+                icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
+              ),
+            ],
+          ),
           DropdownButtonFormField<String>(
             value: _reportMode == 'ready'
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
@@ -522,7 +539,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
-              const DropdownMenuItem(value: 'general', child: Text('تقرير عام مختصر')),
+              const DropdownMenuItem(value: 'general', child: Text('تقرير واحد لكل المهام')),
               if (widget.reports.isEmpty)
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
@@ -550,7 +567,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             _reportMode == 'none'
                 ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
                 : _reportMode == 'general'
-                    ? 'سيُنشئ النظام تقريرًا واحدًا موحّدًا يشمل جميع مهام الجدول: الحالة والنتائج والملاحظات والمرفقات.'
+                    ? 'سيُنشئ النظام تقريرًا واحدًا موحّدًا يشمل جميع مهام الجدول، ويعبئه الموظف مرة واحدة.'
                 : _reportMode == 'ready'
                     ? 'سيستخدم الموظف القالب الجاهز المحدد أعلاه.'
                     : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
@@ -569,8 +586,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   const SizedBox(height: 5),
                   Text('الإصدار ${selected.versionNumber} · ${selected.fieldCount} حقول · ${selected.requiredFieldCount} إلزامية', textAlign: TextAlign.right),
                   const SizedBox(height: 5),
-                  const Text('يمكن معاينة التقرير الخاص بكل مهمة وتعديله قبل الإرسال.', textAlign: TextAlign.right, style: TextStyle(fontSize: 12)),
-                  Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _previewSelectedReport, icon: const Icon(Icons.preview_outlined), label: const Text('معاينة التقرير'))),
+                  const Text('يمكن اختبار القالب ومعاينته، ثم تعديله وإضافة حقول من مصمم التقارير.', textAlign: TextAlign.right, style: TextStyle(fontSize: 12)),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    textDirection: TextDirection.rtl,
+                    spacing: 8,
+                    children: [
+                      TextButton.icon(onPressed: _previewSelectedReport, icon: const Icon(Icons.preview_outlined), label: const Text('اختبار القالب')),
+                      TextButton.icon(onPressed: () => context.push('/admin/report-designer'), icon: const Icon(Icons.add_circle_outline), label: const Text('تعديل وإضافة حقول')),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -1318,9 +1343,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         purpose: _purpose.text.trim(),
         reportNotes: _reportNotes.text.trim(),
         rows: tasks,
-        responsibilities: _responsibilities.map((v) => v.text.trim()).where((v) => v.isNotEmpty).toList(),
-        authorities: _authorities.map((v) => v.text.trim()).where((v) => v.isNotEmpty).toList(),
-        instructions: _instructions.map((v) => v.text.trim()).where((v) => v.isNotEmpty).toList(),
+        responsibilities: const [],
+        authorities: const [],
+        instructions: const [],
         workType: _workType,
         workDays: _days,
         weeklyException: _exception,
@@ -1463,15 +1488,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'purpose': sectionParts(store.unifiedLabel('purpose'), pw.Text(_pdfSafeText(_purpose.text.trim().isEmpty ? 'لا يوجد' : _purpose.text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'hours': sectionParts('مواعيد المهام الرئيسية', pw.Text(_pdfSafeText('نوع الدوام: $_workType   -   الأيام: $_days   -   الفترة الأولى: ${_firstPeriod.text.trim().isEmpty ? 'لا يوجد' : _firstPeriod.text}   -   الاستراحة: ${_breakPeriod.text.trim().isEmpty ? 'لا يوجد' : _breakPeriod.text}   -   الفترة الثانية: ${_secondPeriod.text.trim().isEmpty ? 'لا يوجد' : _secondPeriod.text}   -   الاستثناء: $_exception'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right)),
       'daily': sectionParts('الجدول الزمني اليومي', _pdfScheduleTable(rows)),
-      'lists': [
-        _pdfSectionHeader('التعليمات والإرشادات'),
-        ...listContent('المسؤوليات الأساسية', _responsibilities),
-        pw.SizedBox(height: 7),
-        ...listContent('الصلاحيات وحدود المسؤولية', _authorities),
-        pw.SizedBox(height: 7),
-        ...listContent('التوصيات والتعليمات الإدارية', _instructions),
-        pw.SizedBox(height: 7),
-      ],
       'kpi': sectionParts('المهام حسب الأولوية ومؤشرات القياس', _pdfKpiTable()),
       'approval': [_pdfApprovalCards(), pw.SizedBox(height: 7)],
     };

@@ -1112,34 +1112,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
               children: [
                 if (_error != null) Text(_error!, textAlign: TextAlign.right),
                 if (_busy) const LinearProgressIndicator(),
-                if (!widget.unifiedOnly)
-                  SectionCard(
-                    title: 'إجراءات المهام',
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _busy ? null : () => _saveTask(),
-                          icon: const Icon(Icons.add),
-                          label: const Text('إنشاء مهمة'),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (!widget.unifiedOnly)
-                  Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.library_books_outlined)),
-                      title: const Text('تقرير واحد لكل المهام', textAlign: TextAlign.right),
-                      subtitle: const Text(
-                        'اختر موظفًا وعدة مهام وقالبًا من مصمم التقارير ليعبئ الموظف تقريرًا موحدًا مرة واحدة.',
-                        textAlign: TextAlign.right,
-                      ),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: _busy ? null : _openConsolidatedReportCreator,
-                    ),
-                  ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
