@@ -204,8 +204,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
         true;
     if (!allowed || !mounted) return;
-    if ((path.startsWith('/tasks/') || path == '/admin/unified-tasks') &&
-        context.canPop()) {
+    // Preserve the navigation history for every screen opened with push
+    // (for example, the report designer opened from the task editor). Only
+    // fall back to the route map when there is no previous page to pop.
+    if (context.canPop()) {
       context.pop();
       return;
     }
