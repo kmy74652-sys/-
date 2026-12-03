@@ -493,6 +493,15 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     return null;
   }
 
+  String _columnType(Object? raw) {
+    final type = raw?.toString() ?? 'short_text';
+    return _columnTypes.containsKey(type) ? type : 'short_text';
+  }
+
+  List<String> _columnOptions(Object? raw) => raw is List
+      ? raw.map((value) => value.toString()).toList()
+      : <String>[];
+
   List<Map<String, dynamic>> _tableColumns(Map<String, dynamic> field) {
     final raw = _obj(field['config'])['columns'];
     if (raw is! List) return [];
@@ -508,16 +517,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'validation': <String, dynamic>{},
         };
       final c = _obj(value);
-      final type = (c['type'] ?? c['field_type'] ?? 'short_text').toString();
+      final type = _columnType(c['type'] ?? c['field_type']);
       return <String, dynamic>{
         'key': (c['key'] ?? 'column_${i + 1}').toString(),
         'label': (c['label'] ?? c['name'] ?? c['key'] ?? 'column_${i + 1}')
             .toString(),
-        'type': _columnTypes.containsKey(type) ? type : 'short_text',
+        'type': type,
         'required': c['required'] == true || c['is_required'] == true,
-        'options': c['options'] is List
-            ? (c['options'] as List).map((x) => x.toString()).toList()
-            : <String>[],
+        'options': _columnOptions(c['options']),
         'validation': _obj(c['validation']),
       };
     }).toList();
@@ -991,8 +998,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                                   .toSet(),
                             );
                             setState(() {
-                              _fields.add(f);
-                              _selected = _fields.length - 1;
+                              _fields.insert(0, f);
+                              _selected = 0;
                               _dirty = true;
                             });
                           },
@@ -1514,19 +1521,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     decoration: const InputDecoration(labelText: 'اسم العمود'),
                     onChanged: (v) => update(j, {'label': v}),
                   ),
-                  TextFormField(
-                    key: ValueKey('col_key_${i}_$j'),
-                    initialValue: cols[j]['key'].toString(),
-                    textAlign: TextAlign.right,
-                    decoration: const InputDecoration(
-                      labelText: 'المفتاح (إنجليزي)',
-                    ),
-                    onChanged: (v) => update(j, {'key': v}),
-                  ),
                   DropdownButtonFormField<String>(
-                    value: _columnTypes.containsKey(cols[j]['type'])
-                        ? cols[j]['type']
-                        : 'short_text',
+                    value: _columnType(cols[j]['type']),
                     decoration: const InputDecoration(labelText: 'نوع العمود'),
                     items: _columnTypes.entries
                         .map(
@@ -1547,7 +1543,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   if (cols[j]['type'] == 'select')
                     TextFormField(
                       key: ValueKey('col_options_${i}_$j'),
-                      initialValue: (cols[j]['options'] as List).join('، '),
+                      initialValue: _columnOptions(cols[j]['options']).join('، '),
                       textAlign: TextAlign.right,
                       decoration: const InputDecoration(
                         labelText: 'الخيارات مفصولة بـ ،',
