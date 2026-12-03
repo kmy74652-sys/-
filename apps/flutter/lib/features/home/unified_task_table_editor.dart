@@ -1223,7 +1223,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     return align == 'left' ? TextAlign.left : align == 'center' ? TextAlign.center : TextAlign.right;
   }
 
-  Widget _editableList(String title, List<TextEditingController> list) => _section(title, Column(children: [for (var i = 0; i < list.length; i++) Row(children: [Expanded(child: TextField(controller: list[i], onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, hintText: 'أضف بندًا'))), IconButton(onPressed: () { widget.onChanged?.call(); _removeTextRow(list, i); }, icon: const Icon(Icons.delete_outline))]), Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () { widget.onChanged?.call(); _addTextRow(list); }, icon: const Icon(Icons.add), label: const Text('إضافة بند')))]));
 
   Widget _kpiTable() => _section(
     'مؤشرات تقييم الأداء',
@@ -1426,57 +1425,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final hasExceptionRows = exceptionRows.isNotEmpty;
     final rows = dailyRows;
     final store = AppCustomizer.instance;
-
-    List<pw.Widget> listContent(String title, List<TextEditingController> values) => [
-          pw.Container(
-            width: double.infinity,
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              _pdfSafeText(title),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: ReportPdfTheme.officialNavy,
-              ),
-            ),
-          ),
-          pw.SizedBox(height: 4),
-          ...values.asMap().entries.map(
-                (entry) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Directionality(
-                    textDirection: pw.TextDirection.rtl,
-                    child: pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.SizedBox(
-                          width: 22,
-                          child: pw.Text(
-                            '${entry.key + 1}.',
-                            textDirection: pw.TextDirection.ltr,
-                            textAlign: pw.TextAlign.right,
-                            style: const pw.TextStyle(fontSize: 9),
-                          ),
-                        ),
-                        pw.SizedBox(width: 4),
-                        pw.Expanded(
-                          child: pw.Text(
-                            _pdfSafeText(
-                              entry.value.text.trim().isEmpty
-                                  ? 'لا يوجد'
-                                  : entry.value.text.trim(),
-                            ),
-                            textDirection: pw.TextDirection.rtl,
-                            textAlign: pw.TextAlign.right,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-        ];
 
     List<pw.Widget> sectionParts(String title, pw.Widget child) => [
           _pdfSectionHeader(title),
