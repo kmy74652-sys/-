@@ -100,7 +100,7 @@ class _AlshaeriAppState extends State<AlshaeriApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-    title: 'NEXORA — Smart Business Management',
+    title: 'DOUNHI — Smart Business Management',
     debugShowCheckedModeBanner: false,
     theme: appTheme(),
     routerConfig: appRouter,

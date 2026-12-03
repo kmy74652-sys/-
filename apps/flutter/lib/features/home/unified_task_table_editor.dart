@@ -612,7 +612,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         arabicOrganization: reportTheme.settings.reportCompanyName,
         englishOrganization: reportTheme.settings.reportEnglishCompanyName,
         title: 'التقرير العام المختصر للمهام',
-        footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'NEXORA' : reportTheme.settings.reportFooterText,
+        footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'DOUNHI' : reportTheme.settings.reportFooterText,
       );
       final reportFields = _generalSchemaFor(tasks.first)
           .map((field) => '${field['label'] ?? 'حقل'}${field['required'] == true ? ' (إلزامي)' : ''}')
@@ -1367,7 +1367,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             arabicOrganization: reportTheme.settings.reportCompanyName,
             englishOrganization: reportTheme.settings.reportEnglishCompanyName,
             title: reportTheme.settings.reportUnifiedTitle,
-            footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'NEXORA' : reportTheme.settings.reportFooterText,
+            footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'DOUNHI' : reportTheme.settings.reportFooterText,
           ),
           buildPdf: (texts) => _buildUnifiedPdf(reportTheme, font, boldFont, texts),
         ),

@@ -37,8 +37,8 @@ class NotificationsRuntime {
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
           'alshaeri_notifications',
-          'تنبيهات NEXORA',
-          description: 'تنبيهات المهام داخل NEXORA',
+          'تنبيهات DOUNHI',
+          description: 'تنبيهات المهام داخل DOUNHI',
           importance: Importance.high,
         ),
       );
@@ -83,8 +83,8 @@ class NotificationsRuntime {
       const NotificationDetails(
         android: AndroidNotificationDetails(
           'alshaeri_notifications',
-          'تنبيهات NEXORA',
-          channelDescription: 'تنبيهات المهام داخل NEXORA',
+          'تنبيهات DOUNHI',
+          channelDescription: 'تنبيهات المهام داخل DOUNHI',
           importance: Importance.high,
           priority: Priority.high,
         ),

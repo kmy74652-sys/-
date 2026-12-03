@@ -155,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'NEXORA',
+                      'DOUNHI',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 30,

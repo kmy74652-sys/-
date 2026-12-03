@@ -827,7 +827,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         await Printing.sharePdf(bytes: bytes, filename: _pdfFileName(rows));
       } catch (_) {
         // بعض إصدارات Android لا تتعامل مع اسم ملف عربي في Intent المشاركة.
-        await Printing.sharePdf(bytes: bytes, filename: 'nexora_report.pdf');
+        await Printing.sharePdf(bytes: bytes, filename: 'dounhi_report.pdf');
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذرت مشاركة ملف PDF. حاول مرة أخرى.')));
