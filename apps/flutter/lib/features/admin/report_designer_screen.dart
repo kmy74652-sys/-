@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/user_error_messages.dart';
 
 class ReportDesignerScreen extends StatefulWidget {
   const ReportDesignerScreen({super.key});
@@ -202,7 +203,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         message.contains('code:')) {
       return 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.';
     }
-    return message;
+    return userErrorMessage(e, fallback: 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.');
   }
 
   String _formatTimestamp(Object? raw) {

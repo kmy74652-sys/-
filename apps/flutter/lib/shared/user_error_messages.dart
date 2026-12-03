@@ -1,0 +1,53 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// يحوّل أخطاء الخدمات وقاعدة البيانات إلى رسائل مفهومة للمستخدم.
+/// التفاصيل التقنية لا تُعرض في الواجهة، وتبقى مخصصة للسجل الداخلي فقط.
+String userErrorMessage(Object error, {String fallback = 'تعذر إكمال العملية. حاول مرة أخرى.'}) {
+  final raw = error is PostgrestException
+      ? '${error.code ?? ''} ${error.message} ${error.details ?? ''}'
+      : error.toString();
+  final text = raw.toLowerCase();
+  if (text.contains('not_authenticated') || text.contains('unauthorized') || text.contains('401')) {
+    return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.';
+  }
+  if (text.contains('permission_denied') || text.contains('42501') || text.contains('forbidden') || text.contains('403')) {
+    return 'ليست لديك صلاحية تنفيذ هذا الإجراء.';
+  }
+  if (text.contains('not_found') || text.contains('task_not_found') || text.contains('pgrst116')) {
+    return 'العنصر المطلوب غير موجود أو لم يعد متاحًا.';
+  }
+  if (text.contains('employee_not_active')) {
+    return 'حساب الموظف غير نشط حاليًا.';
+  }
+  if (text.contains('assignment_invalid') || text.contains('role_assignment')) {
+    return 'لا يوجد إسناد صالح لهذا الإجراء على حسابك. تواصل مع الإدارة.';
+  }
+  if (text.contains('dynamic_report_form_not_available')) {
+    return 'نموذج التقرير غير متاح حاليًا أو لم يعد معتمدًا.';
+  }
+  if (text.contains('dynamic_report_required_field')) {
+    return 'أكمل الحقول المطلوبة في التقرير ثم حاول مرة أخرى.';
+  }
+  if (text.contains('already_approved')) {
+    return 'تم اعتماد هذا العنصر ولا يمكن تعديله.';
+  }
+  if (text.contains('already_submitted')) {
+    return 'تم إرسال هذا التقرير مسبقًا ولا يمكن إرساله مرة أخرى.';
+  }
+  if (text.contains('invalid_progress_status')) {
+    return 'لا يمكن تغيير الحالة من المرحلة الحالية. حدّث الشاشة وحاول مرة أخرى.';
+  }
+  if (text.contains('task_report_required')) {
+    return 'أكمل التقرير المطلوب وأرسله قبل إنهاء المهمة.';
+  }
+  if (text.contains('duplicate') || text.contains('23505')) {
+    return 'هذه البيانات موجودة مسبقًا. راجع القيم ثم حاول مرة أخرى.';
+  }
+  if (text.contains('network') || text.contains('socket') || text.contains('timeout') || text.contains('connection')) {
+    return 'تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.';
+  }
+  if (text.contains('pdf_empty')) return 'تعذر إنشاء ملف PDF لأن البيانات فارغة.';
+  if (text.contains('attachment_download_failed')) return 'تعذر تحميل المرفق للمعاينة داخل التطبيق.';
+  if (text.contains('storage') || text.contains('upload')) return 'تعذر رفع المرفق. تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.';
+  return fallback;
+}

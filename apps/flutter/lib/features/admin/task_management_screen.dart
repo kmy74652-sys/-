@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../home/unified_task_table_editor.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 
 class TaskManagementScreen extends StatefulWidget {
@@ -324,7 +325,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       });
     } catch (e) {
       if (mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = userErrorMessage(e, fallback: 'تعذر تحميل بيانات إدارة المهام. تحقق من الاتصال والصلاحيات.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -472,7 +473,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 _message('تم حفظ الجدول الموحد وتحديث المهمة لدى الموظف.');
                 await _load();
               } catch (e) {
-                _message('تعذر حفظ الجدول الموحد: ${e.toString().replaceFirst('Exception: ', '')}');
+                _message('تعذر حفظ الجدول الموحد: ${userErrorMessage(e, fallback: 'تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.')}');
               } finally {
                 if (mounted) setState(() => _busy = false);
               }
@@ -722,7 +723,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       _message(existing == null ? 'تم إنشاء المهمة وإرسالها للموظف.' : 'تم حفظ تعديلات المهمة.');
       await _load();
     } catch (e) {
-      _message('تعذر الحفظ: ${e.toString().replaceFirst('Exception: ', '')}');
+      _message('تعذر الحفظ: ${userErrorMessage(e)}');
     } finally {
       title.dispose();
       for (final card in descriptionCards) {
@@ -767,7 +768,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       _message('تم حذف المهمة من الإدارة ومن حساب الموظف.');
       await _load();
     } catch (e) {
-      _message('تعذر حذف المهمة: ${e.toString().replaceFirst('Exception: ', '')}');
+      _message('تعذر حذف المهمة: ${userErrorMessage(e, fallback: 'تحقق من الصلاحية وحالة المهمة ثم حاول مرة أخرى.')}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -862,7 +863,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       _message(isReturn ? 'تمت إعادة التقرير للموظف.' : 'تم اعتماد التقرير.');
       await _load();
     } catch (e) {
-      _message('تعذر تنفيذ المراجعة: ${e.toString().replaceFirst('Exception: ', '')}');
+      _message('تعذر تنفيذ المراجعة: ${userErrorMessage(e, fallback: 'تحقق من الصلاحية وحالة المهمة ثم حاول مرة أخرى.')}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

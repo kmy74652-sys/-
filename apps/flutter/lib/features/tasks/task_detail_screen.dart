@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/offline_attachment_store.dart';
 import '../../core/offline_queue.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
 
@@ -318,10 +319,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       _error = null;
     } catch (error) {
-      final message = error.toString().replaceFirst('Exception: ', '').trim();
-      _error = message.isEmpty
-          ? 'تعذر تحميل تفاصيل المهمة. تحقق من صلاحيات الحساب والاتصال.'
-          : 'تعذر تحميل تفاصيل المهمة: $message';
+      _error = 'تعذر تحميل تفاصيل المهمة. ${userErrorMessage(error, fallback: 'تحقق من صلاحيات الحساب والاتصال ثم حاول مرة أخرى.')}';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -927,22 +925,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   String _operationError(Object error, String fallback) {
-    final message = error is PostgrestException
-        ? error.message
-        : error.toString().replaceFirst('Exception: ', '').trim();
-    if (message.contains('permission_denied')) {
-      return 'لا تملك صلاحية تنفيذ هذا الإجراء على المهمة.';
-    }
-    if (message.contains('task_not_found')) {
-      return 'المهمة غير موجودة أو لم تعد مسندة إلى حسابك.';
-    }
-    if (message.contains('invalid_progress_status')) {
-      return 'لا يمكن تغيير الحالة من المرحلة الحالية. حدّث الشاشة وحاول مرة أخرى.';
-    }
-    if (message.contains('task_report_required')) {
-      return 'أكمل التقرير المطلوب وأرسله قبل إنهاء المهمة.';
-    }
-    return message.isEmpty ? fallback : '$fallback\n$message';
+    return userErrorMessage(error, fallback: fallback);
   }
 
   Object? _snapshotValue(Map<String, dynamic> field, String snapshotId) {

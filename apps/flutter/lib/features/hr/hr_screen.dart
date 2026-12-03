@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../shared/ui_labels.dart';
+import '../../shared/user_error_messages.dart';
 import '../../core/theme.dart';
 
 class HrScreen extends StatefulWidget {
@@ -156,7 +157,7 @@ class _HrScreenState extends State<HrScreen> {
           !_periods.any((p) => p['id'].toString() == _periodId))
         _periodId = null;
     } catch (e) {
-      _error = e.toString().replaceFirst('Exception: ', '');
+      _error = userErrorMessage(e, fallback: 'تعذر تحميل بيانات الموارد البشرية. تحقق من الاتصال والصلاحيات.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -201,7 +202,7 @@ class _HrScreenState extends State<HrScreen> {
       await _load();
     } catch (e) {
       if (mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = userErrorMessage(e, fallback: 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

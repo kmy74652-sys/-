@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -311,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? 'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم اضغط إعادة المحاولة.'
           : 'تعذر تحديث البيانات بسبب ضعف الاتصال. الأرقام المعروضة من آخر تحديث محفوظ.';
     }
-    return message.replaceFirst('Exception: ', '');
+    return userErrorMessage(error, fallback: 'تعذر تحديث البيانات. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.');
   }
 
   String? _defaultBranch(Map<String, dynamic> profile) {

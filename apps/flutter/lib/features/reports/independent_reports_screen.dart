@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/ui_labels.dart';
 import 'independent_signature_capture.dart';
@@ -160,7 +161,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         }
       }
     } catch (error) {
-      _error = error.toString().replaceFirst('Exception: ', '');
+      _error = userErrorMessage(error, fallback: 'تعذر تحميل التقارير اليومية. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1038,8 +1039,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       setState(() => controller.text = jsonEncode(next));
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذر إضافة المرفق: $error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إضافة المرفق: ${userErrorMessage(error, fallback: 'تحقق من نوع الملف وحجمه ثم حاول مرة أخرى.')}')),
+        );
     }
   }
 

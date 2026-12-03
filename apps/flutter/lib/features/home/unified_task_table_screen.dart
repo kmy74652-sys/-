@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/ui_labels.dart';
 import 'unified_task_table_editor.dart';
 
@@ -1484,7 +1485,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     if (text.contains('invalid_task_priority')) {
       return 'الأولوية غير صالحة';
     }
-    return text.length > 180 ? '${text.substring(0, 180)}…' : text;
+    return userErrorMessage(error, fallback: 'تعذر إرسال المهام. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.');
   }
 
   Future<bool> _confirmDiscardChanges() async {

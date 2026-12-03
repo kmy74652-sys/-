@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
 
@@ -1592,12 +1593,7 @@ class _TasksScreenState extends State<TasksScreen>
       }
     } catch (error) {
       if (!mounted) return;
-      final raw = error.toString();
-      final message = raw.contains('management_role_required')
-          ? 'لا تملك صلاحية تعديل المهام.'
-          : raw.contains('task_not_found')
-          ? 'المهمة غير موجودة أو لم تعد متاحة.'
-          : 'تعذر حفظ التعديل: $raw';
+      final message = 'تعذر حفظ التعديل: ${userErrorMessage(error, fallback: 'تحقق من البيانات والصلاحية ثم حاول مرة أخرى.')}';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }

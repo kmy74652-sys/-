@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/report_pdf_theme.dart';
@@ -665,7 +666,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح معاينة PDF: $error')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر فتح معاينة PDF. حاول مرة أخرى.')));
     }
   }
 
@@ -684,7 +685,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         await Printing.sharePdf(bytes: bytes, filename: 'nexora_report.pdf');
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذرت مشاركة ملف PDF: $error')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذرت مشاركة ملف PDF. حاول مرة أخرى.')));
     }
   }
 
@@ -961,7 +962,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       await _load();
     } catch (error) {
       if (mounted) {
-        setState(() => _submissionError = 'تعذر الترحيل النهائي النيابي: ${error.toString().replaceFirst('Exception: ', '')}');
+        setState(() => _submissionError = 'تعذر الترحيل النهائي النيابي: ${userErrorMessage(error, fallback: 'تحقق من صلاحية التقرير وحالته ثم حاول مرة أخرى.')}');
       }
     } finally {
       if (mounted) setState(() => _saving.remove(id));
@@ -2010,7 +2011,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       )));
       await _load();
     } catch (error) {
-      if (mounted) setState(() => _submissionError = 'تعذر تنفيذ اعتماد التقرير الديناميكي: ${error.toString().replaceFirst('Exception: ', '')}');
+      if (mounted) setState(() => _submissionError = 'تعذر تنفيذ اعتماد التقرير الديناميكي: ${userErrorMessage(error, fallback: 'تحقق من صلاحية التقرير وحالته ثم حاول مرة أخرى.')}');
     } finally {
       if (mounted) setState(() => _saving.remove(id));
     }

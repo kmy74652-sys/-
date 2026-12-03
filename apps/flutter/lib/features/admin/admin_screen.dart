@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/app_shell.dart';
 import '../../core/theme.dart';
 import '../../shared/ui_labels.dart';
+import '../../shared/user_error_messages.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({
@@ -142,7 +143,7 @@ class _AdminScreenState extends State<AdminScreen> {
       });
     } catch (e) {
       if (mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _error = userErrorMessage(e, fallback: 'تعذر تحميل لوحة الإدارة. تحقق من الاتصال والصلاحيات.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

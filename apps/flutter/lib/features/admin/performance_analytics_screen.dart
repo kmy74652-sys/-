@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/ui_labels.dart';
+import '../../shared/user_error_messages.dart';
 
 class PerformanceAnalyticsScreen extends StatefulWidget {
   const PerformanceAnalyticsScreen({super.key});
@@ -383,10 +384,8 @@ class _PerformanceAnalyticsScreenState
     }
   }
 
-  String _errorMessage(Object error) {
-    final text = error.toString().replaceFirst('Exception: ', '');
-    return 'تعذر تحميل مؤشرات الأداء. قد تكون بعض البيانات غير متاحة وفق صلاحيات الحساب (RLS).\n$text';
-  }
+  String _errorMessage(Object error) =>
+      'تعذر تحميل مؤشرات الأداء. ${userErrorMessage(error, fallback: 'تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.')}';
 
   bool _isStandaloneReportTask(Map<String, dynamic> task) {
     final title = _str(task['title']).trim().toLowerCase();

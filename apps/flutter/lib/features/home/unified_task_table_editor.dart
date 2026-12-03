@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
+import '../../shared/user_error_messages.dart';
 
 typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
   UnifiedTaskRowData row,
@@ -664,7 +665,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر تصدير التقرير العام: $error', textAlign: TextAlign.right)),
+          const SnackBar(content: Text('تعذر تصدير التقرير العام. حاول مرة أخرى.', textAlign: TextAlign.right)),
         );
       }
     }
@@ -1345,7 +1346,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       if (mounted) setState(() => _sent = true);
       if (mounted) messenger.showSnackBar(const SnackBar(content: Text('تم حفظ الجدول الموحد وإرساله للموظف بنجاح.', textAlign: TextAlign.right)));
     } catch (error) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text('تعذر إرسال الجدول: $error', textAlign: TextAlign.right)));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text('تعذر إرسال الجدول: ${userErrorMessage(error)}', textAlign: TextAlign.right)));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -1374,7 +1375,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر فتح معاينة PDF: $error', textAlign: TextAlign.right)),
+          const SnackBar(content: Text('تعذر فتح معاينة PDF. حاول مرة أخرى.', textAlign: TextAlign.right)),
         );
       }
     }
