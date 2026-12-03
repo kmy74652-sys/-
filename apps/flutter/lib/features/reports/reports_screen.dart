@@ -667,7 +667,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         content.add(_pdfComplexField(
           _pdfSubmissionFieldLabel(row, key),
           pw.Container(
-            padding: const pw.EdgeInsets.all(6),
+            padding: const pw.EdgeInsets.all(2),
             decoration: pw.BoxDecoration(
               color: PdfColor.fromHex('#FBFCFE'),
               border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .5),
@@ -750,22 +750,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
   pw.Widget _pdfMetaCell(String label, String value) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     color: PdfColor.fromHex('#F3F7FC'),
-    child: pw.Row(
-      children: [
-        pw.Expanded(
-          child: pw.Container(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              _pdfSafeText(value),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: const pw.TextStyle(fontSize: 8.5),
-            ),
-          ),
-        ),
-        pw.SizedBox(width: 5),
-        pw.Text(_pdfSafeText('$label:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
-      ],
+    alignment: pw.Alignment.centerRight,
+    child: pw.Text(
+      _pdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: const pw.TextStyle(fontSize: 8.5),
     ),
   );
 
@@ -1175,12 +1165,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         (value['strokes'] is List ||
             value['signature_attachment_id'] != null ||
             value['signed_at'] != null)) {
-      final signedAt = value['signed_at']?.toString().trim() ?? '';
-      final dateLabel = signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}';
-      final signedLabel = value['acknowledged'] == true
-          ? 'تم التوقيع والموافقة'
-          : 'تم التوقيع';
-      return '$signedLabel$dateLabel';
+      return '';
     }
     if (value is Map || value is List) {
       try {
@@ -1491,16 +1476,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final meta = row == null ? null : _submissionFieldMeta(row, fieldKey);
     if (meta?['field_type'] == 'table' && raw is List) return _submissionTableWidget(row!, fieldKey, raw);
     if (reportPdfIsSignature(raw)) {
-      final value = raw is Map ? raw : const <dynamic, dynamic>{};
-      final acknowledged = value['acknowledged'] == true;
-      final signedAt = '${value['signed_at'] ?? ''}'.trim();
-      return Text(
-        acknowledged
-            ? 'تم التوقيع والإقرار${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}'
-            : 'تم التوقيع${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}',
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.right,
-      );
+      return const SizedBox.shrink();
     }
     final items = reportPdfAttachmentItems(raw);
     if (items.isNotEmpty) {

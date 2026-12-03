@@ -95,16 +95,19 @@ String? _reportPdfSignatureSvg(Object? raw) {
 }
 
 pw.Widget reportPdfSignatureWidget(Object? raw) {
-  final value = _reportPdfSignatureMap(raw);
   final svg = _reportPdfSignatureSvg(raw);
-  final signed = value['acknowledged'] == true ? 'تم التوقيع والموافقة' : 'تم التوقيع';
-  final signedAt = '${value['signed_at'] ?? ''}'.trim();
   return pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
     children: [
-      if (svg != null) pw.SvgImage(svg: svg, width: 170, height: 55, fit: pw.BoxFit.contain),
-      pw.Text(svg == null && !reportPdfIsSignature(raw) ? 'لم يتم التوقيع' : signed, textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
-      if (signedAt.isNotEmpty) pw.Text(reportPdfSafeText(signedAt), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 7)),
+      if (svg != null)
+        pw.SvgImage(svg: svg, width: 105, height: 32, fit: pw.BoxFit.contain)
+      else if (!reportPdfIsSignature(raw))
+        pw.Text(
+          'لم يتم التوقيع',
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: const pw.TextStyle(fontSize: 8),
+        ),
     ],
   );
 }
@@ -236,7 +239,12 @@ class ReportPdfTheme {
 
   pw.Widget _metadataCell(String label, String value) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-    child: pw.Row(children: [pw.Expanded(child: pw.Text(reportPdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8))), pw.SizedBox(width: 5), pw.Text('$label:', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: officialNavy))]),
+    child: pw.Text(
+      reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: const pw.TextStyle(fontSize: 8),
+    ),
   );
 
   pw.Widget sectionHeader(String title) => pw.Container(
