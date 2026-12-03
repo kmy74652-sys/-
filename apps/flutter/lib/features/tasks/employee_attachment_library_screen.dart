@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 
 class EmployeeAttachmentLibraryScreen extends StatefulWidget {
   const EmployeeAttachmentLibraryScreen({super.key});
@@ -96,7 +97,7 @@ class _EmployeeAttachmentLibraryScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = 'تعذر تحميل مكتبة المرفقات. $error';
+        _error = 'تعذر تحميل مكتبة المرفقات. ${userErrorMessage(error, fallback: 'تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.')}';
         _loading = false;
       });
     }

@@ -1672,8 +1672,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذر رفع المرفق: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر رفع المرفق: ${userErrorMessage(e, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}')),
+        );
     }
   }
 
@@ -2077,8 +2078,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         } catch (_) {}
       }
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذر رفع المرفق: $error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر رفع المرفق: ${userErrorMessage(error, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}')),
+        );
     }
   }
 

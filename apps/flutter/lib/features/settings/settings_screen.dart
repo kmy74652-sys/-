@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/user_error_messages.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/organization_branding.dart';
 import '../../shared/ui_labels.dart';
@@ -542,7 +543,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'تعذر حذف سجل نشاط المهام المرتبط بالموظف. طبّق تحديث قاعدة البيانات ثم أعد المحاولة.',
         String value when value.contains('signed_report_immutable') =>
           'تم تجهيز حذف التقارير الموقعة ضمن الحذف النهائي. حدّث التطبيق إلى آخر نسخة ثم أعد المحاولة.',
-        _ => 'تعذر حذف حساب الموظف: ${error.message}',
+        _ => userErrorMessage(
+          error,
+          fallback: 'تعذر حذف حساب الموظف. تحقق من الصلاحية والاتصال ثم حاول مرة أخرى.',
+        ),
       };
       if (mounted) setState(() => _error = message);
     } catch (_) {

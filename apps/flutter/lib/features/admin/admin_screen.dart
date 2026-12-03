@@ -593,9 +593,10 @@ class _AdminScreenState extends State<AdminScreen> {
     } catch (e) {
       if (mounted)
         setState(
-          () => _branchError = e.toString().contains('403')
-              ? 'لا تملك صلاحية إدارة الفروع.'
-              : 'تعذر تنفيذ العملية. تحقق من صلاحية الفرع أو تكرار الكود.',
+          () => _branchError = userErrorMessage(
+            e,
+            fallback: 'تعذر تنفيذ العملية. تحقق من صلاحية الفرع أو تكرار الكود.',
+          ),
         );
     } finally {
       if (mounted) setState(() => _branchBusy = false);
