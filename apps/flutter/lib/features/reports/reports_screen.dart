@@ -1276,7 +1276,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_submissionFieldLabel(row, key), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy)),
+          Text(
+            _submissionFieldLabel(row, key),
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy),
+          ),
           const SizedBox(height: 8),
           _submissionValueWidget(value, row: row, fieldKey: key),
         ],
@@ -1448,6 +1453,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         acknowledged
             ? 'تم التوقيع والإقرار${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}'
             : 'تم التوقيع${signedAt.isEmpty ? '' : ' · ${_displayValue(signedAt)}'}',
+        textDirection: TextDirection.rtl,
         textAlign: TextAlign.right,
       );
     }
@@ -1460,7 +1466,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [for (final item in items) _submissionAttachmentButton(item)],
       );
     }
-    return Text(_structuredSubmissionText(raw), textAlign: TextAlign.right);
+    return Text(
+      _structuredSubmissionText(raw),
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.right,
+    );
   }
 
   Widget _submissionAttachmentButton(Map<String, dynamic> item) {
