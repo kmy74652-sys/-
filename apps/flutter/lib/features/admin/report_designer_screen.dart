@@ -195,6 +195,21 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     if (message.contains('report_form_version_requires_approval')) {
       return 'يجب اعتماد إصدار التقرير أولًا قبل إتاحته للموظف.';
     }
+    if (message.contains('report_form_fields_required')) {
+      return 'لا يمكن إتاحة التقرير لأن الإصدار المعتمد لا يحتوي على حقول محفوظة. افتح المسودة، أضف الحقول، احفظها ثم اعتمدها من جديد.';
+    }
+    if (message.contains('employee_membership_not_found')) {
+      return 'الموظف المختار غير مرتبط بهذه المؤسسة أو تم تعطيل عضويته. حدّث قائمة الموظفين ثم اختر موظفًا نشطًا.';
+    }
+    if (message.contains('report_branch_not_found')) {
+      return 'الفرع المحدد غير موجود أو غير نشط. اختر فرعًا نشطًا ثم حاول مرة أخرى.';
+    }
+    if (message.contains('permission_denied')) {
+      return 'تم اعتماد الإصدار، لكن لا تملك صلاحية إتاحته للموظف. اطلب من صاحب المؤسسة منحك صلاحية إدارة التقارير.';
+    }
+    if (message.contains('not_authenticated')) {
+      return 'انتهت جلسة الدخول. سجّل الدخول من جديد ثم أعد إتاحة التقرير للموظف.';
+    }
     if (message.contains('dynamic_report_already_submitted')) {
       return 'تم إرسال هذا التقرير مسبقًا ولا يمكن إنشاء تكليف مكرر لنفس الموظف والتاريخ.';
     }
@@ -717,7 +732,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       );
       setState(() => _notice = 'تم اعتماد التقرير وإتاحته للموظف داخل قسم التقارير، دون إنشاء مهمة.');
     } catch (e) {
-      setState(() => _error = _message(e));
+      setState(() => _error = 'تم اعتماد الإصدار، لكن تعذرت إتاحته للموظف: ${_message(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
