@@ -1158,37 +1158,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return reportPdfSafeText(value);
   }
 
-  pw.Widget _pdfReportField(String label, String value) {
-    final safeLabel = _pdfSafeText(label);
-    final safeValue = _pdfSafeText(value);
-    final valueDirection = _isLeftToRightPdfValue(safeValue)
-        ? pw.TextDirection.ltr
-        : pw.TextDirection.rtl;
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 2),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(
-            '$safeLabel:',
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-          ),
-          pw.SizedBox(width: 8),
-          pw.Expanded(
-            child: pw.Text(
-              safeValue,
-              textDirection: valueDirection,
-              textAlign: pw.TextAlign.left,
-              style: const pw.TextStyle(fontSize: 9),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _pdfSubmissionFieldLabel(Map<String, dynamic> row, Object? key) {
     final isDynamic = row['_source'] == 'dynamic' || row['version_id'] != null;
     return isDynamic ? _submissionFieldLabel(row, key) : _reportFieldLabel(row, key);
@@ -1241,14 +1210,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
       ],
     );
-  }
-
-  pw.Widget _pdfSubmissionValue(Map<String, dynamic> row, Object? key, Object? value) {
-    final meta = _submissionFieldMeta(row, key);
-    if (meta?['field_type'] == 'table' && value is List) {
-      return _pdfSubmissionTable(row, key, value);
-    }
-    return _pdfReportField(_pdfSubmissionFieldLabel(row, key), _displayValue(value));
   }
 
   String _taskReportFieldLabel(Map<String, dynamic> row, Object? key) {
