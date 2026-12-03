@@ -932,6 +932,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           child: Column(
             children: [
               TextField(
+                textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 maxLength: 160,
                 decoration: const InputDecoration(labelText: 'اسم النموذج'),
@@ -939,6 +940,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               ),
               const SizedBox(height: 8),
               TextField(
+                textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 maxLines: 3,
                 decoration: const InputDecoration(
@@ -952,8 +954,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 decoration: const InputDecoration(labelText: 'الدور الوظيفي'),
                 items: _roles.entries
                     .map(
-                      (e) =>
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      (e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, textDirection: TextDirection.rtl),
+                      ),
                     )
                     .toList(),
                 onChanged: _templateId == null
@@ -1186,6 +1190,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                         setState(() => _selected = expanded ? null : i),
                     child: Text(
                       '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[f['field_type']] ?? f['field_type']}',
+                      textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -1202,10 +1207,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     : 'short_text',
                 decoration: const InputDecoration(labelText: 'نوع الحقل'),
                 items: _types.entries
-                    .map(
-                      (e) =>
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    )
+                        .map(
+                          (e) => DropdownMenuItem(
+                            value: e.key,
+                            child: Text(e.value, textDirection: TextDirection.rtl),
+                          ),
+                        )
                     .toList(),
                 onChanged: (v) => _patchField(i, {'field_type': v}),
               ),
@@ -1215,7 +1222,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     : 'basic',
                 decoration: const InputDecoration(labelText: 'قسم التقرير'),
                 items: _sections.entries
-                    .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                    .map((e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value, textDirection: TextDirection.rtl),
+                        ))
                     .toList(),
                 onChanged: (v) => _patchField(i, {
                   'config': {..._obj(f['config']), 'section': v ?? 'basic'},
@@ -1292,11 +1302,21 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     final options = (field['options'] as List? ?? []).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
     Widget control;
     if (type == 'long_text' || type == 'decision_notes') {
-      control = const TextField(maxLines: 3, enabled: false, decoration: InputDecoration(hintText: 'اكتب التفاصيل هنا...'));
+      control = const TextField(
+        maxLines: 3,
+        enabled: false,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        decoration: InputDecoration(hintText: 'اكتب التفاصيل هنا...'),
+      );
     } else if (type == 'select' || type == 'multiselect') {
       control = InputDecorator(
         decoration: const InputDecoration(border: OutlineInputBorder(), suffixIcon: Icon(Icons.arrow_drop_down)),
-        child: Text(options.isEmpty ? 'اختر من القائمة' : options.take(2).join('، '), textAlign: TextAlign.right),
+        child: Text(
+          options.isEmpty ? 'اختر من القائمة' : options.take(2).join('، '),
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
+        ),
       );
     } else if (type == 'boolean') {
       control = const Row(mainAxisAlignment: MainAxisAlignment.end, children: [Text('لا'), SizedBox(width: 10), Icon(Icons.radio_button_unchecked), SizedBox(width: 18), Text('نعم'), SizedBox(width: 10), Icon(Icons.radio_button_unchecked)]);
@@ -1311,7 +1331,22 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       control = Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(border: Border.all(color: const Color(0xffdce4e8)), borderRadius: BorderRadius.circular(8)),
-        child: Row(children: [for (final column in columns.take(3)) Expanded(child: Padding(padding: const EdgeInsets.all(4), child: Text(column['label'].toString(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))))]),
+        child: Row(
+          children: [
+            for (final column in columns.take(3))
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Text(
+                    column['label'].toString(),
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+          ],
+        ),
       );
     } else if (type == 'datetime') {
       control = const InputDecorator(
@@ -1322,22 +1357,41 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         ),
         child: Text(
           'يُعبّأ تلقائيًا عند فتح التقرير — للقراءة فقط',
+          textDirection: TextDirection.rtl,
           textAlign: TextAlign.right,
         ),
       );
     } else if (type == 'date' || type == 'date_range') {
-      control = const TextField(enabled: false, decoration: InputDecoration(hintText: 'اختر التاريخ', suffixIcon: Icon(Icons.calendar_today_outlined)));
+      control = const TextField(
+        enabled: false,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        decoration: InputDecoration(hintText: 'اختر التاريخ', suffixIcon: Icon(Icons.calendar_today_outlined)),
+      );
     } else if (type == 'calculated' || type == 'system_reference') {
-      control = const InputDecorator(decoration: InputDecoration(border: OutlineInputBorder()), child: Text('يُعبّأ تلقائيًا', textAlign: TextAlign.right));
+      control = const InputDecorator(
+        decoration: InputDecoration(border: OutlineInputBorder()),
+        child: Text('يُعبّأ تلقائيًا', textDirection: TextDirection.rtl, textAlign: TextAlign.right),
+      );
     } else {
-      control = TextField(enabled: false, decoration: InputDecoration(hintText: type == 'short_text' ? 'اكتب هنا...' : 'أدخل القيمة'));
+      control = TextField(
+        enabled: false,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        decoration: InputDecoration(hintText: type == 'short_text' ? 'اكتب هنا...' : 'أدخل القيمة'),
+      );
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xffdce4e8))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('$label$required', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text(
+          '$label$required',
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 6),
         control,
       ]),
@@ -1411,6 +1465,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     padding: const EdgeInsets.only(bottom: 8),
     child: TextFormField(
       initialValue: _fields[i][key]?.toString() ?? '',
+      textDirection: TextDirection.rtl,
       textAlign: TextAlign.right,
       maxLength: key == 'label' ? 200 : null,
       decoration: InputDecoration(labelText: label),
@@ -1466,6 +1521,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 child: TextFormField(
                   key: ValueKey('opt_${i}_$j'),
                   initialValue: options[j],
+                  textDirection: TextDirection.rtl,
                   textAlign: TextAlign.right,
                   decoration: InputDecoration(labelText: 'خيار ${j + 1}'),
                   onChanged: (v) {
@@ -1532,6 +1588,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   TextFormField(
                     key: ValueKey('col_label_${i}_$j'),
                     initialValue: cols[j]['label'].toString(),
+                    textDirection: TextDirection.rtl,
                     textAlign: TextAlign.right,
                     decoration: const InputDecoration(labelText: 'اسم العمود'),
                     onChanged: (v) => update(j, {'label': v}),
@@ -1543,7 +1600,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                         .map(
                           (e) => DropdownMenuItem(
                             value: e.key,
-                            child: Text(e.value),
+                            child: Text(e.value, textDirection: TextDirection.rtl),
                           ),
                         )
                         .toList(),
@@ -1559,6 +1616,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     TextFormField(
                       key: ValueKey('col_options_${i}_$j'),
                       initialValue: _columnOptions(cols[j]['options']).join('، '),
+                      textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
                       decoration: const InputDecoration(
                         labelText: 'الخيارات مفصولة بـ ،',
