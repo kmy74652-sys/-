@@ -127,7 +127,7 @@ class _PerformanceAnalyticsScreenState
         db
             .from('tasks')
             .select(
-              'id,title,description,assigned_to,position_code,branch_id,priority,status,due_at,updated_at,assigned_at,received_at,opened_at,report_required',
+              'id,title,description,assigned_to,position_code,branch_id,priority,status,due_at,updated_at,assigned_at,received_at,opened_at,report_required,report_form_snapshot_id',
             )
             .isFilter('deleted_at', null)
             .order('due_at')
@@ -170,14 +170,21 @@ class _PerformanceAnalyticsScreenState
       final roleReports = _rows(results[5]);
       final formReports = _rows(results[6]);
       if (!mounted || token != _loadToken) return;
-      final unifiedTaskIds = tasks
+      // Legacy report-designer rows are retained for history, but they are
+      // not operational tasks. Keep their standalone reports in the report
+      // counters below while excluding the rows from task totals and task
+      // reports, matching the employee task list and home dashboard.
+      final operationalTasks = tasks
+          .where((task) => !_isStandaloneReportTask(task))
+          .toList();
+      final unifiedTaskIds = operationalTasks
           .where(_isUnifiedTask)
           .map((task) => _str(task['id']))
           .where((id) => id.isNotEmpty)
           .toSet();
       final evaluationTasks = _taskSource == 'unified'
-          ? tasks.where(_isUnifiedTask).toList()
-          : tasks;
+          ? operationalTasks.where(_isUnifiedTask).toList()
+          : operationalTasks;
       final branchNames = <String, String>{
         for (final branch in branchRows)
           if (branch['id'] != null)
@@ -194,7 +201,7 @@ class _PerformanceAnalyticsScreenState
         primary.putIfAbsent(_str(member['user_id']), () => assignment);
       }
       final taskById = <String, Map<String, dynamic>>{
-        for (final task in tasks) _str(task['id']): task,
+        for (final task in operationalTasks) _str(task['id']): task,
       };
       final reportCounts = <String, int>{};
       final approvedReportCounts = <String, int>{};
@@ -379,6 +386,21 @@ class _PerformanceAnalyticsScreenState
   String _errorMessage(Object error) {
     final text = error.toString().replaceFirst('Exception: ', '');
     return 'تعذر تحميل مؤشرات الأداء. قد تكون بعض البيانات غير متاحة وفق صلاحيات الحساب (RLS).\n$text';
+  }
+
+  bool _isStandaloneReportTask(Map<String, dynamic> task) {
+    final title = _str(task['title']).trim().toLowerCase();
+    final description = _str(task['description']).trim();
+    if (description.contains('الجدول الموحد الرسمي:') ||
+        title.startsWith('الجدول الموحد -')) {
+      return false;
+    }
+    return title.startsWith('تقرير') ||
+        title.startsWith('report') ||
+        (task['report_required'] == true &&
+            task['report_form_snapshot_id'] == null &&
+            (description.contains('يرجى تعبئة التقرير') ||
+                description.startsWith('التقرير المطلوب:')));
   }
 
   bool _isUnifiedTask(Map<String, dynamic> task) {
