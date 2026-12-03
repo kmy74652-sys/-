@@ -131,7 +131,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         for (final row in (rows as List).whereType<Map>()) {
           final formId = row['form_id'].toString();
           final existing = _submissions[formId];
-          if (existing == null || existing['status'] == 'draft') {
+          // التقرير الديناميكي هو المصدر الأساسي. لا تستبدل مسودته بسجل
+          // قديم من report_submissions عند إعادة تحميل الشاشة.
+          if (existing == null) {
             _submissions[formId] = Map<String, dynamic>.from(row);
           }
         }
@@ -214,21 +216,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     try {
       final current = _submissions[form.id];
       if (!submit && form.versionId != null) {
-        await _client.rpc('save_my_dynamic_report_draft', params: {
-          'p_template_id': form.id,
-          'p_version_id': form.versionId,
-          'p_report_date': _today,
-          'p_values': answers,
-          'p_branch_id': _branchId,
-        });
+        await _saveDynamicReport('save_my_dynamic_report_draft', form, answers);
       } else if (submit && form.versionId != null) {
-        await _client.rpc('submit_my_dynamic_report', params: {
-          'p_template_id': form.id,
-          'p_version_id': form.versionId,
-          'p_report_date': _today,
-          'p_values': answers,
-          'p_branch_id': _branchId,
-        });
+        await _saveDynamicReport('submit_my_dynamic_report', form, answers);
       } else if (current == null) {
         await _client.from('report_submissions').insert({
           'form_id': form.id,
@@ -251,14 +241,61 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               : 'تم الترحيل غير النهائي. يمكنك مواصلة التعديل قبل الترحيل النهائي.',
         );
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         setState(
-          () => _error = 'تعذر حفظ التقرير. تحقق من الاتصال وصلاحية النموذج ثم حاول مجددًا.',
+          () => _error = _friendlySaveError(error),
         );
     } finally {
       if (mounted) setState(() => _busy = null);
     }
+  }
+
+  Future<void> _saveDynamicReport(
+    String function,
+    _ReportForm form,
+    Map<String, dynamic> answers,
+  ) async {
+    final params = {
+      'p_template_id': form.id,
+      'p_version_id': form.versionId,
+      'p_report_date': _today,
+      'p_values': answers,
+      'p_branch_id': _branchId,
+    };
+    try {
+      await _client.rpc(function, params: params);
+    } on PostgrestException catch (error) {
+      final text = '${error.code ?? ''} ${error.message}'.toLowerCase();
+      if (!(text.contains('assignment_invalid') ||
+          text.contains('role_assignment') ||
+          text.contains('branch'))) {
+        rethrow;
+      }
+      await _client.rpc(function, params: {...params, 'p_branch_id': null});
+    }
+  }
+
+  String _friendlySaveError(Object error) {
+    final text = error is PostgrestException
+        ? '${error.code ?? ''} ${error.message}'.toLowerCase()
+        : error.toString().toLowerCase();
+    if (text.contains('not_authenticated') || text.contains('28000')) {
+      return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.';
+    }
+    if (text.contains('dynamic_report_form_not_available')) {
+      return 'نموذج التقرير غير متاح حاليًا أو لم يعد معتمدًا.';
+    }
+    if (text.contains('assignment_invalid') || text.contains('role_assignment')) {
+      return 'لا يوجد إسناد صالح لهذا التقرير على حسابك. تواصل مع الإدارة.';
+    }
+    if (text.contains('already_approved')) {
+      return 'تم اعتماد هذا التقرير ولا يمكن تعديله.';
+    }
+    if (text.contains('permission') || text.contains('42501')) {
+      return 'ليست لديك صلاحية حفظ هذا التقرير.';
+    }
+    return 'تعذر حفظ التقرير حاليًا. تحقق من الاتصال ثم حاول مجددًا.';
   }
 
   dynamic _parse(String type, String raw) {
@@ -382,7 +419,12 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                8,
+                12,
+                24 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
               children: [
                 const Text(
                   'التقارير اليومية',
@@ -418,7 +460,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         ? _employeeName
         : '$_employeeName · $_employeeNo';
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       decoration: BoxDecoration(
         color: AppColors.canvas,
         border: Border.all(color: AppColors.navy.withOpacity(.18)),
@@ -433,15 +475,21 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             softWrap: true,
             style: const TextStyle(
               color: AppColors.navy,
-              fontSize: 17,
+              fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
           ),
           if (form.description.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(form.description, textAlign: TextAlign.right, softWrap: true),
+            const SizedBox(height: 2),
+            Text(
+              form.description,
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 5),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 6,
@@ -642,6 +690,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       controller: controller,
       enabled: !locked,
       textAlign: TextAlign.right,
+      scrollPadding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 120,
+      ),
       maxLines: field.longText ? 4 : 1,
       keyboardType:
           const {
@@ -857,6 +908,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       child: TextFormField(
         enabled: !locked,
         textAlign: TextAlign.right,
+        scrollPadding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom + 120,
+        ),
         initialValue: value,
         keyboardType:
             const {'integer', 'decimal', 'quantity', 'money'}.contains(type)
