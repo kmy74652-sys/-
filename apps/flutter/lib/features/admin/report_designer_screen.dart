@@ -145,7 +145,19 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }
   }
 
-  String _message(Object e) => e.toString().replaceFirst('Exception: ', '');
+  String _message(Object e) {
+    final message = e.toString().replaceFirst('Exception: ', '');
+    if (message.contains('invalid_calculated_report_formula')) {
+      final label = message.split('invalid_calculated_report_formula:').last.trim();
+      return label.isEmpty
+          ? 'صيغة الحقل المحسوب غير صحيحة. استخدم مثلًا: sum(quantity) أو difference(total,paid).'
+          : 'صيغة الحقل المحسوب «$label» غير صحيحة. استخدم مثلًا: sum(quantity) أو difference(total,paid).';
+    }
+    if (message.contains('invalid_calculated_report_reference')) {
+      return 'الحقل المحسوب يشير إلى حقل غير موجود أو غير رقمي. استخدم مفتاح حقل من نوع رقم أو كمية أو مبلغ.';
+    }
+    return message;
+  }
 
   String _formatTimestamp(Object? raw) {
     final parsed = DateTime.tryParse(raw?.toString() ?? '');
@@ -413,6 +425,21 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   co.any((x) => x.trim().isEmpty) ||
                   co.toSet().length != co.length))
             return 'تحقق من خيارات عمود «${c['label']}».';
+        }
+      }
+      if (type == 'calculated') {
+        final formula = _obj(f['config'])['formula']?.toString().trim() ?? '';
+        if (formula.isEmpty) {
+          return 'أدخل صيغة للحقل المحسوب «$label». مثال: sum(quantity).';
+        }
+        if (formula.length > 2048) {
+          return 'صيغة الحقل المحسوب «$label» طويلة جدًا.';
+        }
+        final supported = RegExp(
+          r'^(sum_rows\([^.)]{1,64}\.[^)]{1,128}\)|sum\([a-z][a-z0-9_]{0,63}\)|difference\([a-z][a-z0-9_]{0,63},\s*[a-z][a-z0-9_]{0,63}\)|[+\-*/(){}\s_a-z0-9]+)$',
+        ).hasMatch(formula);
+        if (!supported) {
+          return 'صيغة «$label» غير مدعومة. استخدم sum(...) أو difference(...) أو عملية حسابية بين مفاتيح الحقول.';
         }
       }
     }
@@ -1120,6 +1147,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               if (['select', 'multiselect'].contains(f['field_type']))
                 _optionsEditor(i),
               if (f['field_type'] == 'table') _columnsEditor(i),
+              if (f['field_type'] == 'calculated') _formulaEditor(i),
             ],
           ],
         ),
@@ -1306,6 +1334,40 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       onChanged: (v) => _patchField(i, {key: v}),
     ),
   );
+
+  Widget _formulaEditor(int i) {
+    final config = _obj(_fields[i]['config']);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            key: ValueKey('formula_${_fields[i]['field_key']}'),
+            initialValue: config['formula']?.toString() ?? '',
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.left,
+            decoration: const InputDecoration(
+              labelText: 'الصيغة الحسابية',
+              hintText: 'مثال: difference(total,paid)',
+              helperText: 'أمثلة: sum(quantity) · difference(total,paid) · sum_rows(items.amount)',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (value) => _patchField(i, {
+              'config': {...config, 'formula': value},
+            }),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'استخدم مفاتيح الحقول الإنجليزية الرقمية (رقم صحيح أو كمية أو مبلغ)، وليس اسم الحقل العربي.',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _optionsEditor(int i) {
     final options = (_fields[i]['options'] as List? ?? [])
         .map((e) => e.toString())
