@@ -516,15 +516,10 @@ class _PerformanceAnalyticsScreenState
   );
 
   Widget _ledgerFilters() => SectionCard(
-    title: 'سجل المهام حسب الموظف والفترة',
+    title: 'الفلاتر',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'اختر موظفًا وفترة زمنية لقراءة ما أُنجز وما لم يُنجز.',
-          textAlign: TextAlign.right,
-        ),
-        const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: _taskSource,
           isExpanded: true,
@@ -548,15 +543,7 @@ class _PerformanceAnalyticsScreenState
             _load();
           },
         ),
-        const SizedBox(height: 6),
-        Text(
-          _taskSource == 'unified'
-              ? 'يتم احتساب الإنجاز والتأخير والتقارير المرتبطة بمهام الجدول الموحد فقط.'
-              : 'يتم احتساب جميع المهام والتقارير العامة المتاحة لصلاحيات الحساب في تقييم شامل.',
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontSize: 12, color: AppColors.muted),
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           value: _employeeOptions.containsKey(_employeeFilter)
               ? _employeeFilter
@@ -605,7 +592,7 @@ class _PerformanceAnalyticsScreenState
                 _load();
               },
               icon: const Icon(Icons.clear),
-              label: const Text('مسح كشف الفترة والموظف'),
+              label: const Text('مسح الفلاتر'),
             ),
           ),
       ],
@@ -651,11 +638,18 @@ class _PerformanceAnalyticsScreenState
       ('returned', 'معادة للتعديل', Colors.red),
     ];
     final total = items.fold<int>(0, (sum, item) => sum + (_reportStatusCounts[item.$1] ?? 0));
-    return SectionCard(
-      title: 'حالة التقارير',
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8E5)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const Text('التقارير', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+          const SizedBox(height: 8),
           for (final item in items) _reportBar(item.$2, _reportStatusCounts[item.$1] ?? 0, total, item.$3),
           if (total == 0) const Text('لا توجد تقارير مرسلة حتى الآن.', textAlign: TextAlign.right),
         ],
@@ -731,16 +725,10 @@ class _PerformanceAnalyticsScreenState
         : 'تتطلب بيانات متعددة للمقارنة';
 
     return SectionCard(
-      title: 'التقييم الموحد للمهام والتقارير',
+      title: 'التقييم الشامل',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'نسبة موحدة تجمع إنجاز المهام واعتماد التقارير وفق الفلاتر الحالية.',
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontSize: 12, color: AppColors.muted),
-          ),
-          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -907,7 +895,7 @@ class _PerformanceAnalyticsScreenState
   );
 
   Widget _branchCards() => SectionCard(
-    title: 'الأداء حسب الفرع',
+    title: 'الفروع',
     child: _branches.isEmpty
         ? const Text(
             'لا توجد بيانات فروع مرتبطة بالموظفين ذوي النشاط.',
@@ -974,7 +962,7 @@ class _PerformanceAnalyticsScreenState
   );
 
   Widget _employeeSection() => SectionCard(
-    title: 'ترتيب الموظفين',
+    title: 'الموظفون',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
