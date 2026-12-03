@@ -1177,7 +1177,15 @@ class _ReportField {
       'signature',
     }.contains(map['type']),
     options: (map['options'] is List ? map['options'] as List : const [])
-        .map((value) => value.toString())
+        .map((value) {
+          if (value is Map) {
+            return (value['value'] ?? value['label'] ?? value['name'] ?? '')
+                .toString()
+                .trim();
+          }
+          return value.toString().trim();
+        })
+        .where((value) => value.isNotEmpty)
         .toList(),
     config: map['config'] is Map
         ? Map<String, dynamic>.from(map['config'] as Map)
