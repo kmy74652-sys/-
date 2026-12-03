@@ -902,62 +902,36 @@ class _PerformanceAnalyticsScreenState
             textAlign: TextAlign.right,
           )
         : Column(
-            children: _branches
-                .map(
-                  (branch) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAF9),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  branch.name,
-                                  textAlign: TextAlign.right,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${branch.rate.toStringAsFixed(0)}%',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.green,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 7),
-                          LinearProgressIndicator(
-                            value: branch.rate / 100,
-                            minHeight: 6,
-                            color: AppColors.green,
-                            backgroundColor: const Color(0xFFDDE8E4),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${branch.staff} موظف · ${branch.done}/${branch.required} مهمة مكتملة · أولوية عالية ${branch.highDone}/${branch.highRequired}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                        ],
-                      ),
+            children: [
+              for (var index = 0; index < _branches.length; index++) ...[
+                if (index > 0) const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    _branches[index].name,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    '${_branches[index].staff} موظف · ${_branches[index].done}/${_branches[index].required} مهمة · أولوية عالية ${_branches[index].highDone}/${_branches[index].highRequired}',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                  ),
+                  trailing: Text(
+                    '${_branches[index].rate.toStringAsFixed(0)}%',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.green,
                     ),
                   ),
-                )
-                .toList(),
+                ),
+              ],
+            ],
           ),
   );
 
@@ -1029,12 +1003,14 @@ class _PerformanceAnalyticsScreenState
     ),
   );
 
-  Widget _employeeTile(int rank, _Employee employee) => Card(
-    margin: const EdgeInsets.only(bottom: 7),
-    child: ListTile(
+  Widget _employeeTile(int rank, _Employee employee) => Column(
+    children: [
+      ListTile(
       onTap: () => _showEmployee(employee),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
       leading: CircleAvatar(
+        radius: 16,
         backgroundColor: const Color(0xFFE7F2ED),
         child: Text(
           '$rank',
@@ -1047,16 +1023,21 @@ class _PerformanceAnalyticsScreenState
       title: Text(
         employee.name,
         textAlign: TextAlign.right,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       subtitle: Text(
-        '${employee.roleName} · ${employee.branchName}\nإنجاز ${employee.rate.toStringAsFixed(0)}% · أولوية عالية ${employee.highRate.toStringAsFixed(0)}% · متأخرة ${employee.delayed} · تقارير ${employee.reports}',
+        '${employee.roleName} · ${employee.branchName}  |  ${employee.rate.toStringAsFixed(0)}% إنجاز · ${employee.delayed} متأخرة · ${employee.reports} تقارير',
         textAlign: TextAlign.right,
-        style: const TextStyle(height: 1.5),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 11, color: AppColors.muted),
       ),
       trailing: const Icon(Icons.chevron_left),
-      isThreeLine: true,
-    ),
+      ),
+      const Divider(height: 1),
+    ],
   );
 
   void _showEmployee(_Employee employee) => showModalBottomSheet<void>(
