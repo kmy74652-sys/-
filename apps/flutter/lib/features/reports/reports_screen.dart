@@ -645,7 +645,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         content.add(pw.Table(
           border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .45),
           columnWidths: const {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)},
-          children: [pw.TableRow(children: [right, left])],
+          // PDF tables paint children from left to right. The first report
+          // field must therefore be the visual right-hand field in Arabic.
+          children: [pw.TableRow(children: [left, right])],
         ));
       }
       normalFields.clear();
@@ -1221,34 +1223,37 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ? columns.map((column) => '${column['key'] ?? column['field_key'] ?? ''}').where((key) => key.isNotEmpty).toList()
         : rows.expand((item) => item.keys.map((key) => '$key')).toSet().toList();
     if (keys.isEmpty) return pw.Text('لا توجد صفوف قابلة للعرض.', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right);
-    return pw.Table(
-      border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .5),
-      children: [
-        pw.TableRow(
-          decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
-          children: [
-            for (final key in keys)
-              pw.Padding(
-                padding: const pw.EdgeInsets.all(4),
-                child: pw.Text(_pdfSafeText(_pdfColumnLabel(key, columns)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
-              ),
-          ],
-        ),
-        for (final item in rows)
+    return pw.Directionality(
+      textDirection: pw.TextDirection.rtl,
+      child: pw.Table(
+        border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .5),
+        children: [
           pw.TableRow(
+            decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
             children: [
-              for (final key in keys)
+              for (final key in keys.reversed)
                 pw.Padding(
-                padding: const pw.EdgeInsets.all(4),
-                  child: pw.Container(
-                    width: double.infinity,
-                    alignment: pw.Alignment.centerRight,
-                    child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
-                  ),
+                  padding: const pw.EdgeInsets.all(4),
+                  child: pw.Text(_pdfSafeText(_pdfColumnLabel(key, columns)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
                 ),
             ],
           ),
-      ],
+          for (final item in rows)
+            pw.TableRow(
+              children: [
+                for (final key in keys.reversed)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(4),
+                    child: pw.Container(
+                      width: double.infinity,
+                      alignment: pw.Alignment.centerRight,
+                      child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 
