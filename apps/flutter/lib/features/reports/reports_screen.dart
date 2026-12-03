@@ -708,21 +708,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
     Map<String, dynamic> row,
     ReportPdfTheme reportTheme,
   ) {
-    final items = <List<String>>[
+    // The PDF table is laid out left-to-right by the PDF engine even inside
+    // Directionality. Build each visual row in reverse order so the right
+    // column is always: employee/status, while the left column is:
+    // date/branch. This matches the Arabic report reading order.
+    final rightColumn = <List<String>>[
       if (reportTheme.settings.reportShowEmployee)
         ['الموظف', _employeeForTask(row)],
-      if (reportTheme.settings.reportShowExportDate)
-        ['التاريخ', _formattedDate(row['submitted_at'] ?? row['report_date'])],
       if (reportTheme.settings.reportShowStatus)
         ['الحالة', _statusLabel(row['status']?.toString() ?? '')],
+    ];
+    final leftColumn = <List<String>>[
+      if (reportTheme.settings.reportShowExportDate)
+        ['التاريخ', _formattedDate(row['submitted_at'] ?? row['report_date'])],
       if ((row['branch_name']?.toString().trim() ?? '').isNotEmpty)
         ['الفرع', row['branch_name'].toString()],
     ];
+    final rowCount = rightColumn.length > leftColumn.length
+        ? rightColumn.length
+        : leftColumn.length;
     final rows = <pw.TableRow>[];
-    for (var i = 0; i < items.length; i += 2) {
+    for (var i = 0; i < rowCount; i++) {
       rows.add(pw.TableRow(children: [
-        _pdfMetaCell(items[i][0], items[i][1]),
-        i + 1 < items.length ? _pdfMetaCell(items[i + 1][0], items[i + 1][1]) : pw.SizedBox(),
+        i < leftColumn.length
+            ? _pdfMetaCell(leftColumn[i][0], leftColumn[i][1])
+            : pw.SizedBox(),
+        i < rightColumn.length
+            ? _pdfMetaCell(rightColumn[i][0], rightColumn[i][1])
+            : pw.SizedBox(),
       ]));
     }
     return pw.Table(
