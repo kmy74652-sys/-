@@ -737,7 +737,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
     color: PdfColor.fromHex('#F3F7FC'),
     child: pw.Row(
       children: [
-        pw.Expanded(child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5))),
+        pw.Expanded(
+          child: pw.Container(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              _pdfSafeText(value),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 8.5),
+            ),
+          ),
+        ),
         pw.SizedBox(width: 5),
         pw.Text(_pdfSafeText('$label:'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
       ],
@@ -751,7 +761,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
       children: [
         pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
         pw.SizedBox(height: 3),
-        pw.Text(_pdfSafeText(value.trim().isEmpty ? '—' : value), textDirection: _isLeftToRightPdfValue(value) ? pw.TextDirection.ltr : pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+        pw.Container(
+          width: double.infinity,
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            _pdfSafeText(value.trim().isEmpty ? '—' : value),
+            textDirection: _isLeftToRightPdfValue(value) ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+        ),
       ],
     ),
   );
@@ -772,7 +791,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   pw.Widget _pdfTextBox(String value) => pw.Container(
     padding: const pw.EdgeInsets.all(7),
     decoration: pw.BoxDecoration(color: PdfColor.fromHex('#FBFCFE'), border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .5), borderRadius: pw.BorderRadius.circular(5)),
-    child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+    child: pw.Container(
+      width: double.infinity,
+      alignment: pw.Alignment.centerRight,
+      child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+    ),
   );
 
   Future<void> _savePdf(List<Map<String, dynamic>> rows) async {
@@ -1203,8 +1226,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
             children: [
               for (final key in keys)
                 pw.Padding(
-                  padding: const pw.EdgeInsets.all(4),
-                  child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
+                padding: const pw.EdgeInsets.all(4),
+                  child: pw.Container(
+                    width: double.infinity,
+                    alignment: pw.Alignment.centerRight,
+                    child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
+                  ),
                 ),
             ],
           ),
