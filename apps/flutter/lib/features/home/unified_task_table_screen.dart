@@ -577,13 +577,20 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     if (organizationId == null) return;
     final existingCount = _selectedEmployeeTasks.length;
     final addingRows = draft.rows.length > existingCount;
+    final memberTaskIds = <String>[];
     for (var index = 0;
         index < _selectedEmployeeTasks.length && index < draft.rows.length;
         index++) {
       final task = _selectedEmployeeTasks[index];
       final row = draft.rows[index];
+      final taskId = _text(task['id']);
+      if (draft.reportMode == 'general' &&
+          taskId.isNotEmpty &&
+          !memberTaskIds.contains(taskId)) {
+        memberTaskIds.add(taskId);
+      }
       await _updateUnifiedTask(
-        taskId: '${task['id']}',
+        taskId: taskId,
         organizationId: organizationId,
         title: _dispatchTitle(row.task),
         description: _descriptionForRow(draft, row),
@@ -599,7 +606,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       // عند إضافة صف جديد، يبقى تقرير كل مهمة سابقة ثابتًا. إعداد التقرير
       // المختار في المحرر يخص الصف الجديد فقط، أما عند تعديل جدول قائم دون
       // إضافة صفوف فنحدّث تقرير المهمة المحددة كما هو متوقع من زر (+).
-      if (!addingRows) {
+      if (!addingRows && draft.reportMode != 'general') {
         await _updateTaskReportConfiguration(task['id'], draft, row);
       }
     }
@@ -619,9 +626,46 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                         .map((field) => <String, dynamic>{...field})
                         .toList(),
           },
-          // لا ننشئ تقريرًا عامًا ثانيًا عند إضافة صفوف إلى جدول قائم.
-          reportMode: draft.reportMode == 'general' ? 'auto' : draft.reportMode,
+          // تُنشأ الصفوف الجديدة بلا تقارير منفصلة، ثم يربطها تقرير واحد
+          // بجميع الصفوف الموجودة في المجموعة.
+          reportMode: draft.reportMode == 'general' ? 'none' : draft.reportMode,
         ),
+      );
+      if (draft.reportMode == 'general') {
+        final userId = draft.employeeUserId;
+        final roleCode = _roleCode(draft.role);
+        for (final row in newRows) {
+          final dispatchKey = _stableDispatchKey(
+            organizationId: organizationId,
+            userId: userId,
+            branchId: draft.branchId ?? _defaultBranchId ?? '',
+            roleCode: roleCode,
+            startDate: draft.startDate,
+            reportVersionId: '',
+            row: row,
+          );
+          final taskId = await _dispatchTaskId(dispatchKey);
+          if (taskId != null && !memberTaskIds.contains(taskId)) {
+            memberTaskIds.add(taskId);
+          }
+        }
+      }
+    }
+    if (draft.reportMode == 'general') {
+      final userId = draft.employeeUserId.isNotEmpty
+          ? draft.employeeUserId
+          : _text(_selectedEmployeeTasks.first['assigned_to']);
+      final roleCode = _roleCode(draft.role);
+      if (userId.isEmpty || memberTaskIds.length != draft.rows.length) {
+        throw Exception('consolidated_report_task_ids_missing');
+      }
+      await _createUnifiedGroupReport(
+        draft: draft,
+        organizationId: organizationId,
+        userId: userId,
+        branchId: draft.branchId ?? _defaultBranchId,
+        roleCode: roleCode,
+        sourceTaskIds: memberTaskIds,
       );
     }
     if (!mounted) return;
@@ -1350,6 +1394,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'p_role_code': roleCode,
       'p_assigned_to': userId,
       'p_source_task_ids': sourceTaskIds,
+      'p_report_template_id': draft.reportTemplateId,
+      'p_report_version_id': draft.reportVersionId,
       'p_report_schema': _generalReportSchema(),
     });
     final reportTaskId = raw?.toString().trim() ?? '';
@@ -1426,7 +1472,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           branchId: branchId ?? '',
           roleCode: roleCode,
           startDate: draft.startDate,
-          reportVersionId: draft.reportVersionId ?? '',
+          reportVersionId: draft.reportMode == 'general' ||
+                  draft.reportMode == 'none'
+              ? ''
+              : draft.reportVersionId ?? '',
           row: row,
         );
         final existingTaskId = await _dispatchTaskId(dispatchKey);
@@ -1495,7 +1544,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_branch_id': branchId,
           'p_role_code': roleCode,
           // يحتفظ RPC بالمعامل للتوافق، لكنه لا يعتمد على tasks.template_id المحذوف.
-          'p_template_id': draft.reportTemplateId,
+          // report_form_templates ليست task_templates؛ يمر قالب التقرير
+          // عبر p_report_template_id فقط عند إنشاء نموذج المهمة.
+          'p_template_id': null,
           'p_assigned_to': userId,
         };
         final createdTask = await _createUnifiedTask(

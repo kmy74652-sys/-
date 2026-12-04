@@ -506,6 +506,24 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     return null;
   }
 
+  String _reportRoleCode(String role) => const {
+        'صاحب المؤسسة': 'owner',
+        'المدير التنفيذي': 'admin_followup',
+        'المحاسب': 'accountant',
+        'أمين المخزن': 'warehouse_keeper',
+        'أمين مخزن': 'warehouse_keeper',
+        'عمال التحميل': 'warehouse_worker',
+        'عامل تحميل': 'warehouse_worker',
+      }[role.trim()] ?? role.trim();
+
+  List<UnifiedReportOption> _reportTemplatesForCurrentRole() {
+    final roleCode = _reportRoleCode(_role.text);
+    if (roleCode.isEmpty) return const [];
+    return widget.reports
+        .where((item) => item.roleCode == roleCode)
+        .toList();
+  }
+
   void _suggestReportForRole(String role) {
     if (_reportMode != 'auto') return;
     if (widget.reports.isEmpty || role.trim().isEmpty) return;
@@ -590,6 +608,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _reportSelector() {
     final selected = _selectedReport;
     final tasks = _currentTaskRows();
+    final generalTemplates = _reportTemplatesForCurrentRole();
+    final generalTemplateIds = generalTemplates.map((item) => item.versionId).toSet();
     return _section(
       AppCustomizer.instance.unifiedLabel('report'),
       Column(
@@ -656,6 +676,71 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             textAlign: TextAlign.right,
             style: const TextStyle(color: Colors.black54),
           ),
+          if (_reportMode == 'general') ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF4F0),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFB8CEC5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'إنشاء تقرير واحد لعدة مهام',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.navy),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'سيُنشأ تقرير واحد مرتبط بـ ${tasks.length} مهمة للموظف ${_employee.text.trim().isEmpty ? 'المحدد' : _employee.text.trim()}، ويعبئه مرة واحدة.',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  if (generalTemplates.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      value: generalTemplateIds.contains(_reportVersionId)
+                          ? _reportVersionId
+                          : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'قالب التقرير الموحد من مصمم التقارير *',
+                        isDense: true,
+                      ),
+                      items: generalTemplates
+                          .map((item) => DropdownMenuItem(
+                                value: item.versionId,
+                                child: Text(
+                                  '${item.title} · الإصدار ${item.versionNumber}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ))
+                          .toList(),
+                      onChanged: (versionId) {
+                        if (versionId == null) return;
+                        final item = generalTemplates.firstWhere(
+                          (entry) => entry.versionId == versionId,
+                        );
+                        setState(() {
+                          _reportVersionId = item.versionId;
+                          _reportTemplateId = item.templateId;
+                        });
+                        widget.onChanged?.call();
+                      },
+                    )
+                  else
+                    const Text(
+                      'لا يوجد قالب منشور لهذا الدور؛ سيُستخدم نموذج التقرير الموحد الافتراضي.',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (selected != null) ...[
             const SizedBox(height: 10),
             Container(
@@ -1452,6 +1537,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       messenger.showSnackBar(const SnackBar(content: Text('اختر الموظف واكتب المسمى الوظيفي قبل الإرسال.', textAlign: TextAlign.right)));
       return;
     }
+    if (_reportMode == 'general') {
+      final templates = _reportTemplatesForCurrentRole();
+      if (templates.isNotEmpty &&
+          !templates.any((item) =>
+              item.templateId == _reportTemplateId &&
+              item.versionId == _reportVersionId)) {
+        messenger.showSnackBar(const SnackBar(content: Text('اختر قالب التقرير الموحد من مصمم التقارير قبل الإرسال.', textAlign: TextAlign.right)));
+        return;
+      }
+    }
     if (tasks.isEmpty) {
       messenger.showSnackBar(const SnackBar(content: Text('أضف مهمة زمنية واحدة على الأقل قبل الإرسال.', textAlign: TextAlign.right)));
       return;
@@ -1505,7 +1600,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         await widget.onSend(draft);
       }
       if (mounted) setState(() => _sent = true);
-      if (mounted) messenger.showSnackBar(const SnackBar(content: Text('تم حفظ الجدول الموحد وإرساله للموظف بنجاح.', textAlign: TextAlign.right)));
+      if (mounted) {
+        final successMessage = _reportMode == 'general'
+            ? 'تم إرسال المهام المرتبطة بتقرير موحد واحد للموظف.'
+            : 'تم حفظ الجدول الموحد وإرساله للموظف بنجاح.';
+        messenger.showSnackBar(SnackBar(content: Text(successMessage, textAlign: TextAlign.right)));
+      }
     } catch (error) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text('تعذر إرسال الجدول: ${userErrorMessage(error)}', textAlign: TextAlign.right)));
     } finally {

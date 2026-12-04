@@ -31,10 +31,14 @@ def main() -> None:
     group_report_migration = read(
         "supabase/migrations/20261204211000_create_unified_table_group_report.sql"
     )
+    group_report_template_migration = read(
+        "supabase/migrations/20261204213300_unified_report_designer_template.sql"
+    )
     detail_screen = read("apps/flutter/lib/features/tasks/task_detail_screen.dart")
     table_screen = read(
         "apps/flutter/lib/features/home/unified_task_table_screen.dart"
     )
+    table_editor = read("apps/flutter/lib/features/home/unified_task_table_editor.dart")
     admin_screen = read("apps/flutter/lib/features/admin/task_management_screen.dart")
 
     require(detail_migration, r"create or replace function public\.get_visible_task_details", "detail RPC")
@@ -55,6 +59,12 @@ def main() -> None:
     require(group_report_migration, r"(?i)create or replace function public\.create_unified_table_group_report", "unified group report RPC")
     require(group_report_migration, r"(?i)insert into public\.task_report_collections", "unified report collection links")
     require(group_report_migration, r"report_required=false", "disable per-task reports in a unified group")
+    require(table_editor, r"إنشاء تقرير واحد لعدة مهام", "unified report card in task creation")
+    require(table_editor, r"قالب التقرير الموحد من مصمم التقارير", "designer template picker in task creation")
+    require(table_screen, r"'p_report_template_id': draft\.reportTemplateId", "selected designer template passed to unified report")
+    require(table_screen, r"final userId = draft\.employeeUserId\.isNotEmpty[\s\S]{0,500}_createUnifiedGroupReport", "unified report on the selected-task save path")
+    require(group_report_template_migration, r"p_report_template_id uuid", "unified report template contract")
+    require(group_report_template_migration, r"IF p_report_template_id IS NOT NULL[\s\S]{0,700}p_report_template_id", "create unified report from designer template")
     require(table_screen, r"rpc\(['\"]admin_update_unified_task['\"]", "unified update RPC caller")
     require(table_screen, r"rpc\(['\"]admin_update_unified_task_report['\"]", "report update RPC caller")
     require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
