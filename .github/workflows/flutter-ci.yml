@@ -112,7 +112,6 @@ jobs:
 
   build-apk:
     name: Build release APK
-    needs: analyze-and-test
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -183,7 +182,6 @@ jobs:
 
   build-appbundle:
     name: Build release Android App Bundle
-    needs: build-apk
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -255,7 +253,7 @@ jobs:
   publish-latest-download:
     name: Publish stable APK download link
     if: github.ref == 'refs/heads/feat/hr-agreements-parity'
-    needs: [build-apk, build-appbundle]
+    needs: [analyze-and-test, build-apk, build-appbundle]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
