@@ -260,7 +260,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'report': _reportSelector(),
       'kpi': _kpiTable(),
       'notes': _section(store.unifiedLabel('notes'), TextField(controller: _reportNotes, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 3, decoration: const InputDecoration(hintText: 'تعليمات إضافية اختيارية؛ نموذج التقرير يحدده القالب المعتمد'))),
-      'approval': _approvalStatus(),
     };
     final visibleKeys = store.unifiedSectionOrder
         .where((key) => key != 'approval')
@@ -327,11 +326,75 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   );
 
   Widget _employeeCard() => LayoutBuilder(builder: (context, constraints) {
-    final fields = <String, Widget>{'employeeField': _employeeField(), 'branchField': _branchField(), 'roleField': _roleField(), 'startDate': _dateField()};
+    final store = AppCustomizer.instance;
+    final fields = <String, Widget>{
+      'employeeField': _labeledControl(store.unifiedLabel('employeeField'), _employeeField()),
+      'branchField': _labeledControl(store.unifiedLabel('branchField'), _branchField()),
+      'roleField': _labeledControl(store.unifiedLabel('roleField'), _roleField()),
+      'startDate': _labeledControl(store.unifiedLabel('startDate'), _dateField()),
+    };
     const fieldOrder = {'employeeField': 0, 'branchField': 1, 'roleField': 2, 'startDate': 3};
-    final keys = fields.keys.where(AppCustomizer.instance.isUnifiedFieldVisible).toList()..sort((a, b) { final la = AppCustomizer.instance.unifiedFieldLayout(a), lb = AppCustomizer.instance.unifiedFieldLayout(b); final row = ((la['row'] as num?)?.toInt() ?? 0).compareTo((lb['row'] as num?)?.toInt() ?? 0); if (row != 0) return row; final column = ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0); return column != 0 ? column : fieldOrder[a]!.compareTo(fieldOrder[b]!); });
-    return Wrap(textDirection: TextDirection.rtl, spacing: AppCustomizer.instance.unifiedSpacing, runSpacing: AppCustomizer.instance.unifiedSpacing, children: keys.map((key) { final layout = AppCustomizer.instance.unifiedFieldLayout(key); final savedLayout = AppCustomizer.instance.unifiedFieldLayouts.containsKey(key); final defaultSpan = key == 'employeeField' ? 'full' : {'branchField', 'roleField', 'startDate'}.contains(key) ? 'third' : 'half'; final span = savedLayout ? '${layout['span'] ?? 'half'}' : defaultSpan; final width = span == 'full' ? constraints.maxWidth : span == 'third' ? (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing * 2) / 3 : (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing) / 2; return SizedBox(width: width, child: Align(alignment: _alignment('${layout['align'] ?? 'right'}'), child: fields[key])); }).toList());
+    final keys = fields.keys.where(store.isUnifiedFieldVisible).toList()
+      ..sort((a, b) {
+        final la = store.unifiedFieldLayout(a), lb = store.unifiedFieldLayout(b);
+        final row = ((la['row'] as num?)?.toInt() ?? 0).compareTo((lb['row'] as num?)?.toInt() ?? 0);
+        if (row != 0) return row;
+        final column = ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0);
+        return column != 0 ? column : fieldOrder[a]!.compareTo(fieldOrder[b]!);
+      });
+    return Wrap(
+      textDirection: TextDirection.rtl,
+      spacing: store.unifiedSpacing,
+      runSpacing: store.unifiedSpacing,
+      children: keys.map((key) {
+        final layout = store.unifiedFieldLayout(key);
+        final savedLayout = store.unifiedFieldLayouts.containsKey(key);
+        final defaultSpan = key == 'employeeField' ? 'full' : 'half';
+        final configuredSpan = savedLayout ? '${layout['span'] ?? 'half'}' : defaultSpan;
+        // لا نسمح بضغط الحقول ذات التسميات العربية إلى ثلث عرض الهاتف.
+        final span = configuredSpan == 'third' && constraints.maxWidth < 440 ? 'half' : configuredSpan;
+        final width = span == 'full'
+            ? constraints.maxWidth
+            : span == 'third'
+                ? (constraints.maxWidth - store.unifiedSpacing * 2) / 3
+                : (constraints.maxWidth - store.unifiedSpacing) / 2;
+        return SizedBox(
+          width: width,
+          child: Align(
+            alignment: _alignment('${layout['align'] ?? 'right'}'),
+            child: fields[key],
+          ),
+        );
+      }).toList(),
+    );
   });
+
+  Widget _labeledControl(String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              label,
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 12 * AppCustomizer.instance.unifiedFontScale,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          control,
+        ],
+      );
+
+  InputDecoration _plainFieldDecoration() => const InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+      );
 
   Widget _taskDetailsCard(AppCustomizer store) => _section(
         'بيانات المهمة والموظف ومواعيد التنفيذ',
@@ -388,11 +451,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Alignment _alignment(String value) => value == 'left' ? Alignment.centerLeft : value == 'center' ? Alignment.center : Alignment.centerRight;
 
   Widget _employeeField() => widget.employees.isEmpty
-      ? _input(_employee, AppCustomizer.instance.unifiedLabel('employeeField'))
+      ? _input(_employee)
       : DropdownButtonFormField<String>(
           value: widget.employees.any((item) => item.name == _employee.text) ? _employee.text : null,
           isExpanded: true,
-          decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('employeeField'), isDense: true),
+          decoration: _plainFieldDecoration(),
           items: widget.employees.map((item) => DropdownMenuItem(value: item.name, child: Text(item.name, overflow: TextOverflow.ellipsis))).toList(),
           onChanged: (value) {
             widget.onChanged?.call();
@@ -404,7 +467,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _roleField() => DropdownButtonFormField<String>(
     value: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].contains(_role.text) ? _role.text : null,
     isExpanded: true,
-    decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('roleField'), isDense: true),
+    decoration: _plainFieldDecoration(),
     items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
     onChanged: (value) {
       if (value == null) return;
@@ -414,13 +477,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   );
 
   Widget _branchField() => widget.branches.isEmpty
-      ? _input(_branch, AppCustomizer.instance.unifiedLabel('branchField'))
+      ? _input(_branch)
       : DropdownButtonFormField<String>(
           value: widget.branches.any((item) => item.name == _branch.text)
               ? _branch.text
               : null,
           isExpanded: true,
-          decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('branchField'), isDense: true),
+          decoration: _plainFieldDecoration(),
           items: widget.branches
               .map((item) => DropdownMenuItem(
                     value: item.name,
@@ -951,19 +1014,19 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _workHoursFields() => LayoutBuilder(
         builder: (context, constraints) {
           const spacing = 8.0;
-          final columns = constraints.maxWidth >= 300 ? 3 : constraints.maxWidth >= 210 ? 2 : 1;
+          final columns = constraints.maxWidth >= 440 ? 3 : constraints.maxWidth >= 280 ? 2 : 1;
           final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
           return Wrap(
             textDirection: TextDirection.rtl,
             spacing: spacing,
             runSpacing: spacing,
             children: [
-              _drop('نظام الدوام', _workType, ['دوام كامل', 'دوام جزئي', 'مناوبة'], (v) => setState(() => _workType = v), width: width),
-              _drop('أيام العمل', _days, ['الأحد - الخميس', 'السبت - الخميس', 'حسب المناوبة'], (v) => setState(() => _days = v), width: width),
-              _drop('يوم الاستثناء', _exception, ['الجمعة', 'الأحد', 'لا يوجد'], (v) => setState(() => _exception = v), width: width),
-              _periodField(_firstPeriod, 'الفترة الأولى', const TimeOfDay(hour: 8, minute: 0), const TimeOfDay(hour: 12, minute: 0), width: width),
-              _periodField(_breakPeriod, 'فترة الراحة', const TimeOfDay(hour: 12, minute: 0), const TimeOfDay(hour: 13, minute: 0), width: width),
-              _periodField(_secondPeriod, 'الفترة الثانية', const TimeOfDay(hour: 13, minute: 0), const TimeOfDay(hour: 17, minute: 0), width: width),
+              _labeledControl('نظام الدوام', _drop(_workType, ['دوام كامل', 'دوام جزئي', 'مناوبة'], (v) => setState(() => _workType = v), width: width)),
+              _labeledControl('أيام العمل', _drop(_days, ['الأحد - الخميس', 'السبت - الخميس', 'حسب المناوبة'], (v) => setState(() => _days = v), width: width)),
+              _labeledControl('يوم الاستثناء', _drop(_exception, ['الجمعة', 'الأحد', 'لا يوجد'], (v) => setState(() => _exception = v), width: width)),
+              _labeledControl('الفترة الأولى', _periodField(_firstPeriod, 'الفترة الأولى', const TimeOfDay(hour: 8, minute: 0), const TimeOfDay(hour: 12, minute: 0), width: width)),
+              _labeledControl('فترة الراحة', _periodField(_breakPeriod, 'فترة الراحة', const TimeOfDay(hour: 12, minute: 0), const TimeOfDay(hour: 13, minute: 0), width: width)),
+              _labeledControl('الفترة الثانية', _periodField(_secondPeriod, 'الفترة الثانية', const TimeOfDay(hour: 13, minute: 0), const TimeOfDay(hour: 17, minute: 0), width: width)),
             ],
           );
         },
@@ -1112,9 +1175,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         readOnly: true,
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-        decoration: InputDecoration(
-          labelText: AppCustomizer.instance.unifiedLabel('startDate'),
-          isDense: true,
+        decoration: _plainFieldDecoration().copyWith(
           suffixIcon: IconButton(
             tooltip: 'اختيار التاريخ',
             onPressed: () { widget.onChanged?.call(); _pickStartDate(); },
@@ -1157,10 +1218,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           readOnly: true,
           textAlign: TextAlign.center,
           textDirection: TextDirection.ltr,
-          decoration: InputDecoration(
-            labelText: label,
+          decoration: _plainFieldDecoration().copyWith(
             hintText: '08:00 - 12:00',
-            isDense: true,
             suffixIcon: width < 120
                 ? null
                 : const Icon(Icons.access_time_outlined, size: 19),
@@ -1305,8 +1364,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     ),
   );
 
-  Widget _approvalStatus() => _section(AppCustomizer.instance.unifiedLabel('approval'), const Wrap(textDirection: TextDirection.rtl, spacing: 8, children: [Chip(avatar: Icon(Icons.hourglass_empty, size: 17), label: Text('إقرار الموظف: بانتظار الإقرار')), Chip(avatar: Icon(Icons.rate_review_outlined, size: 17), label: Text('مراجعة المسؤول: لم تبدأ')), Chip(avatar: Icon(Icons.verified_outlined, size: 17), label: Text('اعتماد المدير: مسودة'))]));
-
   Widget _section(String title, Widget child) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1338,8 +1395,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ],
         ),
       );
-  Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(labelText: label, isDense: true));
-  Widget _drop(String label, String value, List<String> values, ValueChanged<String> onChanged, {double width = 155}) => SizedBox(width: width, child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) { if (v != null) { widget.onChanged?.call(); onChanged(v); } }));
+  Widget _input(TextEditingController controller) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: _plainFieldDecoration());
+  Widget _drop(String value, List<String> values, ValueChanged<String> onChanged, {double width = 155}) => SizedBox(width: width, child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: _plainFieldDecoration(), items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) { if (v != null) { widget.onChanged?.call(); onChanged(v); } }));
 
   Future<void> _submit() async {
     final messenger = ScaffoldMessenger.of(context);
