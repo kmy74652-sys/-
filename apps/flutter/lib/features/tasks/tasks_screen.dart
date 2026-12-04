@@ -72,14 +72,13 @@ class _TasksScreenState extends State<TasksScreen>
   String _search = '';
   String _statusFilter = 'all';
   String _priorityFilter = 'all';
-  bool _filtersExpanded = false;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   RealtimeChannel? _tasksChannel;
   int _pendingCount = 0;
   int _failedCount = 0;
   bool _queueBusy = false;
   String _view = 'tasks';
-  String _ledgerOrder = 'latest';
+  String _ledgerOrder = 'oldest';
   bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
   bool _administrativeDetailsCollapsed = true;
@@ -698,22 +697,56 @@ class _TasksScreenState extends State<TasksScreen>
     });
   }
 
-  Widget _chip(
-    String value,
-    String label,
-    String selected,
-    ValueChanged<String> onSelected,
-  ) => Padding(
-    padding: const EdgeInsetsDirectional.only(end: 6),
-    child: ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      selected: value == selected,
-      onSelected: (_) => setState(() => onSelected(value)),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 3),
-    ),
-  );
+  Widget _filterDropdown({
+    required String label,
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) =>
+      DropdownButtonFormField<String>(
+        value: value,
+        isExpanded: true,
+        iconSize: 18,
+        style: const TextStyle(fontSize: 11, color: AppColors.navy),
+        decoration: InputDecoration(
+          labelText: label,
+          labelStyle: const TextStyle(fontSize: 10, color: AppColors.muted),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
+          ),
+        ),
+        items: items,
+        onChanged: onChanged,
+      );
+
+  Widget _roundActionButton({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onPressed,
+  }) =>
+      Tooltip(
+        message: tooltip,
+        child: Material(
+          color: color,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox(
+              width: 42,
+              height: 42,
+              child: Icon(icon, color: Colors.white, size: 24),
+            ),
+          ),
+        ),
+      );
 
   Widget _sectionTab({
     required String value,
@@ -731,16 +764,12 @@ class _TasksScreenState extends State<TasksScreen>
             onTap: () => _selectSection(value, loadCycles: loadCycles),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints: const BoxConstraints(minHeight: 42),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFFDCEAF8) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? const Color(0xFFB9D2EB) : const Color(0xFFC9D3DE),
-                  width: selected ? 1.2 : 1,
-                ),
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -759,10 +788,6 @@ class _TasksScreenState extends State<TasksScreen>
                       ),
                     ),
                   ),
-                  if (selected) ...[
-                    const SizedBox(width: 5),
-                    const Icon(Icons.check, size: 17, color: AppColors.navy),
-                  ],
                 ],
               ),
             ),
@@ -868,76 +893,69 @@ class _TasksScreenState extends State<TasksScreen>
                       ),
                       child: Row(
                         textDirection: TextDirection.rtl,
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_canFilterEmployees && _employees.isNotEmpty)
+                          if (_canFilterEmployees && _employees.isNotEmpty) ...[
                             Expanded(
-                              flex: 1,
                               child: InkWell(
                                 onTap: _pickEmployee,
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(14),
                                 child: InputDecorator(
                                   decoration: const InputDecoration(
                                     labelText: 'الموظف',
-                                    prefixIcon: Icon(Icons.person_outline),
-                                    suffixIcon: Icon(Icons.keyboard_arrow_down),
+                                    prefixIcon: Icon(Icons.person_outline, size: 18),
+                                    suffixIcon: Icon(Icons.keyboard_arrow_down, size: 18),
+                                    prefixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 40),
+                                    suffixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 40),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 10),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(16)),
+                                      borderRadius: BorderRadius.all(Radius.circular(14)),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(16)),
+                                      borderRadius: BorderRadius.all(Radius.circular(14)),
                                       borderSide: BorderSide(color: Color(0xFFD8DEE8)),
                                     ),
                                     isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
                                   ),
                                   child: Text(
                                     _selectedEmployeeLabel(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textDirection: TextDirection.rtl,
+                                    style: const TextStyle(fontSize: 11, color: AppColors.navy),
                                   ),
                                 ),
                               ),
                             ),
-                          if (_canFilterEmployees && _employees.isNotEmpty) const SizedBox(width: 8),
+                            const SizedBox(width: 7),
+                          ],
                           Expanded(
-                            flex: 1,
-                            child: Container(
-                              margin: EdgeInsets.zero,
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: const Color(0xFFD8DEE8)),
-                              ),
-                              child: Row(
-                                textDirection: TextDirection.rtl,
-                                children: [
-                                  const Icon(Icons.tune_outlined, size: 20, color: AppColors.navy),
-                                  IconButton(
-                                    tooltip: 'إعادة تعيين الفلاتر',
-                                    onPressed: _resetFilters,
-                                    icon: const Icon(Icons.restart_alt),
-                                  ),
-                                  IconButton(
-                                    tooltip: _filtersExpanded ? 'إخفاء الفلاتر' : 'إظهار الفلاتر',
-                                    onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                                    icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more),
-                                  ),
-                                ],
-                              ),
+                            child: _filterDropdown(
+                              label: 'الحالة',
+                              value: _statusFilter,
+                              items: [
+                                const DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                ..._statusLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) setState(() => _statusFilter = value);
+                              },
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
-                            icon: Icon(_search.isEmpty ? Icons.search : Icons.search_off, size: 30),
-                            onPressed: _search.isEmpty
-                                ? _openTaskSearch
-                                : () => setState(() {
-                                      _search = '';
-                                      _searchController.clear();
-                                    }),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: _filterDropdown(
+                              label: 'الأولوية',
+                              value: _priorityFilter,
+                              items: [
+                                const DropdownMenuItem(value: 'all', child: Text('كل الأولويات', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                ..._priorityLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) setState(() => _priorityFilter = value);
+                              },
+                            ),
                           ),
                         ],
                       ),
@@ -965,43 +983,9 @@ class _TasksScreenState extends State<TasksScreen>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      child: !_filtersExpanded
-                          ? const SizedBox.shrink()
-                          : Padding(
-                                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        const Text('الحالة', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700)),
-                                        SingleChildScrollView(
-                                          scrollDirection: Axis.horizontal,
-                                          child: Row(
-                                            textDirection: TextDirection.rtl,
-                                            children: [
-                                              _chip('all', 'الكل', _statusFilter, (v) => _statusFilter = v),
-                                              ..._statusLabels.entries.map((entry) => _chip(entry.key, entry.value, _statusFilter, (v) => _statusFilter = v)),
-                                            ],
-                                          ),
-                                        ),
-                                        const Text('الأولوية', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700)),
-                                        SingleChildScrollView(
-                                          scrollDirection: Axis.horizontal,
-                                          child: Row(
-                                            textDirection: TextDirection.rtl,
-                                            children: [
-                                              _chip('all', 'كل الأولويات', _priorityFilter, (v) => _priorityFilter = v),
-                                              ..._priorityLabels.entries.map((entry) => _chip(entry.key, entry.value, _priorityFilter, (v) => _priorityFilter = v)),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                ),
-                    ),
                     Row(
                       textDirection: TextDirection.rtl,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         const Icon(Icons.view_list_outlined, size: 18, color: AppColors.navy),
                         const SizedBox(width: 5),
@@ -1012,17 +996,41 @@ class _TasksScreenState extends State<TasksScreen>
                             style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        if (_view == 'ledger')
-                          const Text('اضغط على السجل لعرض التفاصيل', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                        if (_view == 'tasks' && visibleTasks.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 6),
-                            child: OutlinedButton.icon(
-                              onPressed: () => _exportCurrentTasksPdf(visibleTasks),
-                              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                              label: const Text('تصدير PDF'),
-                            ),
+                        IconButton(
+                          tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(_search.isEmpty ? Icons.search : Icons.search_off, size: 21),
+                          onPressed: _search.isEmpty
+                              ? _openTaskSearch
+                              : () => setState(() {
+                                    _search = '';
+                                    _searchController.clear();
+                                  }),
+                        ),
+                        IconButton(
+                          tooltip: 'إعادة تعيين الفلاتر',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.restart_alt, size: 21),
+                          onPressed: _resetFilters,
+                        ),
+                        if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          _roundActionButton(
+                            tooltip: 'تصدير PDF',
+                            icon: Icons.picture_as_pdf_outlined,
+                            color: const Color(0xFFC51F4B),
+                            onPressed: () => _exportCurrentTasksPdf(visibleTasks),
                           ),
+                        ],
+                        if (_view == 'tasks' && _canEditOfficialTasks) ...[
+                          const SizedBox(width: 6),
+                          _roundActionButton(
+                            tooltip: 'إضافة مهمة',
+                            icon: Icons.add,
+                            color: const Color(0xFF087E82),
+                            onPressed: _addOfficialTask,
+                          ),
+                        ],
                       ],
                     ),
                     if (_view == 'approved_cycles')
@@ -1785,6 +1793,48 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
+  Future<void> _addOfficialTask() async {
+    if (!_canEditOfficialTasks) return;
+    if (_employeeFilter == 'all') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.')),
+      );
+      return;
+    }
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: Directionality.of(context),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('إضافة إلى مهام الموظف', textAlign: TextAlign.right),
+                subtitle: Text('اختر نوع الإضافة المطلوبة', textAlign: TextAlign.right),
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_task_outlined),
+                title: const Text('مهمة جديدة', textAlign: TextAlign.right),
+                subtitle: const Text('إنشاء مهمة مستقلة للموظف', textAlign: TextAlign.right),
+                onTap: () => Navigator.of(sheetContext).pop('task'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final route = Uri(
+      path: '/admin/unified-tasks',
+      queryParameters: {'employee': _employeeFilter},
+    ).toString();
+    await context.push(route);
+    if (mounted) await _load();
+  }
+
   Widget _officialTableCard(List<Map<String, dynamic>> tasks) {
     // قد يكون أول سجل تقريرًا قديمًا أو صفًا مختصرًا لا يحتوي بيانات الجدول
     // الموحد، بينما توجد البيانات الكاملة في سجل آخر للموظف نفسه. اختر السجل
@@ -1982,51 +2032,6 @@ class _TasksScreenState extends State<TasksScreen>
                   onPressed: () => setState(() => _officialHeaderCollapsed = !_officialHeaderCollapsed),
                   icon: Icon(_officialHeaderCollapsed ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
                 ),
-                if (_canEditOfficialTasks)
-                  IconButton(
-                    tooltip: 'إضافة مهمة من المهام',
-                    onPressed: _employeeFilter == 'all'
-                        ? () => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.'),
-                              ),
-                            )
-                        : () async {
-                            final action = await showModalBottomSheet<String>(
-                              context: context,
-                              useSafeArea: true,
-                              builder: (sheetContext) => Directionality(
-                                textDirection: Directionality.of(context),
-                                child: SafeArea(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const ListTile(
-                                        title: Text('إضافة إلى مهام الموظف', textAlign: TextAlign.right),
-                                        subtitle: Text('اختر نوع الإضافة المطلوبة', textAlign: TextAlign.right),
-                                      ),
-                                      ListTile(
-                                        leading: const Icon(Icons.add_task_outlined),
-                                        title: const Text('مهمة جديدة', textAlign: TextAlign.right),
-                                        subtitle: const Text('إنشاء مهمة مستقلة للموظف', textAlign: TextAlign.right),
-                                        onTap: () => Navigator.of(sheetContext).pop('task'),
-                                      ),
-                                      const SizedBox(height: 8),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                            if (!mounted || action == null) return;
-                            final route = Uri(
-                              path: '/admin/unified-tasks',
-                              queryParameters: {'employee': _employeeFilter},
-                            ).toString();
-                            await context.push(route);
-                            if (mounted) await _load();
-                          },
-                    icon: const Icon(Icons.add, size: 25, color: AppColors.green),
-                  ),
               ],
             ),
             if (!_officialHeaderCollapsed) ...[
@@ -2170,125 +2175,38 @@ class _TasksScreenState extends State<TasksScreen>
         child: Center(child: Text('لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.')),
       );
     }
-    final completed = ordered
-        .where((task) => {'approved', 'completed'}.contains(_normalizedStatus(task)))
-        .length;
-    final submitted = ordered.where((task) => _reportByTask['${task['id']}']?['status'] == 'submitted').length;
-    final pending = ordered.length - completed;
-    final late = ordered.where((task) {
-      final status = _normalizedStatus(task);
-      final due = DateTime.tryParse('${task['due_at'] ?? ''}');
-      final done = {'approved', 'completed'}.contains(status);
-      final completedAt = DateTime.tryParse(
-        '${task['completed_at'] ?? (done ? task['updated_at'] ?? '' : '')}',
-      );
-      final completedLate =
-          done && due != null && completedAt != null && completedAt.isAfter(due);
-      return status == 'late' ||
-          completedLate ||
-          (!done && due != null && due.isBefore(DateTime.now()));
-    }).length;
-    return Card(
-      color: const Color(0xFFF7FAFD),
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFD7E1EC)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-            decoration: const BoxDecoration(
-              color: AppColors.navy,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-            ),
-            child: Row(
-              textDirection: TextDirection.rtl,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFC9A227).withValues(alpha: .16),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFC9A227).withValues(alpha: .55)),
-                  ),
-                  child: const Icon(Icons.fact_check_outlined, color: Color(0xFFC9A227)),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'سجل المهام',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 16),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'المهام والتقارير المحفوظة للرجوع والمراجعة',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(color: Color(0xFFD8E6F5), fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${ordered.length}',
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: GridView.count(
-              crossAxisCount: 2,
-              childAspectRatio: 3.15,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _ledgerSummaryChip('الإجمالي', ordered.length, Icons.receipt_long_outlined, AppColors.navy),
-                _ledgerSummaryChip('مكتملة', completed, Icons.verified_outlined, AppColors.green),
-                _ledgerSummaryChip('بانتظار المراجعة', submitted, Icons.fact_check_outlined, const Color(0xFFB7791F)),
-                _ledgerSummaryChip('غير مكتملة', pending, Icons.pending_actions_outlined, const Color(0xFF64748B)),
-                _ledgerSummaryChip('متأخرة', late, Icons.schedule_outlined, const Color(0xFFC2413A)),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            child: DropdownButtonFormField<String>(
-              value: _ledgerOrder,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'ترتيب السجل',
-                prefixIcon: const Icon(Icons.sort_rounded, size: 20),
-                isDense: true,
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+          child: DropdownButtonFormField<String>(
+            value: _ledgerOrder,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'ترتيب السجل',
+              prefixIcon: const Icon(Icons.sort_rounded, size: 20),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
               ),
-              items: const [
-                DropdownMenuItem(value: 'latest', child: Text('الأحدث تحديثًا أولًا')),
-                DropdownMenuItem(value: 'oldest', child: Text('الأقدم أولًا')),
-              ],
-              onChanged: (value) {
-                if (value != null) setState(() => _ledgerOrder = value);
-              },
             ),
+            items: const [
+              DropdownMenuItem(value: 'oldest', child: Text('الأقدم أولًا')),
+              DropdownMenuItem(value: 'latest', child: Text('الأحدث تحديثًا أولًا')),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _ledgerOrder = value);
+            },
           ),
-          ..._ledgerEntries(ordered),
-          const SizedBox(height: 6),
-        ],
-      ),
+        ),
+        ..._ledgerEntries(ordered),
+        const SizedBox(height: 6),
+      ],
     );
   }
 
@@ -2478,30 +2396,6 @@ class _TasksScreenState extends State<TasksScreen>
       ),
     );
   }
-
-  Widget _ledgerSummaryChip(String label, int count, IconData icon, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: color.withValues(alpha: .26)),
-    ),
-    child: Row(
-      textDirection: TextDirection.rtl,
-      children: [
-        Icon(icon, size: 17, color: color),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            '$label: $count',
-            textAlign: TextAlign.right,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _ledgerEntry(Map<String, dynamic> task) {
     final report = _reportByTask['${task['id']}'];
