@@ -913,7 +913,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return '${String.fromCharCodes(taskRunes.take(maxLength - 1))}…';
   }
 
-  Future<bool> _dispatchAlreadyExists(String key) async {
+  Future<String?> _dispatchTaskId(String key) async {
     final rows = await _db
         .from('tasks')
         .select('id')
@@ -921,10 +921,11 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         .eq('idempotency_key', key)
         .isFilter('deleted_at', null)
         .limit(1);
-    return rows.isNotEmpty;
+    if (rows.isEmpty) return null;
+    return '${rows.first['id']}';
   }
 
-  Future<bool> _legacyDispatchAlreadyExists({
+  Future<String?> _legacyDispatchTaskId({
     required String organizationId,
     required String userId,
     required DateTime due,
@@ -941,10 +942,14 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         .gte('due_at', due.subtract(const Duration(minutes: 1)).toIso8601String())
         .lte('due_at', due.add(const Duration(minutes: 1)).toIso8601String())
         .limit(50);
-    return (candidates as List).any((candidate) {
+    for (final candidate in candidates as List) {
       final description = '${candidate['description'] ?? ''}';
-      return description.contains(rowText);
-    });
+      if (description.contains(rowText)) {
+        final id = candidate['id']?.toString().trim() ?? '';
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return null;
   }
 
   DateTime _dueForRow(String startDate, String time) {
@@ -1246,7 +1251,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return [...head, ...tail.take(maxAutomaticFields - head.length)];
   }
 
-  List<Map<String, dynamic>> _generalReportSchema(UnifiedTaskRowData row) => [
+  List<Map<String, dynamic>> _generalReportSchema() => [
         {
           'key': 'execution_status',
           'label': 'حالة التنفيذ',
@@ -1305,6 +1310,55 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     return result;
   }
 
+  Future<String> _createUnifiedGroupReport({
+    required UnifiedTaskTableDraft draft,
+    required String organizationId,
+    required String userId,
+    required String? branchId,
+    required String roleCode,
+    required List<String> sourceTaskIds,
+  }) async {
+    if (sourceTaskIds.isEmpty) {
+      throw Exception('consolidated_report_tasks_required');
+    }
+    final summary = draft.rows.asMap().entries.map((entry) {
+      final row = entry.value;
+      final date = row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate;
+      return '${entry.key + 1}. ${row.task} | الموعد: $date | الوقت: ${row.time.isEmpty ? 'غير محدد' : row.time} | المخرج: ${row.output.isEmpty ? '—' : row.output}';
+    }).join('\n');
+    final dueDates = draft.rows
+        .map((row) => _dueForRow(
+              row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
+              row.time,
+            ))
+        .toList();
+    final dueAt = dueDates.reduce((a, b) => a.isAfter(b) ? a : b);
+    final idempotencyKey = 'unified-report:$organizationId:$userId:${sourceTaskIds.first}';
+    final raw = await _db.rpc('create_unified_table_group_report', params: {
+      'p_idempotency_key': idempotencyKey,
+      'p_organization_id': organizationId,
+      'p_title': _dispatchTitle('التقرير الموحد لمهام ${draft.role}'),
+      'p_description': [
+        'تقرير واحد موحد يغطي جميع مهام الجدول للموظف.',
+        'المهام المشمولة في التقرير:\n$summary',
+        if (draft.reportNotes.trim().isNotEmpty)
+          'تعليمات التقرير: ${draft.reportNotes.trim()}',
+      ].join('\n\n'),
+      'p_due_at': dueAt.toIso8601String(),
+      'p_priority': normalizeUnifiedTaskPriority(draft.rows.first.priority),
+      'p_branch_id': branchId,
+      'p_role_code': roleCode,
+      'p_assigned_to': userId,
+      'p_source_task_ids': sourceTaskIds,
+      'p_report_schema': _generalReportSchema(),
+    });
+    final reportTaskId = raw?.toString().trim() ?? '';
+    if (reportTaskId.isEmpty) {
+      throw Exception('consolidated_report_creation_failed');
+    }
+    return reportTaskId;
+  }
+
   Future<void> _send(UnifiedTaskTableDraft draft) async {
     final organizationId = _organizationId;
     if (organizationId == null || organizationId.isEmpty) {
@@ -1356,12 +1410,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     for (final member in selected) {
       final userId = member['user_id']?.toString();
       if (userId == null || userId.isEmpty) continue;
+      final memberTaskIds = <String>[];
+      final memberFailureCount = failedRows.length;
       for (final rowEntry in draft.rows.asMap().entries) {
         final rowIndex = rowEntry.key;
         final row = rowEntry.value;
         try {
-        // التقرير العام يُرفق بسجل واحد فقط، بينما تبقى بقية صفوف الجدول مهامًا مستقلة.
-        final isGeneralReportHost = draft.reportMode == 'general' && rowIndex == 0;
         final due = _dueForRow(
           row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
           row.time,
@@ -1375,29 +1429,31 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           reportVersionId: draft.reportVersionId ?? '',
           row: row,
         );
+        final existingTaskId = await _dispatchTaskId(dispatchKey);
+        final legacyTaskId = existingTaskId == null
+            ? await _legacyDispatchTaskId(
+                organizationId: organizationId,
+                userId: userId,
+                due: due,
+                row: row,
+              )
+            : null;
         if (_successfulDispatches.contains(dispatchKey) ||
-            await _dispatchAlreadyExists(dispatchKey) ||
-            await _legacyDispatchAlreadyExists(
-              organizationId: organizationId,
-              userId: userId,
-              due: due,
-              row: row,
-            )) {
+            existingTaskId != null ||
+            legacyTaskId != null) {
           _successfulDispatches.add(dispatchKey);
+          final taskId = existingTaskId ?? legacyTaskId;
+          if (draft.reportMode == 'general' &&
+              taskId != null &&
+              !memberTaskIds.contains(taskId)) {
+            memberTaskIds.add(taskId);
+          }
           skippedDuplicateCount++;
           continue;
         }
-        final allTasksSummary = draft.rows.asMap().entries.map((entry) {
-          final task = entry.value;
-          return '${entry.key + 1}. ${task.task} | الموعد: ${task.appointmentDate.isEmpty ? draft.startDate : task.appointmentDate} | الوقت: ${task.time.isEmpty ? 'غير محدد' : task.time} | المخرج: ${task.output.isEmpty ? '—' : task.output}';
-        }).join('\n');
         final description = [
           'الجدول الموحد الرسمي: ${draft.role}',
           'صف الجدول: ${row.time.isEmpty ? 'غير محدد' : row.time} | ${row.task} | ${row.output.isEmpty ? '—' : row.output}',
-          if (isGeneralReportHost) ...[
-            'هذا تقرير واحد شامل لجميع مهام الجدول الموحد، وليس تقريرًا مستقلًا لكل مهمة.',
-            'المهام المشمولة في التقرير العام:\n$allTasksSummary',
-          ],
           if (row.extras.isNotEmpty)
             'الأعمدة الإضافية: ${row.extras.entries.map((entry) => '${entry.key}: ${entry.value.isEmpty ? '—' : entry.value}').join(' · ')}',
           'المسمى الوظيفي: ${draft.role}',
@@ -1419,7 +1475,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           if (draft.kpis.isNotEmpty) 'مؤشرات الأداء: ${draft.kpis.join('؛ ')}',
         ].join('\n');
         final reportSchema = draft.reportMode == 'general'
-            ? _generalReportSchema(row)
+            ? const <Map<String, dynamic>>[]
             : (draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
                 _automaticReportSchema(
                   row,
@@ -1428,7 +1484,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                   kpis: draft.kpis,
                 ));
         final reportRequired = draft.reportMode == 'general'
-            ? isGeneralReportHost
+            ? false
             : draft.reportRequired;
         final commonParams = <String, dynamic>{
           'p_organization_id': organizationId,
@@ -1442,7 +1498,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_template_id': draft.reportTemplateId,
           'p_assigned_to': userId,
         };
-        await _createUnifiedTask(
+        final createdTask = await _createUnifiedTask(
           commonParams: commonParams,
           dispatchKey: dispatchKey,
           reportRequired: reportRequired,
@@ -1450,11 +1506,37 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           reportTemplateId: draft.reportTemplateId,
           reportVersionId: draft.reportVersionId,
         );
+        final createdTaskId = '${createdTask['id'] ?? ''}'.trim();
+        if (draft.reportMode == 'general' &&
+            createdTaskId.isNotEmpty &&
+            !memberTaskIds.contains(createdTaskId)) {
+          memberTaskIds.add(createdTaskId);
+        }
         _successfulDispatches.add(dispatchKey);
         sentCount++;
         } catch (error) {
           failedRows.add('المهمة ${rowIndex + 1} (${row.task.trim()}): ${_dispatchErrorMessage(error)}');
           continue;
+        }
+      }
+      if (draft.reportMode == 'general' &&
+          failedRows.length == memberFailureCount) {
+        try {
+          if (memberTaskIds.length != draft.rows.length) {
+            throw Exception('consolidated_report_task_ids_missing');
+          }
+          await _createUnifiedGroupReport(
+            draft: draft,
+            organizationId: organizationId,
+            userId: userId,
+            branchId: branchId,
+            roleCode: roleCode,
+            sourceTaskIds: memberTaskIds,
+          );
+        } catch (error) {
+          failedRows.add(
+            'التقرير الموحد للموظف ${member['display_name'] ?? draft.employee}: ${_dispatchErrorMessage(error)}',
+          );
         }
       }
     }
@@ -1476,6 +1558,16 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   String _dispatchErrorMessage(Object error) {
     final text = error.toString().replaceFirst('Exception: ', '');
+    if (text.contains('consolidated_report_task_has_report')) {
+      return 'لا يمكن جمع هذه المهام لأن أحدها لديه تقرير مرسل بالفعل.';
+    }
+    if (text.contains('consolidated_report_partial_group_exists')) {
+      return 'بعض المهام مرتبطة بتقرير موحد سابق؛ لم يُنشأ تقرير مكرر.';
+    }
+    if (text.contains('consolidated_report') ||
+        text.contains('unified_table_group_report')) {
+      return 'تعذر إنشاء التقرير الموحد وربطه بجميع مهام الموظف.';
+    }
     if (text.contains('task_title_or_due_date_invalid')) {
       return 'العنوان أو الموعد غير صالح';
     }

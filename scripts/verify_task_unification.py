@@ -28,6 +28,9 @@ def main() -> None:
     delete_migration = read(
         "supabase/migrations/20261202160000_admin_unified_task_delete_api.sql"
     )
+    group_report_migration = read(
+        "supabase/migrations/20261204211000_create_unified_table_group_report.sql"
+    )
     detail_screen = read("apps/flutter/lib/features/tasks/task_detail_screen.dart")
     table_screen = read(
         "apps/flutter/lib/features/home/unified_task_table_screen.dart"
@@ -45,6 +48,13 @@ def main() -> None:
     require(detail_screen, r"rpc\(\s*['\"]get_visible_task_details['\"]", "details RPC caller")
     require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")
     require(table_screen, r"rpc\(['\"]create_task_with_report_form['\"]", "create RPC caller")
+    require(table_screen, r"rpc\(['\"]create_unified_table_group_report['\"]", "unified group report RPC caller")
+    require(table_screen, r"'p_source_task_ids': sourceTaskIds", "unified report source task links")
+    require(table_screen, r"memberTaskIds\.length != draft\.rows\.length", "complete group task collection")
+    require(table_screen, r"final reportRequired = draft\.reportMode == 'general'\s*\?\s*false", "disable individual reports for unified mode")
+    require(group_report_migration, r"(?i)create or replace function public\.create_unified_table_group_report", "unified group report RPC")
+    require(group_report_migration, r"(?i)insert into public\.task_report_collections", "unified report collection links")
+    require(group_report_migration, r"report_required=false", "disable per-task reports in a unified group")
     require(table_screen, r"rpc\(['\"]admin_update_unified_task['\"]", "unified update RPC caller")
     require(table_screen, r"rpc\(['\"]admin_update_unified_task_report['\"]", "report update RPC caller")
     require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
