@@ -1297,7 +1297,7 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Widget _approvedCyclesCard() {
-    if (_cyclesLoading) {
+    if (_cyclesLoading && _approvedCycles.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
