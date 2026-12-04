@@ -9,7 +9,7 @@ class TaskLedgerBucket {
 List<TaskLedgerBucket> groupTaskLedgerEntries(
   List<Map<String, dynamic>> orderedTasks,
   Map<String, String> groupIdByTask,
-  {required bool groupApproved},
+  {required bool groupApproved}
 ) {
   if (!groupApproved) {
     return orderedTasks.map((task) => TaskLedgerBucket(tasks: [task])).toList();
