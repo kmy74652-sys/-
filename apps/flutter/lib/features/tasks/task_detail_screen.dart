@@ -1290,7 +1290,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     Map<String, dynamic> c,
     dynamic value,
     ValueChanged<dynamic> onChange,
-    {Key? key},
+    {Key? key}
   ) {
     final type = '${c['type']}',
         label = '${c['label']}${c['required'] == true ? ' *' : ''}';
