@@ -20,7 +20,7 @@ typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
 );
 
 class UnifiedTaskTableEditor extends StatefulWidget {
-  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.reportSchemaBuilder, this.approvedCycleCustomization = false});
+  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.reportSchemaBuilder, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
   final Future<void> Function(UnifiedTaskTableDraft draft) onSend;
   final Future<void> Function(UnifiedTaskTableDraft draft)? onSave;
   final UnifiedTaskTableDraft? initialDraft;
@@ -31,6 +31,8 @@ class UnifiedTaskTableEditor extends StatefulWidget {
   final VoidCallback? onChanged;
   final AutomaticReportSchemaBuilder? reportSchemaBuilder;
   final bool approvedCycleCustomization;
+  final String initialReportMode;
+  final String? initialEmployeeUserId;
 
   @override
   State<UnifiedTaskTableEditor> createState() => _UnifiedTaskTableEditorState();
@@ -71,6 +73,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     AppCustomizer.instance.load();
     _startDate.text = _formatDate(DateTime.now());
     _applyInitialDraft(widget.initialDraft);
+    if (widget.initialReportMode == 'general') _reportMode = 'general';
+    if (_employee.text.trim().isEmpty && widget.initialEmployeeUserId != null) {
+      final matches = widget.employees
+          .where((item) => item.userId == widget.initialEmployeeUserId);
+      if (matches.isNotEmpty) _employee.text = matches.first.name;
+    }
   }
 
   void _applyInitialDraft(UnifiedTaskTableDraft? draft) {

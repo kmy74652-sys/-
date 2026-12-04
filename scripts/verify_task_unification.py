@@ -40,6 +40,8 @@ def main() -> None:
     )
     table_editor = read("apps/flutter/lib/features/home/unified_task_table_editor.dart")
     admin_screen = read("apps/flutter/lib/features/admin/task_management_screen.dart")
+    tasks_screen = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    router = read("apps/flutter/lib/core/router.dart")
 
     require(detail_migration, r"create or replace function public\.get_visible_task_details", "detail RPC")
     for key in ("'task'", "'fields'", "'steps'", "'snapshots'", "'reports'", "'drafts'"):
@@ -70,6 +72,11 @@ def main() -> None:
     require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
     require(admin_screen, r"admin_delete_task", "legacy admin delete caller")
     require(admin_screen, r"admin_update_task", "legacy admin update caller")
+    require(tasks_screen, r"path: '/admin/unified-tasks',[\s\S]{0,150}if \(action == 'consolidated'\) 'reportMode': 'general'", "consolidated task action opens creation with unified report selected")
+    require(router, r"initialReportMode:[\s\S]{0,120}'general'[\s\S]{0,80}'auto'", "route passes initial unified report mode")
+    require(table_editor, r"widget\.initialReportMode == 'general'[\s\S]{0,50}_reportMode = 'general'", "creation form preselects unified report mode")
+    require(admin_screen, r"Future<void> _openConsolidatedReportCreator\(\)[\s\S]{0,500}'reportMode': 'general'[\s\S]{0,250}path: '/admin/unified-tasks'", "management shortcut opens task creation instead of task management")
+    require(table_editor, r"widget\.initialEmployeeUserId != null[\s\S]*?matches\.first\.name", "task creation preselects employee from originating task screen")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.

@@ -1966,15 +1966,13 @@ class _TasksScreenState extends State<TasksScreen>
       ),
     );
     if (!mounted || action == null) return;
-    final route = action == 'task'
-        ? Uri(
-            path: '/admin/unified-tasks',
-            queryParameters: {'employee': _employeeFilter},
-          ).toString()
-        : Uri(
-            path: '/admin/task-management',
-            queryParameters: {'employee': _employeeFilter},
-          ).toString();
+    final route = Uri(
+      path: '/admin/unified-tasks',
+      queryParameters: {
+        'employee': _employeeFilter,
+        if (action == 'consolidated') 'reportMode': 'general',
+      },
+    ).toString();
     await context.push(route);
     if (mounted) await _load();
   }

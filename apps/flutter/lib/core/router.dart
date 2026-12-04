@@ -171,6 +171,10 @@ void initializeRouter() {
                 employeeUserId: state.uri.queryParameters['employee'],
                 approvedCycleCustomization:
                     state.uri.queryParameters['customize'] == 'true',
+                initialReportMode:
+                    state.uri.queryParameters['reportMode'] == 'general'
+                        ? 'general'
+                        : 'auto',
               ),
             ),
           ),

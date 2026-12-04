@@ -14,10 +14,12 @@ class UnifiedTaskTableScreen extends StatefulWidget {
     super.key,
     this.employeeUserId,
     this.approvedCycleCustomization = false,
+    this.initialReportMode = 'auto',
   });
 
   final String? employeeUserId;
   final bool approvedCycleCustomization;
+  final String initialReportMode;
 
   @override
   State<UnifiedTaskTableScreen> createState() => _UnifiedTaskTableScreenState();
@@ -1751,6 +1753,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                               setState(() => _hasUnsavedChanges = true);
                           },
                           approvedCycleCustomization: _approvedCycle != null,
+                          initialReportMode: widget.initialReportMode,
+                          initialEmployeeUserId: widget.employeeUserId,
                           employees: _employees,
                           branches: _branches,
                           reports: _reports,
