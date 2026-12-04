@@ -1335,34 +1335,35 @@ class _TasksScreenState extends State<TasksScreen>
         final count = '${cycle['issued_count'] ?? 0}';
         return Card(
           margin: const EdgeInsets.only(bottom: 10),
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFDCE2E8)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    Icon(active ? Icons.autorenew : Icons.pause_circle_outline,
-                        color: active ? Colors.green : AppColors.muted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(title,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                    ),
-                    Text(active ? 'دورة نشطة' : 'دورة متوقفة',
-                        style: TextStyle(
-                            color: active ? Colors.green : AppColors.muted,
-                            fontWeight: FontWeight.w700)),
-                  ],
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F5F8),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                  ),
                 ),
-                const Divider(height: 18),
-                Text('الموظف: $employee  ·  الفرع: $branch', textAlign: TextAlign.right),
                 if (hasOverride) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.navy.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(10),
@@ -1374,31 +1375,89 @@ class _TasksScreenState extends State<TasksScreen>
                     ),
                   ),
                 ],
-                const SizedBox(height: 4),
-                Text('آخر إصدار: $last  ·  الإصدار القادم: $next  ·  الإصدارات: $count',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.start,
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 7),
+                  child: Divider(height: 1),
+                ),
+                Row(
                   textDirection: TextDirection.rtl,
-                  spacing: 8,
-                  runSpacing: 4,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: active ? () => _issueApprovedCycleNow(cycle) : null,
-                      icon: const Icon(Icons.add_task_outlined, size: 18),
-                      label: const Text('إصدار مهمة الآن'),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'الموظف: $employee',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.25),
+                          ),
+                          Text(
+                            'الفرع: $branch',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10, height: 1.25),
+                          ),
+                          Text(
+                            'الأخير: $last',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10, height: 1.25),
+                          ),
+                          Text(
+                            'القادم: $next',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10, height: 1.25),
+                          ),
+                          Text(
+                            'عدد الإصدارات: $count',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppColors.muted, fontSize: 9, height: 1.25),
+                          ),
+                        ],
+                      ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: active ? () => _openApprovedCycleEditor(cycle) : null,
-                      icon: const Icon(Icons.edit_note_outlined, size: 18),
-                      label: const Text('تخصيص الإصدار القادم'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _toggleApprovedCycle(cycle),
-                      icon: Icon(active ? Icons.pause : Icons.play_arrow, size: 18),
-                      label: Text(active ? 'إيقاف الدورة' : 'استئناف الدورة'),
+                    const SizedBox(width: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        IconButton(
+                          tooltip: active ? 'إصدار مهمة الآن' : 'الدورة متوقفة',
+                          onPressed: active ? () => _issueApprovedCycleNow(cycle) : null,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                          icon: Icon(Icons.add_task, size: 30, color: active ? AppColors.navy : AppColors.muted),
+                        ),
+                        IconButton(
+                          tooltip: 'تخصيص الإصدار القادم',
+                          onPressed: active ? () => _openApprovedCycleEditor(cycle) : null,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                          icon: Icon(Icons.edit_note, size: 31, color: active ? AppColors.navy : AppColors.muted),
+                        ),
+                        IconButton(
+                          tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
+                          onPressed: () => _toggleApprovedCycle(cycle),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                          icon: Icon(active ? Icons.pause : Icons.play_arrow, size: 30, color: active ? AppColors.navy : AppColors.green),
+                        ),
+                        IconButton(
+                          tooltip: active ? 'دورة نشطة · $count إصدارات' : 'دورة متوقفة',
+                          onPressed: null,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                          icon: Icon(Icons.repeat_one, size: 30, color: active ? Colors.green : AppColors.muted),
+                        ),
+                      ],
                     ),
                   ],
                 ),
