@@ -2079,96 +2079,96 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final priorityColor = '${_task?['priority'] ?? ''}' == 'high'
         ? const Color(0xFFC2413A)
         : const Color(0xFFB7791F);
-    return Container(
+    return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFD7E1EC)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4)),
-        ],
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            textDirection: TextDirection.rtl,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1F8),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(Icons.task_alt_outlined, color: AppColors.navy, size: 25),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _taskTitle(),
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 18,
-                    height: 1.45,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1),
-          ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            textDirection: TextDirection.rtl,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _detailBadge(
-                icon: Icons.flag_outlined,
-                label: 'الأولوية: ${_priorityLabel(_task?['priority'])}',
-                color: priorityColor,
-              ),
-              _detailBadge(
-                icon: Icons.timelapse_outlined,
-                label: 'الحالة: ${_taskStatusLabel(_task?['status'])}',
-                color: statusColor,
-              ),
-            ],
-          ),
-          if (_task?['due_at'] != null) ...[
-            const SizedBox(height: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               decoration: BoxDecoration(
-                color: const Color(0xFFF7FAFD),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE0E8EF)),
+                color: const Color(0xFFF4F5F8),
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  const Icon(Icons.event_outlined, size: 20, color: AppColors.navy),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      'موعد الاستحقاق: ${_localDateTime(_task!['due_at'])}',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
-                    ),
-                  ),
-                ],
+              child: Text(
+                _taskTitle(),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 18,
+                  height: 1.35,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Divider(height: 1),
+            ),
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(
+                  child: Text(
+                    'الحالة: ${_displayTaskStatusLabel(_task)}',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'الأولوية: ${_priorityLabel(_task?['priority'])}',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: priorityColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            if (_task?['due_at'] != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7FAFD),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE0E8EF)),
+                ),
+                child: Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    const Icon(Icons.event_outlined, size: 20, color: AppColors.navy),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        'موعد الاستحقاق: ${_localDateTime(_task!['due_at'])}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -2490,14 +2490,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 alignment: WrapAlignment.center,
                 children: [
                   if (['pending', 'new', 'received', 'needs_revision', 'returned'].contains(_task?['status']))
-                    FilledButton(
+                    IconButton(
+                      tooltip: 'بدء التنفيذ',
                       onPressed: _saving ? null : () => _status('in_progress'),
-                      child: const Text('بدء التنفيذ'),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 30),
+                      color: AppColors.navy,
                     ),
                   if (['in_progress', 'on_hold'].contains(_task?['status']))
-                    FilledButton(
+                    IconButton(
+                      tooltip: 'تم الإنجاز · إرسال للمراجعة',
                       onPressed: _saving ? null : _submitTaskForReview,
-                      child: const Text('تم الإنجاز · إرسال للمراجعة'),
+                      icon: const Icon(Icons.check_circle_outline, size: 30),
+                      color: AppColors.green,
                     ),
                   if (_task?['status'] == 'report_submitted' &&
                       _task?['report_required'] == true)
@@ -2517,10 +2521,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       avatar: Icon(Icons.verified_outlined, size: 17),
                       label: Text('مكتملة ومعتمدة'),
                     ),
-                  OutlinedButton.icon(
+                  IconButton(
+                    tooltip: 'رجوع',
                     onPressed: _goBackFromDetails,
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('رجوع'),
+                    icon: const Icon(Icons.arrow_back, size: 28),
+                    color: AppColors.navy,
                   ),
                 ],
               ),
