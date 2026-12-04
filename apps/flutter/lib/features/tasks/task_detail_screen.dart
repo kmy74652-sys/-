@@ -1199,6 +1199,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final max = int.tryParse('${cfg['max_rows'] ?? 0}') ?? 0,
         min = int.tryParse('${cfg['min_rows'] ?? 0}') ?? 0;
     void save(List<Map<String, dynamic>> r) {
+      FocusManager.instance.primaryFocus?.unfocus();
       ctl.text = jsonEncode(r);
       setState(() {});
     }
@@ -1220,7 +1221,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       IconButton(
                         onPressed: _saving || rows.length <= min
                             ? null
-                            : () {
+                              : () {
+                                FocusManager.instance.primaryFocus?.unfocus();
                                 final n = [...rows]..removeAt(i);
                                 save(n);
                               },
@@ -1261,6 +1263,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             onPressed: _saving || (max > 0 && rows.length >= max)
                 ? null
                 : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
                     save([
                       ...rows,
                       {
@@ -1318,6 +1321,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? TextInputType.number
           : TextInputType.text,
       decoration: InputDecoration(labelText: label),
+      textInputAction: type == 'long_text'
+          ? TextInputAction.newline
+          : TextInputAction.next,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       onChanged: onChange,
     );
   }
@@ -1497,6 +1504,85 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     };
   }
 
+  pw.Widget _pdfSnapshotTable(
+    Map<String, dynamic> field,
+    dynamic rawValue,
+  ) {
+    final configuredColumns = _cols(field);
+    final rows = rawValue is List
+        ? rawValue
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList()
+        : <Map<String, dynamic>>[];
+    final keys = configuredColumns
+        .map((column) => '${column['key'] ?? ''}')
+        .where((key) => key.isNotEmpty)
+        .toList();
+    final actualKeys = keys.isNotEmpty
+        ? keys
+        : rows.expand((row) => row.keys.map((key) => '$key')).toSet().toList();
+    if (actualKeys.isEmpty) {
+      return pw.Text(
+        'لا توجد صفوف قابلة للعرض.',
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+      );
+    }
+    String columnLabel(String key) {
+      for (final column in configuredColumns) {
+        if ('${column['key'] ?? ''}' == key) {
+          final label = '${column['label'] ?? ''}'.trim();
+          if (label.isNotEmpty) return label;
+        }
+      }
+      return key;
+    }
+    pw.Widget cell(String value, {bool bold = false}) => pw.Padding(
+          padding: const pw.EdgeInsets.all(4),
+          child: pw.Container(
+            width: double.infinity,
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              reportPdfSafeText(value),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                fontSize: 8,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
+          ),
+        );
+    return pw.Directionality(
+      textDirection: pw.TextDirection.rtl,
+      child: pw.Table(
+        border: pw.TableBorder.all(
+          color: ReportPdfTheme.officialBorder,
+          width: .5,
+        ),
+        children: [
+          pw.TableRow(
+            decoration: pw.BoxDecoration(
+              color: ReportPdfTheme.officialLightBlue,
+            ),
+            children: [
+              for (final key in actualKeys.reversed)
+                cell(columnLabel(key), bold: true),
+            ],
+          ),
+          for (final row in rows)
+            pw.TableRow(
+              children: [
+                for (final key in actualKeys.reversed)
+                  cell(_pdfValue(row[key])),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _shareSnapshotPdf({
     required String title,
     required String reportTitle,
@@ -1513,36 +1599,82 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
-          build: (_) => [
-            reportTheme.header('تقرير المهمة', status: status),
-            pw.Text(reportPdfSafeText('المهمة: $title'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: reportTheme.fontSize)),
-            pw.Text(reportPdfSafeText('النموذج: $reportTitle'), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: reportTheme.fontSize)),
-            pw.SizedBox(height: 16),
-            pw.Table(
-                    border: reportTheme.tableBorder,
-                    columnWidths: const {
-                      0: pw.FlexColumnWidth(1),
-                      1: pw.FlexColumnWidth(2),
-                    },
-                    children: [
-                      pw.TableRow(
-                        decoration: reportTheme.tableHeaderDecoration,
-                        children: [
-                          _pdfTableCell('القيمة', bold: true),
-                          _pdfTableCell('الحقل', bold: true),
-                        ],
-                      ),
-                      for (var index = 0; index < schema.length; index++)
-                        pw.TableRow(children: [
-                          '${schema[index]['type'] ?? ''}' == 'signature' ||
-                                  _pdfLooksLikeSignature(values[schema[index]['key']])
-                              ? reportPdfSignatureWidget(values[schema[index]['key']])
-                              : _pdfTableCell(_pdfValue(values[schema[index]['key']])),
-                          _pdfTableCell(_pdfFieldLabel(schema[index], index)),
-                        ]),
-                    ],
-            ),
-          ],
+          build: (_) {
+            final normalFields = <pw.TableRow>[];
+            final widgets = <pw.Widget>[
+              reportTheme.header('تقرير المهمة', status: status),
+              pw.Text(
+                reportPdfSafeText('المهمة: $title'),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(fontSize: reportTheme.fontSize),
+              ),
+              pw.Text(
+                reportPdfSafeText('النموذج: $reportTitle'),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(fontSize: reportTheme.fontSize),
+              ),
+              pw.SizedBox(height: 16),
+            ];
+            void flushNormalFields() {
+              if (normalFields.isEmpty) return;
+              widgets.add(
+                pw.Table(
+                  border: reportTheme.tableBorder,
+                  columnWidths: const {
+                    0: pw.FlexColumnWidth(1),
+                    1: pw.FlexColumnWidth(2),
+                  },
+                  children: [
+                    pw.TableRow(
+                      decoration: reportTheme.tableHeaderDecoration,
+                      children: [
+                        _pdfTableCell('القيمة', bold: true),
+                        _pdfTableCell('الحقل', bold: true),
+                      ],
+                    ),
+                    ...normalFields,
+                  ],
+                ),
+              );
+              widgets.add(pw.SizedBox(height: 12));
+              normalFields.clear();
+            }
+            for (var index = 0; index < schema.length; index++) {
+              final field = schema[index];
+              final key = '${field['key']}';
+              if ('${field['type'] ?? ''}' == 'table') {
+                flushNormalFields();
+                widgets.add(
+                  pw.Text(
+                    reportPdfSafeText(_pdfFieldLabel(field, index)),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      fontSize: reportTheme.fontSize,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                );
+                widgets.add(pw.SizedBox(height: 5));
+                widgets.add(_pdfSnapshotTable(field, values[key]));
+                widgets.add(pw.SizedBox(height: 12));
+                continue;
+              }
+              normalFields.add(
+                pw.TableRow(children: [
+                  '${field['type'] ?? ''}' == 'signature' ||
+                          _pdfLooksLikeSignature(values[key])
+                      ? reportPdfSignatureWidget(values[key])
+                      : _pdfTableCell(_pdfValue(values[key])),
+                  _pdfTableCell(_pdfFieldLabel(field, index)),
+                ]),
+              );
+            }
+            flushNormalFields();
+            return widgets;
+          },
           footer: (context) => reportTheme.footer(context),
         ),
       );
@@ -2267,6 +2399,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           )
         : ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
             children: [
               _taskOverviewCard(),
@@ -2412,6 +2545,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 onPressed: _saving
                                     ? null
                                     : () {
+                                        FocusManager.instance.primaryFocus
+                                            ?.unfocus();
                                         final values = locked
                                             ? savedValues
                                             : <String, dynamic>{
@@ -2441,19 +2576,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                   OutlinedButton(
                                     onPressed: _saving
                                         ? null
-                                        : () => _saveSnapshotDraft(
-                                            snapshotId,
-                                            schema,
-                                          ),
+                                        : () {
+                                            FocusManager.instance.primaryFocus
+                                                ?.unfocus();
+                                            _saveSnapshotDraft(
+                                              snapshotId,
+                                              schema,
+                                            );
+                                          },
                                     child: const Text('حفظ المسودة'),
                                   ),
                                   FilledButton(
                                     onPressed: _saving || !canSubmitTaskReport
                                         ? null
-                                        : () => _submitSnapshot(
-                                            snapshotId,
-                                            schema,
-                                          ),
+                                        : () {
+                                            FocusManager.instance.primaryFocus
+                                                ?.unfocus();
+                                            _submitSnapshot(
+                                              snapshotId,
+                                              schema,
+                                            );
+                                          },
                                     child: const Text('إرسال النموذج'),
                                   ),
                                 ],
