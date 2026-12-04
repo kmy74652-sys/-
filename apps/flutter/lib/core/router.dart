@@ -222,9 +222,11 @@ void initializeRouter() {
             path: '/admin/task-management',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const _PermissionGate(
+              child: _PermissionGate(
                 permissions: {'tasks.manage'},
-                child: TaskManagementScreen(),
+                child: TaskManagementScreen(
+                  initialEmployeeId: state.uri.queryParameters['employee'],
+                ),
               ),
             ),
           ),

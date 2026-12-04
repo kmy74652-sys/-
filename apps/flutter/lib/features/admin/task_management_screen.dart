@@ -11,9 +11,11 @@ class TaskManagementScreen extends StatefulWidget {
     super.key,
     this.unifiedOnly = false,
     this.initialTaskFilter,
+    this.initialEmployeeId,
   });
   final bool unifiedOnly;
   final String? initialTaskFilter;
+  final String? initialEmployeeId;
   @override
   State<TaskManagementScreen> createState() => _TaskManagementScreenState();
 }
@@ -28,6 +30,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       _branches = [],
       _employees = [],
       _reportTemplates = [];
+  Set<String> _consolidatedTaskIds = {};
   Map<String, Map<String, dynamic>> _reportByTask = {};
   Map<String, Map<String, dynamic>> _draftByTask = {};
   final Set<String> _expandedUnifiedTasks = <String>{};
@@ -293,6 +296,22 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 .inFilter('task_id', taskIds)
                 .order('updated_at', ascending: false)
                 .limit(500));
+      final consolidatedTaskIds = <String>{};
+      try {
+        final collections = _rows(await _db
+            .from('task_report_collections')
+            .select('source_task_id,report_task_id')
+            .eq('organization_id', org)
+            .limit(3000));
+        for (final collection in collections) {
+          for (final key in ['source_task_id', 'report_task_id']) {
+            final id = _s(collection[key]);
+            if (id.isNotEmpty) consolidatedTaskIds.add(id);
+          }
+        }
+      } catch (_) {
+        // Preserve basic task management if the optional consolidation migration is unavailable.
+      }
       final reports = <String, Map<String, dynamic>>{};
       for (final report in reportRows) {
         final taskId = _s(report['task_id']);
@@ -308,8 +327,14 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _tasks = taskRows;
         _reportByTask = reports;
         _draftByTask = drafts;
+        _consolidatedTaskIds = consolidatedTaskIds;
         _branches = _rows(results[1]);
         _employees = _rows(results[2]);
+        final requestedEmployee = _s(widget.initialEmployeeId);
+        if (requestedEmployee.isNotEmpty &&
+            _employees.any((e) => _s(e['user_id']) == requestedEmployee)) {
+          _employeeFilter = requestedEmployee;
+        }
         final versions = _rows(results[4]);
         _reportTemplates = _rows(results[3]).map((template) {
           final version = versions.firstWhere(
@@ -733,6 +758,225 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     }
   }
 
+  Future<void> _openConsolidatedReportCreator() async {
+    if (_orgId == null || _busy) return;
+    final title = TextEditingController(text: 'التقرير الموحد للمهام');
+    String? employeeId = _employeeFilter != 'all' &&
+            _employees.any((employee) => _s(employee['user_id']) == _employeeFilter)
+        ? _employeeFilter
+        : null;
+    String? role = 'admin_followup';
+    String? branchId;
+    String? templateId;
+    String? versionId;
+    List<Map<String, dynamic>> eligibleTasks(String? id) => _tasks.where((task) {
+          final taskId = _s(task['id']);
+          return id != null &&
+              _s(task['assigned_to']) == id &&
+              !_isUnifiedTask(task) &&
+              taskId.isNotEmpty &&
+              !_reportByTask.containsKey(taskId) &&
+              !_draftByTask.containsKey(taskId) &&
+              !_consolidatedTaskIds.contains(taskId);
+        }).toList();
+    final selectedTaskIds = eligibleTasks(employeeId)
+        .map((task) => _s(task['id']))
+        .toSet();
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final employeeTasks = eligibleTasks(employeeId);
+          final roleTemplates = _reportTemplates
+              .where((template) => _s(template['role_code']) == role)
+              .toList();
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 14,
+              right: 14,
+              top: 14,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'إنشاء تقرير واحد لعدة مهام',
+                    textAlign: TextAlign.right,
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'سيظهر للموظف تقرير واحد يجمع المهام المحددة، بينما تبقى المهام الأصلية محفوظة.',
+                    textAlign: TextAlign.right,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: title,
+                    textAlign: TextAlign.right,
+                    onChanged: (_) => setSheetState(() {}),
+                    decoration: formDecoration('عنوان التقرير *', hint: 'مثال: تقرير مهام المستودع لهذا الأسبوع'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: employeeId,
+                    isExpanded: true,
+                    decoration: formDecoration('الموظف المسؤول *'),
+                    items: _employees
+                        .map((employee) => DropdownMenuItem<String>(
+                              value: _s(employee['user_id']),
+                              child: Text(_s(employee['display_name'], _s(employee['employee_no'], 'موظف'))),
+                            ))
+                        .toList(),
+                    onChanged: (value) => setSheetState(() {
+                      employeeId = value;
+                      selectedTaskIds
+                        ..clear()
+                        ..addAll(
+                          eligibleTasks(value).map((task) => _s(task['id'])),
+                        );
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    isExpanded: true,
+                    decoration: formDecoration('الدور الوظيفي *'),
+                    items: const [
+                      DropdownMenuItem(value: 'owner', child: Text('صاحب المؤسسة')),
+                      DropdownMenuItem(value: 'admin_followup', child: Text('المدير التنفيذي')),
+                      DropdownMenuItem(value: 'accountant', child: Text('المحاسب')),
+                      DropdownMenuItem(value: 'warehouse_keeper', child: Text('أمين المخازن')),
+                      DropdownMenuItem(value: 'warehouse_worker', child: Text('عمال التحميل')),
+                    ],
+                    onChanged: (value) => setSheetState(() {
+                      role = value;
+                      templateId = null;
+                      versionId = null;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: templateId,
+                    isExpanded: true,
+                    decoration: formDecoration('قالب التقرير من مصمم التقارير *'),
+                    items: roleTemplates
+                        .map((template) => DropdownMenuItem<String>(
+                              value: _s(template['id']),
+                              child: Text('${_s(template['title'])} · الإصدار ${_s(template['version_no'])}'),
+                            ))
+                        .toList(),
+                    onChanged: (value) => setSheetState(() {
+                      templateId = value;
+                      final selected = roleTemplates.firstWhere(
+                        (template) => _s(template['id']) == value,
+                        orElse: () => <String, dynamic>{},
+                      );
+                      versionId = _s(selected['version_id']).isEmpty ? null : _s(selected['version_id']);
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          employeeId == null ? 'اختر الموظف لعرض مهامه' : 'المهام المحددة: ${selectedTaskIds.length}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      if (employeeTasks.isNotEmpty)
+                        TextButton(
+                          onPressed: () => setSheetState(() {
+                            if (selectedTaskIds.length == employeeTasks.length) {
+                              selectedTaskIds.clear();
+                            } else {
+                              selectedTaskIds
+                                ..clear()
+                                ..addAll(employeeTasks.map((task) => _s(task['id'])));
+                            }
+                          }),
+                          child: Text(selectedTaskIds.length == employeeTasks.length ? 'إلغاء الكل' : 'تحديد الكل'),
+                        ),
+                    ],
+                  ),
+                  if (employeeTasks.isEmpty && employeeId != null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('لا توجد مهام مستقلة لهذا الموظف في القائمة الحالية.', textAlign: TextAlign.right),
+                    ),
+                  ...employeeTasks.map(
+                    (task) => CheckboxListTile(
+                      value: selectedTaskIds.contains(_s(task['id'])),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(_s(task['title'], 'مهمة'), textAlign: TextAlign.right),
+                      subtitle: Text('${_localDateTime(task['due_at'])} · ${_status(_s(task['status']))}', textAlign: TextAlign.right),
+                      onChanged: (checked) => setSheetState(() {
+                        final id = _s(task['id']);
+                        if (checked == true) {
+                          selectedTaskIds.add(id);
+                        } else {
+                          selectedTaskIds.remove(id);
+                        }
+                      }),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: employeeId == null ||
+                            templateId == null ||
+                            versionId == null ||
+                            selectedTaskIds.isEmpty ||
+                            title.text.trim().length < 2
+                        ? null
+                        : () => Navigator.of(sheetContext).pop({
+                              'title': title.text.trim(),
+                              'employee_id': employeeId,
+                              'role_code': role,
+                              'branch_id': branchId,
+                              'template_id': templateId,
+                              'version_id': versionId,
+                              'task_ids': selectedTaskIds.toList(),
+                            }),
+                    icon: const Icon(Icons.assignment_turned_in_outlined),
+                    label: const Text('إنشاء التقرير الموحد'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    title.dispose();
+    if (result == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _db.rpc('create_consolidated_task_report', params: {
+        'p_organization_id': _orgId,
+        'p_title': result['title'],
+        'p_description': 'تقرير موحد يجمع ${result['task_ids'].length} مهمة للموظف ${_employeeName(result['employee_id'])}.',
+        'p_due_at': dueToIso(defaultDueDate()),
+        'p_priority': 'normal',
+        'p_branch_id': result['branch_id'],
+        'p_role_code': result['role_code'],
+        'p_assigned_to': result['employee_id'],
+        'p_report_template_id': result['template_id'],
+        'p_report_version_id': result['version_id'],
+        'p_source_task_ids': result['task_ids'],
+      });
+      _message('تم إنشاء تقرير موحد واحد للمهام المحددة وإرساله للموظف.');
+      await _load();
+    } catch (e) {
+      _message('تعذر إنشاء التقرير الموحد: ${userErrorMessage(e, fallback: 'تحقق من القالب والمهام المحددة ثم حاول مرة أخرى.')}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _deleteTask(Map<String, dynamic> task) async {
     final taskId = _s(task['id']);
     if (taskId.isEmpty || _orgId == null || _busy) return;
@@ -897,6 +1141,24 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
               children: [
                 if (_error != null) Text(_error!, textAlign: TextAlign.right),
                 if (_busy) const LinearProgressIndicator(),
+                if (!widget.unifiedOnly)
+                  Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.library_books_outlined),
+                      ),
+                      title: const Text(
+                        'تقرير واحد لكل المهام',
+                        textAlign: TextAlign.right,
+                      ),
+                      subtitle: const Text(
+                        'اختر الموظف والمهام وقالب التقرير ليعبئ الموظف تقريرًا موحدًا مرة واحدة.',
+                        textAlign: TextAlign.right,
+                      ),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: _busy ? null : _openConsolidatedReportCreator,
+                    ),
+                  ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),

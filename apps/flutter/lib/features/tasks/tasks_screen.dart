@@ -1901,6 +1901,12 @@ class _TasksScreenState extends State<TasksScreen>
                 subtitle: const Text('إنشاء مهمة مستقلة للموظف', textAlign: TextAlign.right),
                 onTap: () => Navigator.of(sheetContext).pop('task'),
               ),
+              ListTile(
+                leading: const Icon(Icons.library_books_outlined),
+                title: const Text('تقرير واحد لكل المهام', textAlign: TextAlign.right),
+                subtitle: const Text('تجميع عدة مهام في تقرير واحد يعبئه الموظف مرة واحدة', textAlign: TextAlign.right),
+                onTap: () => Navigator.of(sheetContext).pop('consolidated'),
+              ),
               const SizedBox(height: 8),
             ],
           ),
@@ -1908,10 +1914,15 @@ class _TasksScreenState extends State<TasksScreen>
       ),
     );
     if (!mounted || action == null) return;
-    final route = Uri(
-      path: '/admin/unified-tasks',
-      queryParameters: {'employee': _employeeFilter},
-    ).toString();
+    final route = action == 'task'
+        ? Uri(
+            path: '/admin/unified-tasks',
+            queryParameters: {'employee': _employeeFilter},
+          ).toString()
+        : Uri(
+            path: '/admin/task-management',
+            queryParameters: {'employee': _employeeFilter},
+          ).toString();
     await context.push(route);
     if (mounted) await _load();
   }
