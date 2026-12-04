@@ -27,6 +27,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       _role = 'admin_followup';
   List<Map<String, dynamic>> _templates = [], _fields = [], _employees = [];
   Map<String, Set<String>> _employeeRoles = {};
+  final Map<String, TextEditingController> _fieldTextControllers = {};
+  final Map<String, FocusNode> _fieldFocusNodes = {};
+  int _fieldEditorGeneration = 0;
   int? _selected;
 
   static const _roles = <String, String>{
@@ -362,6 +365,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           )
           .toList();
       setState(() {
+        _resetFieldEditors();
         _editing = true;
         _templateId = copy ? null : template['id']?.toString();
         _versionId = copy ? null : version['id']?.toString();
@@ -387,6 +391,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   void _newTemplate() => setState(() {
+    _resetFieldEditors();
     _editing = true;
     _templateId = null;
     _versionId = null;
@@ -1021,6 +1026,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                               _selected = 0;
                               _dirty = true;
                             });
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!mounted) return;
+                              _focusNodeForField(f['field_key'].toString(), 'label')
+                                  .requestFocus();
+                            });
                           },
                     icon: const Icon(Icons.add),
                     label: const Text('إضافة'),
@@ -1461,17 +1471,70 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     _dirty = true;
   }
 
-  Widget _textEditor(int i, String label, String key) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: TextFormField(
-      initialValue: _fields[i][key]?.toString() ?? '',
-      textDirection: TextDirection.rtl,
-      textAlign: TextAlign.right,
-      maxLength: key == 'label' ? 200 : null,
-      decoration: InputDecoration(labelText: label),
-      onChanged: (v) => _patchField(i, {key: v}),
-    ),
-  );
+  String _fieldEditorId(String fieldKey, String property) =>
+      '$_fieldEditorGeneration:$fieldKey:$property';
+
+  void _resetFieldEditors() {
+    final oldControllers = _fieldTextControllers.values.toList();
+    final oldFocusNodes = _fieldFocusNodes.values.toList();
+    _fieldTextControllers.clear();
+    _fieldFocusNodes.clear();
+    _fieldEditorGeneration++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final controller in oldControllers) {
+        controller.dispose();
+      }
+      for (final focusNode in oldFocusNodes) {
+        focusNode.dispose();
+      }
+    });
+  }
+
+  TextEditingController _textControllerForField(
+    String fieldKey,
+    String property,
+    String initialValue,
+  ) =>
+      _fieldTextControllers.putIfAbsent(
+        _fieldEditorId(fieldKey, property),
+        () => TextEditingController(text: initialValue),
+      );
+
+  FocusNode _focusNodeForField(String fieldKey, String property) =>
+      _fieldFocusNodes.putIfAbsent(
+        _fieldEditorId(fieldKey, property),
+        FocusNode.new,
+      );
+
+  Widget _textEditor(int i, String label, String property) {
+    final fieldKey = _fields[i]['field_key'].toString();
+    final controller = _textControllerForField(
+      fieldKey,
+      property,
+      _fields[i][property]?.toString() ?? '',
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextFormField(
+        key: ValueKey('report_field_editor_${_fieldEditorId(fieldKey, property)}'),
+        controller: controller,
+        focusNode: _focusNodeForField(fieldKey, property),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        maxLength: property == 'label' ? 200 : null,
+        decoration: InputDecoration(labelText: label),
+        onChanged: (value) {
+          final index = _fields.indexWhere(
+            (field) => field['field_key'].toString() == fieldKey,
+          );
+          if (index < 0) return;
+          _fields[index] = {..._fields[index], property: value};
+          _dirty = true;
+          setState(() {});
+        },
+      ),
+    );
+  }
 
   Widget _formulaEditor(int i) {
     final config = _obj(_fields[i]['config']);
@@ -1682,6 +1745,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    for (final controller in _fieldTextControllers.values) {
+      controller.dispose();
+    }
+    for (final focusNode in _fieldFocusNodes.values) {
+      focusNode.dispose();
+    }
     super.dispose();
   }
 }
