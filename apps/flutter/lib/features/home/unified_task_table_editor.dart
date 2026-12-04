@@ -197,14 +197,14 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             children: [
               const Icon(Icons.error_outline, color: Colors.red, size: 42),
               const SizedBox(height: 8),
-              const Text('تعذر بناء محرر الجدول الموحد', textAlign: TextAlign.center),
+              const Text('تعذر بناء محرر المهام', textAlign: TextAlign.center),
               const SizedBox(height: 8),
               Text('$error', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => setState(() => AppCustomizer.instance.resetUnified()),
                 icon: const Icon(Icons.restore),
-                label: const Text('استعادة إعدادات الجدول'),
+                label: const Text('استعادة إعدادات المهام'),
               ),
             ],
           ),

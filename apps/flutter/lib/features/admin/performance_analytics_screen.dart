@@ -530,7 +530,7 @@ class _PerformanceAnalyticsScreenState
           items: const [
             DropdownMenuItem(
               value: 'unified',
-              child: Text('الجدول الموحد للمهام'),
+              child: Text('المهام'),
             ),
             DropdownMenuItem(
               value: 'all',

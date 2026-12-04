@@ -1047,7 +1047,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                                     if (value == 'delete') _deleteTask(t);
                                                   },
                                                   itemBuilder: (context) => [
-                                                    if (widget.unifiedOnly) const PopupMenuItem(value: 'table', child: Text('تعديل من الجدول الموحد')),
+                                                    if (widget.unifiedOnly) const PopupMenuItem(value: 'table', child: Text('تعديل من المهام')),
                                                     const PopupMenuItem(value: 'edit', child: Text('تعديل الموعد والأولوية')),
                                                     const PopupMenuItem(value: 'delete', child: Text('حذف المهمة')),
                                                   ],

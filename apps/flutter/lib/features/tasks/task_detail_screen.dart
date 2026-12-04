@@ -76,7 +76,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final rows = _unifiedRows(description);
     if (rows.isEmpty) return const SizedBox.shrink();
     return SectionCard(
-      title: 'الجدول الموحد للمهام',
+      title: 'المهام',
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
@@ -2387,7 +2387,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'تفاصيل المهمة',
+    title: 'المهام',
     child: _busy
         ? const Center(child: CircularProgressIndicator())
         : _error != null

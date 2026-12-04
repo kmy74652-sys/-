@@ -42,11 +42,11 @@ late final GoRouter appRouter;
 String _shellTitle(Uri uri) {
   final path = uri.path;
   if (path == '/') return 'الرئيسية';
-  if (path == '/tasks' || path.startsWith('/tasks/')) return 'المهام والمتابعة';
-  if (path == '/admin/unified-tasks') return 'إنشاء المهام';
+  if (path == '/tasks' || path.startsWith('/tasks/')) return 'المهام';
+  if (path == '/admin/unified-tasks') return 'المهام';
   if (path == '/attachments') return 'مكتبة المرفقات';
   if (path == '/settings') return 'إعدادات التطبيق والحساب';
-  if (path.startsWith('/reports')) return 'مراجعة التقارير';
+  if (path.startsWith('/reports')) return 'التقارير';
   if (path == '/hr') return 'الموارد البشرية';
   return 'الرئيسية';
 }
