@@ -44,6 +44,15 @@ String _taskPriorityKey(Object? value) {
   }
 }
 
+class _LedgerApprovedGroup {
+  _LedgerApprovedGroup({required this.key, required this.tasks});
+
+  final String key;
+  final List<Map<String, dynamic>> tasks;
+
+  Map<String, dynamic> get first => tasks.first;
+}
+
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, this.initialStatus});
 
@@ -71,6 +80,7 @@ class _TasksScreenState extends State<TasksScreen>
   bool _queueBusy = false;
   String _view = 'tasks';
   String _ledgerOrder = 'latest';
+  final Set<String> _expandedLedgerGroups = <String>{};
   bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
   bool _administrativeDetailsCollapsed = true;
@@ -179,10 +189,10 @@ class _TasksScreenState extends State<TasksScreen>
       final client = Supabase.instance.client;
       final rows = <Map<String, dynamic>>[];
       for (var offset = 0; ; offset += 500) {
-        final page = await client
+            final page = await client
             .from('tasks')
             .select(
-              'id,organization_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
+              'id,organization_id,branch_id,template_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,report_flow,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
             )
             .isFilter('deleted_at', null)
             .order('due_at')
@@ -1791,6 +1801,152 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
+  bool _isUnifiedLedgerTask(Map<String, dynamic> task) {
+    final title = '${task['title'] ?? ''}'.trim();
+    final description = '${task['description'] ?? ''}';
+    return description.contains('الجدول الموحد الرسمي:') ||
+        title.startsWith('الجدول الموحد -');
+  }
+
+  String _ledgerReportKind(Map<String, dynamic> task) {
+    if (_isUnifiedLedgerTask(task)) return 'موحد';
+    if (task['report_required'] == true ||
+        task['report_form_snapshot_id'] != null) {
+      return 'مستقل';
+    }
+    return 'بدون تقرير';
+  }
+
+  String _approvedLedgerGroupKey(Map<String, dynamic> task) {
+    final title = _taskTitle(task).trim().toLowerCase();
+    final assigned = '${task['assigned_to'] ?? ''}'.trim();
+    final branch = '${task['branch_id'] ?? ''}'.trim();
+    final template = '${task['template_id'] ?? ''}'.trim();
+    return '$title|$assigned|$branch|$template|${_ledgerReportKind(task)}';
+  }
+
+  List<Object> _ledgerRows(List<Map<String, dynamic>> ordered) {
+    final rows = <Object>[];
+    final groups = <String, _LedgerApprovedGroup>{};
+    for (final task in ordered) {
+      final approved = {'approved', 'completed'}
+          .contains(_normalizedStatus(task));
+      if (!approved) {
+        rows.add(task);
+        continue;
+      }
+      final key = _approvedLedgerGroupKey(task);
+      final group = groups[key];
+      if (group == null) {
+        groups[key] = _LedgerApprovedGroup(key: key, tasks: [task]);
+        rows.add(groups[key]!);
+      } else {
+        group.tasks.add(task);
+      }
+    }
+    return rows;
+  }
+
+  String _ledgerGroupReportLabel(List<Map<String, dynamic>> tasks) {
+    final kinds = tasks.map(_ledgerReportKind).toSet();
+    if (kinds.length == 1) {
+      final kind = kinds.first;
+      return kind == 'بدون تقرير' ? kind : 'تقرير $kind';
+    }
+    return 'تقارير موحدة ومستقلة';
+  }
+
+  Widget _approvedLedgerGroupEntry(_LedgerApprovedGroup group) {
+    final first = group.first;
+    final expanded = _expandedLedgerGroups.contains(group.key);
+    final orderedTasks = [...group.tasks]
+      ..sort((a, b) {
+        final left = '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
+        final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
+        return _ledgerOrder == 'oldest'
+            ? left.compareTo(right)
+            : right.compareTo(left);
+      });
+    final latest = orderedTasks.first;
+    final date = _formatLedgerDate(
+      latest['updated_at'] ?? latest['due_at'] ?? latest['created_at'],
+    );
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFFD8E4E0)),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedLedgerGroups.remove(group.key);
+              } else {
+                _expandedLedgerGroups.add(group.key);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.all(11),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  Icon(
+                    expanded ? Icons.folder_open_outlined : Icons.folder_outlined,
+                    color: AppColors.green,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _taskTitle(first),
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'عدد المهام المعتمدة: ${group.tasks.length} · ${_ledgerGroupReportLabel(group.tasks)}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        Text(
+                          'آخر اعتماد: $date',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(expanded ? Icons.expand_less : Icons.chevron_left),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 7),
+              child: Column(
+                children: orderedTasks
+                    .map((task) => _ledgerEntry(task, nested: true))
+                    .toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _taskLedger(List<Map<String, dynamic>> tasks) {
     final ordered = [...tasks]
       ..sort((a, b) {
@@ -1919,7 +2075,10 @@ class _TasksScreenState extends State<TasksScreen>
               },
             ),
           ),
-          for (final task in ordered) _ledgerEntry(task),
+          for (final row in _ledgerRows(ordered))
+            row is _LedgerApprovedGroup
+                ? _approvedLedgerGroupEntry(row)
+                : _ledgerEntry(row as Map<String, dynamic>),
           const SizedBox(height: 6),
         ],
       ),
@@ -1950,13 +2109,13 @@ class _TasksScreenState extends State<TasksScreen>
     ),
   );
 
-  Widget _ledgerEntry(Map<String, dynamic> task) {
+  Widget _ledgerEntry(Map<String, dynamic> task, {bool nested = false}) {
     final report = _reportByTask['${task['id']}'];
     final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
     return InkWell(
       onTap: () => context.push('/tasks/${task['id']}'),
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        margin: EdgeInsets.symmetric(horizontal: nested ? 2 : 10, vertical: 4),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.white,
