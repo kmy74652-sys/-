@@ -58,11 +58,33 @@ class TasksScreen extends StatefulWidget {
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
+class _TasksScreenSnapshot {
+  const _TasksScreenSnapshot({
+    required this.tasks,
+    required this.view,
+    required this.statusFilters,
+    required this.priorityFilter,
+    required this.employeeFilter,
+    required this.search,
+    required this.hasLoadedOnce,
+  });
+
+  final List<Map<String, dynamic>> tasks;
+  final String view;
+  final Map<String, String> statusFilters;
+  final String priorityFilter;
+  final String employeeFilter;
+  final String search;
+  final bool hasLoadedOnce;
+}
+
 class _TasksScreenState extends State<TasksScreen>
     with WidgetsBindingObserver {
   static final Map<String, Map<String, String>> _rememberedStatusFilters = {};
+  static final Map<String, _TasksScreenSnapshot> _rememberedScreens = {};
   String? _filterStorageKey;
   bool _loading = true;
+  bool _hasLoadedOnce = false;
   bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
@@ -131,6 +153,22 @@ class _TasksScreenState extends State<TasksScreen>
   void initState() {
     super.initState();
     _filterStorageKey = Supabase.instance.client.auth.currentUser?.id;
+    final rememberedScreen = _filterStorageKey == null
+        ? null
+        : _rememberedScreens[_filterStorageKey];
+    if (rememberedScreen != null) {
+      _tasks = rememberedScreen.tasks
+          .map((task) => Map<String, dynamic>.from(task))
+          .toList();
+      _view = rememberedScreen.view;
+      _statusFilterByView.addAll(rememberedScreen.statusFilters);
+      _priorityFilter = rememberedScreen.priorityFilter;
+      _employeeFilter = rememberedScreen.employeeFilter;
+      _search = rememberedScreen.search;
+      _searchController.text = _search;
+      _hasLoadedOnce = rememberedScreen.hasLoadedOnce;
+      _loading = !_hasLoadedOnce;
+    }
     final rememberedFilters = _filterStorageKey == null
         ? null
         : _rememberedStatusFilters[_filterStorageKey];
@@ -138,7 +176,7 @@ class _TasksScreenState extends State<TasksScreen>
       _statusFilterByView.addAll(rememberedFilters);
     }
     const supportedStatuses = {'all', 'pending', 'in_progress', 'submitted', 'approved', 'rejected', 'late'};
-    if (supportedStatuses.contains(widget.initialStatus)) {
+    if (rememberedScreen == null && supportedStatuses.contains(widget.initialStatus)) {
       _statusFilterByView['tasks'] = widget.initialStatus!;
     }
     WidgetsBinding.instance.addObserver(this);
@@ -177,6 +215,7 @@ class _TasksScreenState extends State<TasksScreen>
       _rememberedStatusFilters[storageKey] = Map<String, String>.from(
         _statusFilterByView,
       );
+      _rememberedScreens[storageKey] = _captureScreenSnapshot();
     }
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
@@ -228,7 +267,7 @@ class _TasksScreenState extends State<TasksScreen>
   Future<void> _loadOnce() async {
     if (!mounted) return;
     setState(() {
-      _loading = _tasks.isEmpty;
+      _loading = _tasks.isEmpty && !_hasLoadedOnce;
       _refreshing = _tasks.isNotEmpty;
       _error = null;
     });
@@ -241,6 +280,7 @@ class _TasksScreenState extends State<TasksScreen>
             cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
           );
           _showingCachedTasks = true;
+          _hasLoadedOnce = true;
           _loading = false;
           _refreshing = true;
         });
@@ -312,6 +352,7 @@ class _TasksScreenState extends State<TasksScreen>
         // Keep the ledger usable if the optional grouping migration is not applied yet.
       }
       _showingCachedTasks = false;
+      _hasLoadedOnce = true;
       if (mounted) {
         setState(() {
           _loading = false;
@@ -347,6 +388,16 @@ class _TasksScreenState extends State<TasksScreen>
       }
     }
   }
+
+  _TasksScreenSnapshot _captureScreenSnapshot() => _TasksScreenSnapshot(
+    tasks: _tasks.map((task) => Map<String, dynamic>.from(task)).toList(),
+    view: _view,
+    statusFilters: Map<String, String>.from(_statusFilterByView),
+    priorityFilter: _priorityFilter,
+    employeeFilter: _employeeFilter,
+    search: _search,
+    hasLoadedOnce: _hasLoadedOnce,
+  );
 
   bool _isStandaloneReportTask(Map<String, dynamic> task) {
     final title = '${task['title'] ?? ''}'.trim().toLowerCase();
@@ -876,7 +927,7 @@ class _TasksScreenState extends State<TasksScreen>
     subtitle: null,
     child: RefreshIndicator(
       onRefresh: _load,
-      child: _loading && _tasks.isEmpty
+      child: _loading && _tasks.isEmpty && !_hasLoadedOnce
           ? ListView(
               children: const [
                 SizedBox(height: 180),
@@ -898,6 +949,7 @@ class _TasksScreenState extends State<TasksScreen>
               builder: (context) {
                 final visibleTasks = _filteredTasks;
                 return ListView(
+                  key: PageStorageKey<String>('tasks-$_view'),
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                   children: [
                     if (_refreshing) const LinearProgressIndicator(minHeight: 2),

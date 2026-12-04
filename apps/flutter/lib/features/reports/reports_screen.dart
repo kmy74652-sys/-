@@ -28,6 +28,7 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   final _client = Supabase.instance.client;
   bool _busy = true;
+  bool _hasLoadedSuccessfully = false;
   String? _error;
   String? _submissionError;
   List<Map<String, dynamic>> _rows = [];
@@ -99,7 +100,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Future<void> _load() async {
     if (mounted) {
       setState(() {
-        _busy = true;
+        _busy = !_hasLoadedSuccessfully;
         _error = null;
         _submissionError = null;
       });
@@ -330,7 +331,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     } catch (_) {
       _error = 'تعذر تحميل تقارير المهام. تحقق من الاتصال وصلاحيات حسابك.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (_error == null) _hasLoadedSuccessfully = true;
+        });
+      }
     }
   }
 
@@ -1400,8 +1406,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
             row['employee_name']?.toString() == selectedName);
   }
 
-  String _streamTitle() => _stream == 'submissions' ? 'تقارير النماذج' : 'تقارير المهام';
-
   Widget _summaryMetric({
     required String label,
     required int value,
@@ -1410,18 +1414,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 43),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         decoration: BoxDecoration(
           color: color.withAlpha(18),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: color.withAlpha(55)),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 19, color: color),
-            const SizedBox(height: 3),
-            Text('$value', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color)),
-            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+            Icon(icon, size: 13, color: color),
+            Text('$value', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: color)),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -1432,18 +1437,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget build(BuildContext context) => AppShell(
     title: 'التقارير',
     subtitle: 'مراجعة تقارير المهام والنماذج وفق الصلاحيات',
-    child: RefreshIndicator(
-      onRefresh: _load,
-      child: _busy
-          ? const Center(child: CircularProgressIndicator())
-          : !_canRead
-          ? ListView(
-              children: const [
-                SizedBox(height: 100),
-                Center(child: Text('لا تملك صلاحية قراءة تقارير المؤسسة.')),
-              ],
-            )
-          : _buildReportList(),
+    child: Column(
+      children: [
+        if (_busy && _hasLoadedSuccessfully)
+          const LinearProgressIndicator(minHeight: 2),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: _busy && !_hasLoadedSuccessfully
+                ? const Center(child: CircularProgressIndicator())
+                : !_canRead
+                    ? ListView(children: const [
+                        SizedBox(height: 100),
+                        Center(child: Text('لا تملك صلاحية قراءة تقارير المؤسسة.')),
+                      ])
+                    : _buildReportList(),
+          ),
+        ),
+      ],
     ),
   );
 
@@ -1464,244 +1475,122 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final approvedCount = allRows.where((row) => row['status'] == 'approved').length;
     final error = _stream == 'tasks' ? _error : _submissionError;
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            Expanded(
-              child: Text(
-                _streamTitle(),
-                textAlign: TextAlign.right,
-                style: const TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w900),
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Row(textDirection: TextDirection.rtl, children: [
+              if (_canFilterEmployees && _employeeNames.isNotEmpty) ...[
+                Expanded(child: DropdownButtonFormField<String>(
+                  value: _employeeFilter,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: 'الموظف', isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD8DEE8)))),
+                  items: [const DropdownMenuItem(value: 'all', child: Text('كل الموظفين', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)), ..._employeeNames.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)))],
+                  onChanged: (value) => setState(() => _employeeFilter = value ?? 'all'),
+                )),
+              ],
+              const SizedBox(width: 5),
+              Expanded(child: DropdownButtonFormField<String>(
+                value: _filter,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: 'الحالة', isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD8DEE8)))),
+                items: const [
+                  DropdownMenuItem(value: 'all', child: Text('كل الحالات', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'submitted', child: Text('بانتظار المراجعة', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'reviewed', child: Text('بانتظار الاعتماد', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'approved', child: Text('معتمدة', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'returned', child: Text('معادة', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'rejected', child: Text('مرفوضة', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                  DropdownMenuItem(value: 'draft', child: Text('مسودة', overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl)),
+                ],
+                onChanged: (value) => setState(() => _filter = value ?? 'all'),
+              )),
+              IconButton(tooltip: 'مشاركة PDF', constraints: const BoxConstraints.tightFor(width: 38, height: 38), padding: EdgeInsets.zero, visualDensity: VisualDensity.compact, onPressed: () => _sharePdf(exportRows), icon: const Icon(Icons.share_outlined, size: 21)),
+              IconButton(tooltip: 'تنزيل PDF', constraints: const BoxConstraints.tightFor(width: 38, height: 38), padding: EdgeInsets.zero, visualDensity: VisualDensity.compact, onPressed: () => _savePdf(exportRows), icon: const Icon(Icons.download_outlined, size: 21)),
+              IconButton(tooltip: 'تحديث التقارير', constraints: const BoxConstraints.tightFor(width: 38, height: 38), padding: EdgeInsets.zero, visualDensity: VisualDensity.compact, onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_outlined, size: 21)),
+              PopupMenuButton<String>(
+                tooltip: 'خيارات التقارير',
+                onSelected: (value) {
+                  if (value == 'search') {
+                    setState(() => _filtersExpanded = !_filtersExpanded);
+                  } else if (value == 'reset') {
+                    _resetFilters();
+                  } else if (value == 'copy') {
+                    _copyReports(exportRows);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'search', child: Text(_filtersExpanded ? 'إخفاء البحث' : 'البحث في التقارير')),
+                  const PopupMenuItem(value: 'reset', child: Text('إعادة ضبط الفلاتر')),
+                  const PopupMenuItem(value: 'copy', child: Text('نسخ النتائج')),
+                ],
               ),
-            ),
-            IconButton(
-              tooltip: 'تحديث التقارير',
-              onPressed: _busy ? null : _load,
-              icon: const Icon(Icons.refresh_outlined, color: AppColors.navy),
-            ),
-          ],
+            ]),
+          ),
         ),
         Card(
-          margin: const EdgeInsets.only(top: 4, bottom: 10),
+          margin: const EdgeInsets.only(bottom: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                ChoiceChip(
-                  label: const Text('تقارير المهام'),
-                  selected: _stream == 'tasks',
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  onSelected: (_) => setState(() => _stream = 'tasks'),
-                ),
-                ChoiceChip(
-                  label: const Text('تقارير النماذج'),
-                  selected: _stream == 'submissions',
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  onSelected: (_) => setState(() => _stream = 'submissions'),
-                ),
+            child: Row(textDirection: TextDirection.rtl, children: [
+              Expanded(flex: 11, child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'tasks', label: Text('تقارير المهام')),
+                  ButtonSegment(value: 'submissions', label: Text('تقارير النماذج')),
                 ],
-              ),
-            ),
+                selected: {_stream},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) => setState(() => _stream = selection.first),
+              )),
+              const SizedBox(width: 8),
+              Expanded(flex: 9, child: Row(textDirection: TextDirection.rtl, children: [
+                _summaryMetric(label: 'المعروض', value: exportRows.length, icon: Icons.article_outlined, color: AppColors.navy),
+                const SizedBox(width: 4),
+                _summaryMetric(label: 'المراجعة', value: pendingCount, icon: Icons.rate_review_outlined, color: Colors.indigo),
+                const SizedBox(width: 4),
+                _summaryMetric(label: 'المعتمدة', value: approvedCount, icon: Icons.verified_outlined, color: Colors.green),
+              ])),
+            ]),
           ),
         ),
-        Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            _summaryMetric(label: 'المعروض', value: exportRows.length, icon: Icons.article_outlined, color: AppColors.navy),
-            const SizedBox(width: 8),
-            _summaryMetric(label: 'بانتظار المراجعة', value: pendingCount, icon: Icons.rate_review_outlined, color: Colors.indigo),
-            const SizedBox(width: 8),
-            _summaryMetric(label: 'معتمدة', value: approvedCount, icon: Icons.verified_outlined, color: Colors.green),
-          ],
-        ),
-        const SizedBox(height: 10),
         if (error != null) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              error,
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.red),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _load,
-              child: const Text('إعادة المحاولة'),
-            ),
-          ),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error, textAlign: TextAlign.right, style: const TextStyle(color: Colors.red))),
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _load, child: const Text('إعادة المحاولة'))),
         ],
-        Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      (_filter == 'all' && _employeeFilter == 'all')
-                          ? 'تصفية التقارير'
-                          : 'تصفية التقارير · نشطة: ${(_filter == 'all' ? 0 : 1) + (_employeeFilter == 'all' ? 0 : 1)}',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'إعادة ضبط الفلاتر',
-                    onPressed: _resetFilters,
-                    icon: const Icon(Icons.restart_alt, color: AppColors.navy),
-                  ),
-                  IconButton(
-                    tooltip: _filtersExpanded ? 'إخفاء الفلاتر' : 'إظهار الفلاتر',
-                    onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                    icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more),
-                  ),
-                ],
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                child: !_filtersExpanded
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_canFilterEmployees && _employeeNames.isNotEmpty) ...[
-                              DropdownButtonFormField<String>(
-                                value: _employeeFilter,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'عرض التقارير حسب الموظف',
-                                  prefixIcon: Icon(Icons.person_outline),
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                items: [
-                                  const DropdownMenuItem(
-                                    value: 'all',
-                                    child: Text('كل الموظفين'),
-                                  ),
-                                  ..._employeeNames.entries.map(
-                                    (entry) => DropdownMenuItem<String>(
-                                      value: entry.key,
-                                      child: Text(
-                                        entry.value,
-                                        overflow: TextOverflow.ellipsis,
-                                        textDirection: TextDirection.rtl,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                onChanged: (value) => setState(
-                                  () => _employeeFilter = value ?? 'all',
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            Wrap(
-                              alignment: WrapAlignment.end,
-                              spacing: 6,
-                              children:
-                                  (_stream == 'tasks'
-                                          ? <(String, String)>[
-                                              ('all', 'الكل'),
-                                              ('submitted', 'بانتظار المراجعة'),
-                                              ('approved', 'معتمدة'),
-                                              ('returned', 'معادة'),
-                                              ('rejected', 'مرفوضة'),
-                                            ]
-                                          : <(String, String)>[
-                                              ('all', 'الكل'),
-                                              ('submitted', 'بانتظار المراجعة'),
-                                              if (_stream == 'submissions')
-                                                ('reviewed', 'بانتظار الاعتماد'),
-                                              ('approved', 'معتمدة'),
-                                              ('returned', 'معادة'),
-                                            ])
-                                      .map(
-                                        (item) => ChoiceChip(
-                                          label: Text(item.$2),
-                                          selected: _filter == item.$1,
-                                          onSelected: (_) => setState(() => _filter = item.$1),
-                                        ),
-                                      )
-                                      .toList(),
-                            ),
-                          ],
-                        ),
+        if (_filtersExpanded)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: TextField(
+              controller: _searchController,
+              textAlign: TextAlign.right,
+              onChanged: (value) => setState(() => _search = value),
+              decoration: InputDecoration(
+                labelText: 'البحث في التقارير',
+                hintText: 'اسم الموظف أو المهمة أو قيمة التقرير',
+                prefixIcon: _search.isEmpty
+                    ? const Icon(Icons.search)
+                    : IconButton(
+                        tooltip: 'مسح البحث',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _search = '');
+                        },
+                        icon: const Icon(Icons.clear),
                       ),
+                border: const OutlineInputBorder(),
+                isDense: true,
               ),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _searchController,
-          textAlign: TextAlign.right,
-          onChanged: (value) => setState(() => _search = value),
-          decoration: InputDecoration(
-            labelText: 'البحث في التقارير',
-            hintText: 'اسم الموظف أو المهمة أو قيمة التقرير',
-            prefixIcon: _search.isEmpty
-                ? const Icon(Icons.search)
-                : IconButton(
-                    tooltip: 'مسح البحث',
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() => _search = '');
-                    },
-                    icon: const Icon(Icons.clear),
-                  ),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Wrap(
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: () => _savePdf(exportRows),
-                icon: const Icon(Icons.download_outlined),
-                label: const Text('تصدير PDF'),
-              ),
-              TextButton.icon(
-                onPressed: () => _sharePdf(exportRows),
-                icon: const Icon(Icons.share_outlined),
-                label: const Text('مشاركة PDF'),
-              ),
-              TextButton.icon(
-                onPressed: () => _copyReports(exportRows),
-                icon: const Icon(Icons.content_copy_outlined),
-                label: const Text('نسخ النتائج'),
-              ),
-            ],
-          ),
-        ),
         if (_stream == 'tasks') ...[
-          if (_error == null && rows.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(30),
-              child: Center(child: Text('لا توجد تقارير في هذه القائمة.')),
-            ),
+          if (_error == null && rows.isEmpty) const Padding(padding: EdgeInsets.all(30), child: Center(child: Text('لا توجد تقارير في هذه القائمة.'))),
           for (final row in rows) _reportCard(row),
-        ] else if (_stream == 'submissions') ...[
-          if (_submissionError == null && submissions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(30),
-              child: Center(child: Text('لا توجد تقارير في هذه القائمة.')),
-            ),
+        ] else ...[
+          if (_submissionError == null && submissions.isEmpty) const Padding(padding: EdgeInsets.all(30), child: Center(child: Text('لا توجد تقارير في هذه القائمة.'))),
           for (final row in submissions) _submissionCard(row),
         ],
       ],
@@ -1722,6 +1611,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       () => TextEditingController(text: row['review_note']?.toString() ?? ''),
     );
     return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         title: Text(
           (form['title'] ?? 'نموذج تقرير').toString(),
@@ -1915,6 +1808,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final id = row['id']?.toString() ?? '';
     final status = row['status']?.toString() ?? 'غير معروف';
     return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         title: Text(
           (row['form_title']?.toString().trim().isNotEmpty == true)
@@ -2036,6 +1933,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final task = _taskFor(row);
     final employeeName = _employeeForTask(row);
     return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         title: Text(
           _label(row),
