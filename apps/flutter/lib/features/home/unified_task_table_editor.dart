@@ -263,16 +263,24 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'approval': _approvalStatus(),
     };
     final visibleKeys = store.unifiedSectionOrder
+        .where((key) => key != 'approval')
         .where((key) => store.isUnifiedVisible(key))
         .where(sections.containsKey)
         .toList();
-    // Keep the employee, purpose, work-hours, and schedule inputs together
-    // visually on the phone. Their individual visibility settings are still
-    // respected inside the grouped card.
-    if (visibleKeys.contains('employee')) {
-      visibleKeys.removeWhere((key) => {'purpose', 'hours', 'daily', 'exception'}.contains(key));
+    const groupedKeys = {'employee', 'purpose', 'hours', 'daily', 'exception'};
+    final orderedKeys = <String>[];
+    var detailsGroupAdded = false;
+    for (final key in visibleKeys) {
+      if (groupedKeys.contains(key)) {
+        if (!detailsGroupAdded) {
+          orderedKeys.add('employee');
+          detailsGroupAdded = true;
+        }
+      } else {
+        orderedKeys.add(key);
+      }
     }
-    if (visibleKeys.isEmpty) {
+    if (orderedKeys.isEmpty) {
       return [
         Padding(
           padding: EdgeInsets.only(top: store.unifiedSpacing),
@@ -300,7 +308,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         ),
       ];
     }
-    return visibleKeys
+    return orderedKeys
         .map((key) => Padding(
               padding: EdgeInsets.only(top: store.unifiedSpacing),
               child: sections[key]!,
@@ -318,21 +326,22 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     ],
   );
 
-  Widget _employeeCard() => _section(AppCustomizer.instance.unifiedLabel('employee'), LayoutBuilder(builder: (context, constraints) {
-    final fields = <String, Widget>{'employeeField': _employeeField(), 'roleField': _roleField(), 'branchField': _branchField(), 'startDate': _dateField()};
-    final keys = fields.keys.where(AppCustomizer.instance.isUnifiedFieldVisible).toList()..sort((a, b) { final la = AppCustomizer.instance.unifiedFieldLayout(a), lb = AppCustomizer.instance.unifiedFieldLayout(b); final row = ((la['row'] as num?)?.toInt() ?? 0).compareTo((lb['row'] as num?)?.toInt() ?? 0); return row != 0 ? row : ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0); });
-    return Wrap(textDirection: TextDirection.rtl, spacing: AppCustomizer.instance.unifiedSpacing, runSpacing: AppCustomizer.instance.unifiedSpacing, children: keys.map((key) { final layout = AppCustomizer.instance.unifiedFieldLayout(key); final span = '${layout['span'] ?? 'half'}'; final width = span == 'full' ? constraints.maxWidth : span == 'third' ? (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing * 2) / 3 : (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing) / 2; return SizedBox(width: width, child: Align(alignment: _alignment('${layout['align'] ?? 'right'}'), child: fields[key])); }).toList());
-  }));
+  Widget _employeeCard() => LayoutBuilder(builder: (context, constraints) {
+    final fields = <String, Widget>{'employeeField': _employeeField(), 'branchField': _branchField(), 'roleField': _roleField(), 'startDate': _dateField()};
+    const fieldOrder = {'employeeField': 0, 'branchField': 1, 'roleField': 2, 'startDate': 3};
+    final keys = fields.keys.where(AppCustomizer.instance.isUnifiedFieldVisible).toList()..sort((a, b) { final la = AppCustomizer.instance.unifiedFieldLayout(a), lb = AppCustomizer.instance.unifiedFieldLayout(b); final row = ((la['row'] as num?)?.toInt() ?? 0).compareTo((lb['row'] as num?)?.toInt() ?? 0); if (row != 0) return row; final column = ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0); return column != 0 ? column : fieldOrder[a]!.compareTo(fieldOrder[b]!); });
+    return Wrap(textDirection: TextDirection.rtl, spacing: AppCustomizer.instance.unifiedSpacing, runSpacing: AppCustomizer.instance.unifiedSpacing, children: keys.map((key) { final layout = AppCustomizer.instance.unifiedFieldLayout(key); final savedLayout = AppCustomizer.instance.unifiedFieldLayouts.containsKey(key); final defaultSpan = key == 'employeeField' ? 'full' : {'branchField', 'roleField', 'startDate'}.contains(key) ? 'third' : 'half'; final span = savedLayout ? '${layout['span'] ?? 'half'}' : defaultSpan; final width = span == 'full' ? constraints.maxWidth : span == 'third' ? (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing * 2) / 3 : (constraints.maxWidth - AppCustomizer.instance.unifiedSpacing) / 2; return SizedBox(width: width, child: Align(alignment: _alignment('${layout['align'] ?? 'right'}'), child: fields[key])); }).toList());
+  });
 
   Widget _taskDetailsCard(AppCustomizer store) => _section(
         'بيانات المهمة والموظف ومواعيد التنفيذ',
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _employeeCard(),
+            if (store.isUnifiedVisible('employee'))
+              _detailSubsection(store.unifiedLabel('employee'), _employeeCard()),
             if (store.isUnifiedVisible('purpose')) ...[
-              const SizedBox(height: 10),
-              _section(
+              _detailSubsection(
                 store.unifiedLabel('purpose'),
                 TextField(
                   controller: _purpose,
@@ -343,18 +352,35 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ),
               ),
             ],
-            if (store.isUnifiedVisible('hours')) ...[
-              const SizedBox(height: 10),
-              _workHours(),
-            ],
-            if (store.isUnifiedVisible('daily')) ...[
-              const SizedBox(height: 10),
-              _scheduleTable(store.unifiedLabel('daily'), _rows),
-            ],
-            if (store.isUnifiedVisible('exception')) ...[
-              const SizedBox(height: 10),
-              _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
-            ],
+            if (store.isUnifiedVisible('hours'))
+              _detailSubsection(store.unifiedLabel('hours'), _workHoursFields()),
+            if (store.isUnifiedVisible('daily'))
+              _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
+            if (store.isUnifiedVisible('exception'))
+              _detailSubsection(
+                '${store.unifiedLabel('exception')} ($_exception)',
+                _scheduleRows(_exceptionRows),
+              ),
+          ],
+        ),
+      );
+
+  Widget _detailSubsection(String title, Widget child) => Padding(
+        padding: EdgeInsets.only(bottom: AppCustomizer.instance.unifiedSpacing),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.navy,
+                fontSize: 13 * AppCustomizer.instance.unifiedFontScale,
+              ),
+            ),
+            const SizedBox(height: 8),
+            child,
           ],
         ),
       );
@@ -917,16 +943,36 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     );
   }
 
-  Widget _workHours() => _section(AppCustomizer.instance.unifiedLabel('hours'), Wrap(textDirection: TextDirection.rtl, spacing: 8, runSpacing: 8, children: [
-    _drop('نظام الدوام', _workType, ['دوام كامل', 'دوام جزئي', 'مناوبة'], (v) => setState(() => _workType = v)),
-    _drop('أيام العمل', _days, ['الأحد - الخميس', 'السبت - الخميس', 'حسب المناوبة'], (v) => setState(() => _days = v)),
-    _drop('يوم الاستثناء', _exception, ['الجمعة', 'الأحد', 'لا يوجد'], (v) => setState(() => _exception = v)),
-    _periodField(_firstPeriod, 'الفترة الأولى', const TimeOfDay(hour: 8, minute: 0), const TimeOfDay(hour: 12, minute: 0)),
-    _periodField(_breakPeriod, 'فترة الراحة', const TimeOfDay(hour: 12, minute: 0), const TimeOfDay(hour: 13, minute: 0)),
-    _periodField(_secondPeriod, 'الفترة الثانية', const TimeOfDay(hour: 13, minute: 0), const TimeOfDay(hour: 17, minute: 0)),
-  ]));
+  Widget _workHours() => _section(
+    AppCustomizer.instance.unifiedLabel('hours'),
+    _workHoursFields(),
+  );
 
-  Widget _scheduleTable(String title, List<_UnifiedRow> source) {
+  Widget _workHoursFields() => LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 8.0;
+          final columns = constraints.maxWidth >= 300 ? 3 : constraints.maxWidth >= 210 ? 2 : 1;
+          final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          return Wrap(
+            textDirection: TextDirection.rtl,
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              _drop('نظام الدوام', _workType, ['دوام كامل', 'دوام جزئي', 'مناوبة'], (v) => setState(() => _workType = v), width: width),
+              _drop('أيام العمل', _days, ['الأحد - الخميس', 'السبت - الخميس', 'حسب المناوبة'], (v) => setState(() => _days = v), width: width),
+              _drop('يوم الاستثناء', _exception, ['الجمعة', 'الأحد', 'لا يوجد'], (v) => setState(() => _exception = v), width: width),
+              _periodField(_firstPeriod, 'الفترة الأولى', const TimeOfDay(hour: 8, minute: 0), const TimeOfDay(hour: 12, minute: 0), width: width),
+              _periodField(_breakPeriod, 'فترة الراحة', const TimeOfDay(hour: 12, minute: 0), const TimeOfDay(hour: 13, minute: 0), width: width),
+              _periodField(_secondPeriod, 'الفترة الثانية', const TimeOfDay(hour: 13, minute: 0), const TimeOfDay(hour: 17, minute: 0), width: width),
+            ],
+          );
+        },
+      );
+
+  Widget _scheduleTable(String title, List<_UnifiedRow> source) =>
+      _section(title, _scheduleRows(source));
+
+  Widget _scheduleRows(List<_UnifiedRow> source) {
     final configured = AppCustomizer.instance.unifiedScheduleColumns
         .where((key) => !{'time', 'task', 'output'}.contains(key) || AppCustomizer.instance.isUnifiedFieldVisible(key))
         .toList();
@@ -940,9 +986,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'priority',
       ...visible.where((key) => !{'task', 'appointment', 'time', 'priority'}.contains(key)),
     ];
-    return _section(
-      title,
-      Column(
+    return Column(
         children: source.asMap().entries.map((entry) {
           final i = entry.key;
           final row = entry.value;
@@ -951,7 +995,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             elevation: 0,
             color: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               side: const BorderSide(color: Color(0xFFD8E4E0)),
             ),
             child: Padding(
@@ -992,8 +1036,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ),
           );
         }).toList(),
-      ),
-    );
+      );
   }
 
   String _scheduleColumnLabel(String key) => key == 'appointment'
@@ -1106,8 +1149,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     String label,
     TimeOfDay defaultStart,
     TimeOfDay defaultEnd,
+    {double width = 155},
   ) => SizedBox(
-        width: 155,
+        width: width,
         child: TextField(
           controller: controller,
           readOnly: true,
@@ -1117,7 +1161,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             labelText: label,
             hintText: '08:00 - 12:00',
             isDense: true,
-            suffixIcon: const Icon(Icons.access_time_outlined, size: 19),
+            suffixIcon: width < 120
+                ? null
+                : const Icon(Icons.access_time_outlined, size: 19),
           ),
           onTap: () { widget.onChanged?.call(); _pickPeriod(controller, label, defaultStart, defaultEnd); },
         ),
@@ -1261,9 +1307,39 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
 
   Widget _approvalStatus() => _section(AppCustomizer.instance.unifiedLabel('approval'), const Wrap(textDirection: TextDirection.rtl, spacing: 8, children: [Chip(avatar: Icon(Icons.hourglass_empty, size: 17), label: Text('إقرار الموظف: بانتظار الإقرار')), Chip(avatar: Icon(Icons.rate_review_outlined, size: 17), label: Text('مراجعة المسؤول: لم تبدأ')), Chip(avatar: Icon(Icons.verified_outlined, size: 17), label: Text('اعتماد المدير: مسودة'))]));
 
-  Widget _section(String title, Widget child) => Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFF8FBFA), borderRadius: BorderRadius.circular(AppCustomizer.instance.unifiedRadius), border: Border.all(color: const Color(0xFFD8E4E0))), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.navy, fontSize: 14 * AppCustomizer.instance.unifiedFontScale)), const SizedBox(height: 8), child]));
+  Widget _section(String title, Widget child) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFAFCFD),
+          borderRadius: BorderRadius.circular(AppCustomizer.instance.unifiedRadius),
+          border: Border.all(color: const Color(0xFFD7E1EC)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F4F8),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                title,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.navy,
+                  fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            child,
+          ],
+        ),
+      );
   Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(labelText: label, isDense: true));
-  Widget _drop(String label, String value, List<String> values, ValueChanged<String> onChanged) => SizedBox(width: 155, child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) { if (v != null) { widget.onChanged?.call(); onChanged(v); } }));
+  Widget _drop(String label, String value, List<String> values, ValueChanged<String> onChanged, {double width = 155}) => SizedBox(width: width, child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) { if (v != null) { widget.onChanged?.call(); onChanged(v); } }));
 
   Future<void> _submit() async {
     final messenger = ScaffoldMessenger.of(context);
