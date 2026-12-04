@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
+import 'task_ledger_grouping.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
@@ -63,6 +64,9 @@ class _TasksScreenState extends State<TasksScreen>
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
   final Map<String, Map<String, dynamic>> _reportByTask = {};
+  final Map<String, String> _cycleByTask = {};
+  final Map<String, String> _consolidatedReportByTask = {};
+  final Set<String> _expandedLedgerGroups = {};
   bool _showingCachedTasks = false;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
@@ -228,6 +232,24 @@ class _TasksScreenState extends State<TasksScreen>
               )
               .where((entry) => entry.key.isNotEmpty),
         );
+      _cycleByTask.clear();
+      _consolidatedReportByTask.clear();
+      try {
+        final links = await client.rpc(
+          'list_visible_task_ledger_groups',
+          params: {'p_task_ids': _tasks.map((task) => '${task['id']}').toList()},
+        );
+        for (final row in (links as List).whereType<Map>()) {
+          final taskId = '${row['task_id'] ?? ''}';
+          final cycleId = '${row['cycle_id'] ?? ''}';
+          final reportTaskId = '${row['consolidated_report_task_id'] ?? ''}';
+          if (taskId.isEmpty) continue;
+          if (cycleId.isNotEmpty) _cycleByTask[taskId] = cycleId;
+          if (reportTaskId.isNotEmpty) _consolidatedReportByTask[taskId] = reportTaskId;
+        }
+      } catch (_) {
+        // Keep the ledger usable if the optional grouping migration is not applied yet.
+      }
       _showingCachedTasks = false;
       if (uid != null) {
         await TaskCache.save(uid, _tasks);
@@ -2263,8 +2285,195 @@ class _TasksScreenState extends State<TasksScreen>
               },
             ),
           ),
-          for (final task in ordered) _ledgerEntry(task),
+          ..._ledgerEntries(ordered),
           const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _ledgerEntries(List<Map<String, dynamic>> ordered) {
+    final groupingIdByTask = <String, String>{};
+    for (final task in ordered) {
+      final taskId = '${task['id'] ?? ''}';
+      final reportTaskId = _consolidatedReportByTask[taskId];
+      final cycleId = _cycleByTask[taskId];
+      if (reportTaskId != null) {
+        groupingIdByTask[taskId] = 'report:$reportTaskId';
+      } else if (cycleId != null) {
+        groupingIdByTask[taskId] = 'cycle:$cycleId';
+      }
+    }
+    final buckets = groupTaskLedgerEntries(
+      ordered,
+      groupingIdByTask,
+      groupApproved: _view == 'ledger' && _statusFilter == 'approved',
+    );
+    return buckets.map((bucket) {
+      final groupId = bucket.groupId;
+      return groupId == null
+          ? _ledgerEntry(bucket.tasks.single)
+          : _ledgerGroupEntry(groupId, bucket.tasks);
+    }).toList();
+  }
+
+  Widget _ledgerGroupEntry(String cycleId, List<Map<String, dynamic>> members) {
+    final expanded = _expandedLedgerGroups.contains(cycleId);
+    final orderedMembers = [...members]..sort((a, b) {
+      final left = '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
+      final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
+      return left.compareTo(right);
+    });
+    final latest = members.map((task) {
+      final report = _reportByTask['${task['id'] ?? ''}'];
+      return '${report?['reviewed_at'] ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'] ?? ''}';
+    }).toList()..sort();
+    final unifiedReports = <String, Set<String>>{};
+    for (final task in members) {
+      final taskId = '${task['id'] ?? ''}';
+      final reportTaskId = _consolidatedReportByTask[taskId];
+      if (reportTaskId != null) {
+        unifiedReports.putIfAbsent(reportTaskId, () => <String>{}).add(taskId);
+      }
+    }
+    final independentTasks = members.where((task) {
+      final taskId = '${task['id'] ?? ''}';
+      return _reportByTask[taskId] != null;
+    }).toList();
+    final reportCount = unifiedReports.length + independentTasks.length;
+    final hasUnified = unifiedReports.isNotEmpty;
+    final hasIndependent = independentTasks.isNotEmpty;
+    final reportType = hasUnified && hasIndependent
+        ? 'موحد ومستقل'
+        : hasUnified
+            ? 'موحد'
+            : hasIndependent
+                ? 'مستقل'
+                : 'لا توجد تقارير';
+    final title = _taskTitle(orderedMembers.first);
+    final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFD8E4E0)),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedLedgerGroups.remove(cycleId);
+              } else {
+                _expandedLedgerGroups.add(cycleId);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.all(11),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  const Icon(Icons.folder_copy_outlined, color: AppColors.green),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                        const SizedBox(height: 4),
+                        Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                        Text('الحالة: معتمدة · آخر اعتماد: $latestApproval', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.green)),
+                      ],
+                    ),
+                  ),
+                  Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.navy),
+                ],
+              ),
+            ),
+          ),
+          if (expanded) ...[
+            const Divider(height: 1),
+            if (hasUnified)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
+                child: Align(alignment: Alignment.centerRight, child: Text('التقرير الموحد', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+              ),
+            for (final entry in unifiedReports.entries)
+              Container(
+                margin: const EdgeInsets.fromLTRB(10, 9, 10, 2),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFFF2F7FA), borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    const Icon(Icons.description_outlined, color: AppColors.navy),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        'التقرير الموحد · يغطي ${entry.value.length} مهمة · الحالة: ${_reportStatusLabel(_reportByTask[entry.key]?['status'])}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    TextButton(onPressed: () => context.push('/tasks/${entry.key}'), child: const Text('عرض التقرير الكامل')),
+                  ],
+                ),
+              ),
+            if (hasIndependent)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
+                child: Align(alignment: Alignment.centerRight, child: Text('التقارير المستقلة', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+              ),
+            for (final task in orderedMembers)
+              _ledgerGroupTaskEntry(task, showIndependentReport: hasIndependent),
+            const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ledgerGroupTaskEntry(
+    Map<String, dynamic> task, {
+    required bool showIndependentReport,
+  }) {
+    final taskId = '${task['id'] ?? ''}';
+    final report = _reportByTask[taskId];
+    final reportTaskId = _consolidatedReportByTask[taskId];
+    final date = _formatLedgerDate(
+      report?['reviewed_at'] ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'],
+    );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE5EAF0)), borderRadius: BorderRadius.circular(9)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_taskTitle(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('التاريخ والوقت: $date · المهمة: معتمدة', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          if (reportTaskId == null)
+            Text('التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
+          Wrap(
+            alignment: WrapAlignment.start,
+            textDirection: TextDirection.rtl,
+            spacing: 6,
+            children: [
+              TextButton.icon(
+                onPressed: () => context.push('/tasks/$taskId'),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('عرض المهمة'),
+              ),
+              if (showIndependentReport && report != null)
+                TextButton.icon(
+                  onPressed: () => context.push('/tasks/$taskId'),
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: const Text('عرض التقرير'),
+                ),
+            ],
+          ),
         ],
       ),
     );
