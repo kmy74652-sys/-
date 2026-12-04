@@ -9,11 +9,9 @@ import '../../shared/form_widgets.dart';
 class TaskManagementScreen extends StatefulWidget {
   const TaskManagementScreen({
     super.key,
-    this.unifiedOnly = false,
     this.initialTaskFilter,
     this.initialEmployeeId,
   });
-  final bool unifiedOnly;
   final String? initialTaskFilter;
   final String? initialEmployeeId;
   @override
@@ -422,7 +420,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   }
 
   List<Map<String, dynamic>> get _visibleTasks => _tasks.where((task) {
-    if (widget.unifiedOnly && !_isUnifiedTask(task)) return false;
     final rawTaskStatus = _s(task['status']);
     final dueAt = DateTime.tryParse(_s(task['due_at']));
     final taskMatches = _taskFilter == 'all' ||
@@ -439,9 +436,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     return taskMatches && reportMatches && employeeMatches;
   }).toList();
 
-  List<Map<String, dynamic>> get _managedTasks => widget.unifiedOnly
-      ? _tasks.where(_isUnifiedTask).toList()
-      : List<Map<String, dynamic>>.from(_tasks);
+  List<Map<String, dynamic>> get _managedTasks => _tasks;
 
   Widget _filterDropdown({
     required String label,
@@ -921,16 +916,14 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: widget.unifiedOnly,
+    canPop: false,
     onPopInvoked: (didPop) {
-      if (didPop || widget.unifiedOnly || !mounted) return;
+      if (didPop || !mounted) return;
       context.go('/tasks');
     },
     child: AppShell(
-      title: widget.unifiedOnly ? 'إدارة مهام الجدول الموحد' : 'إدارة المهام والتقارير',
-      subtitle: widget.unifiedOnly
-          ? 'متابعة المهام المرسلة وتقاريرها واعتماد الإنجاز'
-          : 'إنشاء المهام ومتابعة تنفيذها وتقاريرها',
+      title: 'المهام',
+      subtitle: 'إنشاء ومتابعة جميع المهام وتقاريرها من مكان واحد',
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -940,24 +933,23 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
               children: [
                 if (_error != null) Text(_error!, textAlign: TextAlign.right),
                 if (_busy) const LinearProgressIndicator(),
-                if (!widget.unifiedOnly)
-                  Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.library_books_outlined),
-                      ),
-                      title: const Text(
-                        'تقرير واحد لكل المهام',
-                        textAlign: TextAlign.right,
-                      ),
-                      subtitle: const Text(
-                        'اختر الموظف والمهام وقالب التقرير ليعبئ الموظف تقريرًا موحدًا مرة واحدة.',
-                        textAlign: TextAlign.right,
-                      ),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: _busy ? null : _openConsolidatedReportCreator,
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.library_books_outlined),
                     ),
+                    title: const Text(
+                      'تقرير واحد لكل المهام',
+                      textAlign: TextAlign.right,
+                    ),
+                    subtitle: const Text(
+                      'اختر الموظف والمهام وقالب التقرير ليعبئ الموظف تقريرًا موحدًا مرة واحدة.',
+                      textAlign: TextAlign.right,
+                    ),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: _busy ? null : _openConsolidatedReportCreator,
                   ),
+                ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -1060,9 +1052,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                   ),
                 ),
                 SectionCard(
-                    title: widget.unifiedOnly
-                        ? 'الجداول الموحدة المرسلة (${_visibleTasks.length} من ${_managedTasks.length})'
-                        : 'المهام المرسلة (${_visibleTasks.length} من ${_managedTasks.length})',
+                    title: 'المهام (${_visibleTasks.length} من ${_managedTasks.length})',
                   child: _visibleTasks.isEmpty
                       ? const Text('لا توجد مهام مطابقة للفلاتر المحددة.', textAlign: TextAlign.right)
                       : Column(
@@ -1108,7 +1098,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                                     if (value == 'delete') _deleteTask(t);
                                                   },
                                                   itemBuilder: (context) => [
-                                                    if (widget.unifiedOnly) const PopupMenuItem(value: 'table', child: Text('تعديل من المهام')),
+                                                    if (_isUnifiedTask(t)) const PopupMenuItem(value: 'table', child: Text('تعديل بيانات الجدول')),
                                                     const PopupMenuItem(value: 'edit', child: Text('تعديل الموعد والأولوية')),
                                                     const PopupMenuItem(value: 'delete', child: Text('حذف المهمة')),
                                                   ],

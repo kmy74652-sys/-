@@ -81,10 +81,14 @@ def main() -> None:
     require(tasks_screen, r"isUnifiedReport \? 'التقرير الموحد'", "ledger labels unified report distinctly")
     require(tasks_screen, r"يغطي \$coveredTaskCount مهمة · حالة التقرير:", "ledger shows unified report coverage and status")
     require(tasks_screen, r"final reportSummary = unifiedReportIds\.isEmpty[\s\S]{0,300}التقرير الموحد:", "task table describes linked group report instead of daily report")
-    require(table_screen, r"context\.push\('/admin/task-management\?status=all'\)", "task management button opens all tasks and statuses")
-    require(admin_screen, r"if \(widget\.unifiedOnly && !_isUnifiedTask\(task\)\) return false", "general task management does not hide unified tasks")
-    require(admin_screen, r"_managedTasks => widget\.unifiedOnly[\s\S]{0,140}List<Map<String, dynamic>>\.from\(_tasks\)", "general task management summaries include every task type")
-    require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "unified-only management recognizes linked task collection members")
+    require(table_screen, r"context\.push\('/admin/tasks\?status=all'\)", "task management button opens the unified task list")
+    require(admin_screen, r"List<Map<String, dynamic>> get _visibleTasks => _tasks\.where", "single task list includes general and unified tasks")
+    require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks => _tasks", "single task summary includes every task")
+    require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "task editor recognizes linked unified collection members")
+    require(admin_screen, r"title: 'المهام',[\s\S]{0,100}إنشاء ومتابعة جميع المهام وتقاريرها من مكان واحد", "task management uses one unified page title")
+    require(router, r"path: '/admin/tasks',[\s\S]{0,500}initialTaskFilter: state\.uri\.queryParameters\['status'\] \?\? 'all'", "canonical task route includes every status and type")
+    require(router, r"path: '/admin/task-management',[\s\S]{0,250}redirect:[\s\S]{0,250}Uri\(path: '/admin/tasks'", "legacy management route redirects to canonical task page")
+    require(router, r"path: '/admin/unified-task-management',[\s\S]{0,180}redirect:[\s\S]{0,100}'/admin/tasks\?status=all'", "unified management route redirects to the same task page")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.

@@ -239,7 +239,7 @@ class _AdminScreenState extends State<AdminScreen> {
       title: _section == 'overview'
           ? 'لوحة الإدارة'
           : const {
-              'tasks': 'مهام الجدول الموحد',
+              'tasks': 'المهام',
               'reports': 'مراجعة التقارير',
               'branches': 'الفروع',
               'employees': 'الموظفون',
@@ -265,7 +265,7 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _sectionContent() {
     final title =
         {
-          'tasks': 'مهام الجدول الموحد',
+          'tasks': 'المهام',
           'reports': 'مراجعة التقارير',
           'branches': 'الفروع',
           'employees': 'الموظفون',

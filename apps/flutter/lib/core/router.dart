@@ -198,6 +198,7 @@ void initializeRouter() {
               final section = state.uri.queryParameters['section'];
               // لا توجد شاشة عامة مستقلة للوحة الإدارة؛ افتح الأقسام الفعلية
               // فقط، وأعد أي رابط قديم للوحة العامة إلى الرئيسية.
+              if (section == 'tasks') return '/admin/tasks?status=all';
               return section == null || section.isEmpty || section == 'overview'
                   ? '/'
                   : null;
@@ -216,33 +217,23 @@ void initializeRouter() {
               child: _PermissionGate(
                 permissions: {'tasks.manage'},
                 child: TaskManagementScreen(
-                  unifiedOnly: true,
-                  initialTaskFilter: state.uri.queryParameters['status'],
-                ),
-              ),
-            ),
-          ),
-          GoRoute(
-            path: '/admin/task-management',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: _PermissionGate(
-                permissions: {'tasks.manage'},
-                child: TaskManagementScreen(
+                  initialTaskFilter: state.uri.queryParameters['status'] ?? 'all',
                   initialEmployeeId: state.uri.queryParameters['employee'],
                 ),
               ),
             ),
           ),
           GoRoute(
+            path: '/admin/task-management',
+            redirect: (context, state) {
+              final query = Map<String, String>.from(state.uri.queryParameters);
+              query.putIfAbsent('status', () => 'all');
+              return Uri(path: '/admin/tasks', queryParameters: query).toString();
+            },
+          ),
+          GoRoute(
             path: '/admin/unified-task-management',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: const _PermissionGate(
-                permissions: {'tasks.manage'},
-                child: TaskManagementScreen(unifiedOnly: true),
-              ),
-            ),
+            redirect: (context, state) => '/admin/tasks?status=all',
           ),
           GoRoute(
             path: '/admin/report-designer',
