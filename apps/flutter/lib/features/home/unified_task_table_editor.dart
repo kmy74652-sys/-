@@ -1148,9 +1148,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     TextEditingController controller,
     String label,
     TimeOfDay defaultStart,
-    TimeOfDay defaultEnd,
-    {double width = 155},
-  ) => SizedBox(
+    TimeOfDay defaultEnd, {
+    double width = 155,
+  }) => SizedBox(
         width: width,
         child: TextField(
           controller: controller,
