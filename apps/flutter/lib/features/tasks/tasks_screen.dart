@@ -60,7 +60,10 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen>
     with WidgetsBindingObserver {
+  static final Map<String, Map<String, String>> _rememberedStatusFilters = {};
+  String? _filterStorageKey;
   bool _loading = true;
+  bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
   final Map<String, Map<String, dynamic>> _reportByTask = {};
@@ -70,10 +73,18 @@ class _TasksScreenState extends State<TasksScreen>
   bool _showingCachedTasks = false;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
-  String _statusFilter = 'all';
+  final Map<String, String> _statusFilterByView = {
+    'tasks': 'all',
+    'ledger': 'pending',
+    'approved_cycles': 'all',
+  };
+  String get _statusFilter => _statusFilterByView[_view] ?? 'all';
   String _priorityFilter = 'all';
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   RealtimeChannel? _tasksChannel;
+  Timer? _taskReloadDebounce;
+  Future<void>? _loadFuture;
+  bool _reloadRequested = false;
   int _pendingCount = 0;
   int _failedCount = 0;
   bool _queueBusy = false;
@@ -90,6 +101,7 @@ class _TasksScreenState extends State<TasksScreen>
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
   bool _cyclesLoading = false;
+  bool _approvedCyclesLoaded = false;
   static const Map<String, String> _statusLabels = {
     'pending': 'جديدة',
     'in_progress': 'قيد التنفيذ',
@@ -118,9 +130,16 @@ class _TasksScreenState extends State<TasksScreen>
   @override
   void initState() {
     super.initState();
+    _filterStorageKey = Supabase.instance.client.auth.currentUser?.id;
+    final rememberedFilters = _filterStorageKey == null
+        ? null
+        : _rememberedStatusFilters[_filterStorageKey];
+    if (rememberedFilters != null) {
+      _statusFilterByView.addAll(rememberedFilters);
+    }
     const supportedStatuses = {'all', 'pending', 'in_progress', 'submitted', 'approved', 'rejected', 'late'};
     if (supportedStatuses.contains(widget.initialStatus)) {
-      _statusFilter = widget.initialStatus!;
+      _statusFilterByView['tasks'] = widget.initialStatus!;
     }
     WidgetsBinding.instance.addObserver(this);
     _load();
@@ -132,7 +151,7 @@ class _TasksScreenState extends State<TasksScreen>
           schema: 'public',
           table: 'tasks',
           callback: (_) {
-            if (mounted) _load();
+            if (mounted) _scheduleTaskReload();
           },
         )
         .onPostgresChanges(
@@ -140,7 +159,7 @@ class _TasksScreenState extends State<TasksScreen>
           schema: 'public',
           table: 'task_reports',
           callback: (_) {
-            if (mounted) _load();
+            if (mounted) _scheduleTaskReload();
           },
         )
       ..subscribe();
@@ -153,8 +172,15 @@ class _TasksScreenState extends State<TasksScreen>
 
   @override
   void dispose() {
+    final storageKey = _filterStorageKey;
+    if (storageKey != null) {
+      _rememberedStatusFilters[storageKey] = Map<String, String>.from(
+        _statusFilterByView,
+      );
+    }
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
+    _taskReloadDebounce?.cancel();
     if (_tasksChannel != null) {
       Supabase.instance.client.removeChannel(_tasksChannel!);
     }
@@ -167,7 +193,45 @@ class _TasksScreenState extends State<TasksScreen>
     if (state == AppLifecycleState.resumed) _load();
   }
 
-  Future<void> _load() async {
+  void _scheduleTaskReload() {
+    _taskReloadDebounce?.cancel();
+    _taskReloadDebounce = Timer(const Duration(milliseconds: 350), () {
+      _taskReloadDebounce = null;
+      if (mounted) _load();
+    });
+  }
+
+  Future<void> _load() {
+    _taskReloadDebounce?.cancel();
+    _taskReloadDebounce = null;
+    final current = _loadFuture;
+    if (current != null) {
+      _reloadRequested = true;
+      return current;
+    }
+    final future = _drainTaskLoads();
+    late final Future<void> tracked;
+    tracked = future.whenComplete(() {
+      if (identical(_loadFuture, tracked)) _loadFuture = null;
+    });
+    _loadFuture = tracked;
+    return tracked;
+  }
+
+  Future<void> _drainTaskLoads() async {
+    do {
+      _reloadRequested = false;
+      await _loadOnce();
+    } while (_reloadRequested && mounted);
+  }
+
+  Future<void> _loadOnce() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = _tasks.isEmpty;
+      _refreshing = _tasks.isNotEmpty;
+      _error = null;
+    });
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (_tasks.isEmpty && uid != null) {
       final cached = await TaskCache.load(uid);
@@ -177,13 +241,12 @@ class _TasksScreenState extends State<TasksScreen>
             cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
           );
           _showingCachedTasks = true;
+          _loading = false;
+          _refreshing = true;
         });
       }
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (!mounted) return;
     try {
       final client = Supabase.instance.client;
       final rows = <Map<String, dynamic>>[];
@@ -249,6 +312,13 @@ class _TasksScreenState extends State<TasksScreen>
         // Keep the ledger usable if the optional grouping migration is not applied yet.
       }
       _showingCachedTasks = false;
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+          _error = null;
+        });
+      }
       if (uid != null) {
         await TaskCache.save(uid, _tasks);
         await OfflineQueue.flush();
@@ -258,6 +328,7 @@ class _TasksScreenState extends State<TasksScreen>
     } catch (error) {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       final cached = uid == null ? null : await TaskCache.load(uid);
+      if (!mounted) return;
       if (cached != null) {
         _tasks = _deduplicateVisibleTasks(
           cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
@@ -268,7 +339,12 @@ class _TasksScreenState extends State<TasksScreen>
         _error = 'تعذر تحميل المهام. تحقق من الاتصال وصلاحيات حسابك.';
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+        });
+      }
     }
   }
 
@@ -375,9 +451,10 @@ class _TasksScreenState extends State<TasksScreen>
     }
   }
 
-  Future<void> _loadApprovedCycles() async {
+  Future<void> _loadApprovedCycles({bool force = false}) async {
     if (!mounted) return;
-    setState(() => _cyclesLoading = true);
+    if (!force && (_cyclesLoading || _approvedCyclesLoaded)) return;
+    setState(() => _cyclesLoading = _approvedCycles.isEmpty);
     try {
       final raw = await Supabase.instance.client.rpc('list_approved_task_cycles');
       final rows = raw is List
@@ -385,9 +462,14 @@ class _TasksScreenState extends State<TasksScreen>
               raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(),
             )
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() => _approvedCycles = rows);
+      if (mounted) {
+        setState(() {
+          _approvedCycles = rows;
+          _approvedCyclesLoaded = true;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _approvedCycles = []);
+      // Keep the last successfully loaded cycles visible if refresh fails.
     } finally {
       if (mounted) setState(() => _cyclesLoading = false);
     }
@@ -427,11 +509,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   void _selectSection(String view, {bool loadCycles = true}) {
     if (_view == view) return;
-    setState(() {
-      _view = view;
-      if (view == 'ledger') _statusFilter = 'pending';
-      if (view == 'approved_cycles') _statusFilter = 'all';
-    });
+    setState(() => _view = view);
     if (loadCycles && view == 'approved_cycles') _loadApprovedCycles();
   }
 
@@ -443,7 +521,7 @@ class _TasksScreenState extends State<TasksScreen>
         'set_approved_task_cycle_active',
         params: {'p_cycle_id': id, 'p_active': cycle['active'] != true},
       );
-      await _loadApprovedCycles();
+      await _loadApprovedCycles(force: true);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -460,7 +538,7 @@ class _TasksScreenState extends State<TasksScreen>
         'issue_approved_task_cycle_now',
         params: {'p_cycle_id': id},
       );
-      await Future.wait([_load(), _loadApprovedCycles()]);
+      await Future.wait([_load(), _loadApprovedCycles(force: true)]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تم إصدار مهمة اليوم من الدورة المعتمدة')),
@@ -480,7 +558,7 @@ class _TasksScreenState extends State<TasksScreen>
     await context.push(
       '/admin/unified-tasks?employee=${Uri.encodeComponent(employeeUserId)}&customize=true',
     );
-    if (mounted) await _loadApprovedCycles();
+    if (mounted) await _loadApprovedCycles(force: true);
   }
 
   Future<void> _flushQueue() async {
@@ -488,6 +566,14 @@ class _TasksScreenState extends State<TasksScreen>
     if (client.auth.currentUser == null || _queueBusy) return;
     _queueBusy = true;
     try {
+      final pendingBefore = await OfflineQueue.pendingCount();
+      if (pendingBefore == 0) {
+        final failed = await OfflineQueue.failedCount();
+        if (mounted && failed != _failedCount) {
+          setState(() => _failedCount = failed);
+        }
+        return;
+      }
       await OfflineQueue.flush();
       final count = await OfflineQueue.pendingCount();
       final failed = await OfflineQueue.failedCount();
@@ -496,7 +582,7 @@ class _TasksScreenState extends State<TasksScreen>
         _pendingCount = count;
         _failedCount = failed;
       });
-      await _load();
+      if (pendingBefore > count) await _load();
     } finally {
       _queueBusy = false;
     }
@@ -562,7 +648,7 @@ class _TasksScreenState extends State<TasksScreen>
     setState(() {
       _search = '';
       _searchController.clear();
-      _statusFilter = 'all';
+      _statusFilterByView[_view] = 'all';
       _priorityFilter = 'all';
       _employeeFilter = 'all';
     });
@@ -790,7 +876,7 @@ class _TasksScreenState extends State<TasksScreen>
     subtitle: null,
     child: RefreshIndicator(
       onRefresh: _load,
-      child: _loading
+      child: _loading && _tasks.isEmpty
           ? ListView(
               children: const [
                 SizedBox(height: 180),
@@ -814,6 +900,7 @@ class _TasksScreenState extends State<TasksScreen>
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                   children: [
+                    if (_refreshing) const LinearProgressIndicator(minHeight: 2),
                     if (_showingCachedTasks)
                       Card(
                         color: Colors.amber.shade50,
@@ -918,12 +1005,20 @@ class _TasksScreenState extends State<TasksScreen>
                             child: _filterDropdown(
                               label: 'الحالة',
                               value: _statusFilter,
-                              items: [
-                                const DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                ..._statusLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
-                              ],
+                              items: _view == 'approved_cycles'
+                                  ? const [
+                                      DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      DropdownMenuItem(value: 'in_progress', child: Text('نشطة', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      DropdownMenuItem(value: 'rejected', child: Text('متوقفة', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                    ]
+                                  : [
+                                      const DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      ..._statusLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
+                                    ],
                               onChanged: (value) {
-                                if (value != null) setState(() => _statusFilter = value);
+                                if (value != null) {
+                                  setState(() => _statusFilterByView[_view] = value);
+                                }
                               },
                             ),
                           ),
@@ -1470,6 +1565,7 @@ class _TasksScreenState extends State<TasksScreen>
     bool bold = false,
     Color? background,
     bool singleLine = false,
+    int? maxLines,
   }) =>
       Container(
         color: background,
@@ -1480,8 +1576,10 @@ class _TasksScreenState extends State<TasksScreen>
           text.trim().isEmpty ? '—' : text,
           textAlign: TextAlign.right,
           softWrap: !singleLine,
-          maxLines: singleLine ? 1 : null,
-          overflow: singleLine ? TextOverflow.ellipsis : TextOverflow.clip,
+          maxLines: singleLine ? 1 : maxLines,
+          overflow: singleLine || maxLines != null
+              ? TextOverflow.ellipsis
+              : TextOverflow.clip,
           style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.normal),
         ),
       );
@@ -1772,7 +1870,7 @@ class _TasksScreenState extends State<TasksScreen>
       onTap: preview == '—'
           ? null
           : () => _showOfficialTextCard(section: section, time: time, text: text, row: row),
-      child: _officialCell(preview),
+      child: _officialCell(preview, maxLines: 2),
     );
   }
 
@@ -2057,10 +2155,10 @@ class _TasksScreenState extends State<TasksScreen>
               textDirection: Directionality.of(context),
               defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               columnWidths: const {
-                0: FlexColumnWidth(1.15),
-                1: FlexColumnWidth(1.55),
-                2: FlexColumnWidth(1.45),
-                3: FlexColumnWidth(0.95),
+                0: FlexColumnWidth(0.9),
+                1: FlexColumnWidth(1.3),
+                2: FlexColumnWidth(1.8),
+                3: FlexColumnWidth(1.1),
               },
               border: TableBorder(
                 horizontalInside: BorderSide(color: Color(0xFFD8E4E0), width: 0.8),
