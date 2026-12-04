@@ -649,12 +649,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
-              const DropdownMenuItem(value: 'general', child: Text('تقرير واحد لكل المهام')),
+              const DropdownMenuItem(value: 'general', child: Text('تقرير موحّد واحد لكل مهام الموظف')),
               if (widget.reports.isEmpty)
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
                     value: 'ready:${item.versionId}',
-                    child: Text('قالب جاهز: ${item.title}', overflow: TextOverflow.ellipsis),
+                    child: Text('قالب مستقل لكل مهمة: ${item.title}', overflow: TextOverflow.ellipsis),
                   )),
             ],
             onChanged: (value) {
@@ -677,9 +677,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             _reportMode == 'none'
                 ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
                 : _reportMode == 'general'
-                    ? 'سيُنشئ النظام تقريرًا واحدًا موحّدًا يشمل جميع مهام الجدول، ويعبئه الموظف مرة واحدة.'
+                    ? 'سيُنشئ النظام تقريرًا موحّدًا واحدًا لجميع مهام الجدول باستخدام القالب الذي تختاره أدناه.'
                 : _reportMode == 'ready'
-                    ? 'سيستخدم الموظف القالب الجاهز المحدد أعلاه.'
+                    ? 'هذا القالب مستقل لكل مهمة. لإرسال تقرير واحد يغطي كل المهام، اختر «تقرير موحّد واحد لكل مهام الموظف» ثم حدّد قالبه أدناه.'
                     : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
             textAlign: TextAlign.right,
             style: const TextStyle(color: Colors.black54),

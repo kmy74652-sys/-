@@ -702,14 +702,23 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           kpis: draft.kpis,
         );
     final mode = draft.reportMode == 'general' ? 'auto' : draft.reportMode;
-    await _db.rpc('admin_update_unified_task_report', params: {
-      'p_organization_id': organizationId,
-      'p_task_id': id,
-      'p_report_mode': mode,
-      'p_report_template_id': draft.reportTemplateId,
-      'p_report_version_id': draft.reportVersionId,
-      'p_report_schema': schema,
-    });
+    try {
+      await _db.rpc('admin_update_unified_task_report', params: {
+        'p_organization_id': organizationId,
+        'p_task_id': id,
+        'p_report_mode': mode,
+        'p_report_template_id': draft.reportTemplateId,
+        'p_report_version_id': draft.reportVersionId,
+        'p_report_schema': schema,
+      });
+    } catch (error) {
+      if (error.toString().contains('report_form_snapshot_immutable')) {
+        throw Exception(
+          'لا يمكن استبدال قالب تقرير مثبت على مهمة سابقة. لإرسال تقرير واحد يغطي كل مهام الموظف، اختر «تقرير موحّد واحد لكل مهام الموظف» ثم حدّد القالب في خانة «قالب التقرير الموحد من مصمم التقارير».',
+        );
+      }
+      rethrow;
+    }
   }
 
   UnifiedTaskTableDraft _copyDraftWithRows(
@@ -1611,6 +1620,21 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   String _dispatchErrorMessage(Object error) {
     final text = error.toString().replaceFirst('Exception: ', '');
+    if (text.contains('report_form_version_requires_approval')) {
+      return 'نسخة القالب المحددة لم تعد منشورة ومعتمدة؛ أعد اختيار نسخة معتمدة من مصمم التقارير.';
+    }
+    if (text.contains('report_template_role_mismatch')) {
+      return 'القالب المحدد مخصص لمسمى وظيفي مختلف عن المسمى المختار.';
+    }
+    if (text.contains('report_form_template_not_found')) {
+      return 'قالب التقرير المحدد غير متاح لهذه المؤسسة؛ أعد اختيار قالب منشور.';
+    }
+    if (text.contains('report_form_fields_required')) {
+      return 'نسخة القالب المحددة لا تحتوي على حقول تقرير؛ أضف الحقول وانشر نسخة معتمدة.';
+    }
+    if (text.contains('report_form_snapshot_immutable')) {
+      return 'لا يمكن استبدال قالب تقرير مثبت على مهمة سابقة. لاختيار تقرير واحد للجميع استخدم وضع «تقرير موحّد واحد لكل مهام الموظف».';
+    }
     if (text.contains('consolidated_report_task_has_report')) {
       return 'لا يمكن جمع هذه المهام لأن أحدها لديه تقرير مرسل بالفعل.';
     }
