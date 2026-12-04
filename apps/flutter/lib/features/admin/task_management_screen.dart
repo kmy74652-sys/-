@@ -561,6 +561,117 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       ).showSnackBar(SnackBar(content: Text(text, textAlign: TextAlign.right)));
   }
 
+  String _taskDate(Object? raw) {
+    final value = '${raw ?? ''}'.trim();
+    if (value.isEmpty || value == 'null') return 'غير محدد';
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value.split('T').first;
+    final date = parsed.toLocal();
+    return '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
+  }
+
+  String _priorityLabel(Object? raw) => const {
+    'low': 'منخفضة',
+    'normal': 'عادية',
+    'important': 'مهمة',
+    'high': 'عالية',
+    'urgent': 'عاجلة',
+    'critical': 'حرجة',
+  }['$raw'] ?? 'عادية';
+
+  Widget _managedTaskCard(Map<String, dynamic> task) {
+    final branchId = _s(task['branch_id']);
+    final employeeId = _s(task['assigned_to']);
+    final status = _s(task['status'], 'pending');
+    final statusColor = status == 'approved' || status == 'completed_approved'
+        ? Colors.green
+        : status == 'rejected' || status == 'needs_revision'
+        ? const Color(0xFFC2413A)
+        : const Color(0xFF17324D);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F5F8),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                _s(task['title'], 'مهمة'),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 7),
+              child: Divider(height: 1),
+            ),
+            Text(
+              'الموظف: ${_employeeName(employeeId)}  ·  الفرع: ${_branchName(branchId.isEmpty ? null : branchId)}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(
+                  child: Text(
+                    'الحالة: ${_status(status)}',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: statusColor, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                Text(
+                  'الأولوية: ${_priorityLabel(task['priority'])}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: Color(0xFFB7791F), fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'موعد الاستحقاق: ${_taskDate(task['due_at'])}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: Color(0xFF718394), fontSize: 12),
+            ),
+            Row(
+              textDirection: TextDirection.rtl,
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                IconButton(
+                  tooltip: 'تعديل المهمة',
+                  onPressed: _busy ? null : () => _saveTask(existing: task),
+                  icon: const Icon(Icons.edit_note, size: 32),
+                  color: const Color(0xFF17324D),
+                ),
+                IconButton(
+                  tooltip: 'حذف آمن',
+                  onPressed: _busy ? null : () => _delete(task),
+                  icon: const Icon(Icons.delete_outline, size: 29),
+                  color: const Color(0xFFC2413A),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'إدارة المهام',
@@ -599,34 +710,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                       ? const Text('لا توجد مهام.', textAlign: TextAlign.right)
                       : Column(
                           children: _tasks
-                              .map(
-                                (t) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    _s(t['title'], 'مهمة'),
-                                    textAlign: TextAlign.right,
-                                  ),
-                                  subtitle: Text(
-                                    '${_status(_s(t['status']))} · ${_branchName(_s(t['branch_id']).isEmpty ? null : _s(t['branch_id']))} · ${_employeeName(_s(t['assigned_to']))}',
-                                    textAlign: TextAlign.right,
-                                  ),
-                                  trailing: PopupMenuButton<String>(
-                                    onSelected: (v) => v == 'edit'
-                                        ? _saveTask(existing: t)
-                                        : _delete(t),
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'edit',
-                                        child: Text('تعديل'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('حذف آمن'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
+                              .map(_managedTaskCard)
                               .toList(),
                         ),
                 ),
