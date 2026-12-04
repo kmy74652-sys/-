@@ -297,8 +297,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
 
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'تقارير الموظف',
-    subtitle: 'نماذج التقارير المستقلة اليومية',
+    title: 'التقارير',
+    subtitle: 'التقارير اليومية المبنية على النماذج المعتمدة',
     child: RefreshIndicator(
       onRefresh: _load,
       child: _loading

@@ -695,7 +695,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'المهام والمتابعة',
+    title: 'المهام',
     subtitle: null,
     child: RefreshIndicator(
       onRefresh: _load,
@@ -1646,11 +1646,11 @@ class _TasksScreenState extends State<TasksScreen>
                 ),
                 if (_canEditOfficialTasks)
                   IconButton(
-                    tooltip: 'إضافة مهمة من الجدول الموحد',
+                    tooltip: 'إضافة مهمة من المهام',
                     onPressed: _employeeFilter == 'all'
                         ? () => ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('حدد موظفًا أولًا لعرض جميع مهامه في الجدول الموحد.'),
+                                content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.'),
                               ),
                             )
                         : () => context.push(

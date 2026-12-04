@@ -1019,7 +1019,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'مراجعة التقارير',
+    title: 'التقارير',
     subtitle: 'مراجعة تقارير المهام والنماذج والتقارير اليومية وفق الصلاحيات',
     child: RefreshIndicator(
       onRefresh: _load,

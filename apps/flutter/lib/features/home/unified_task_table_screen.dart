@@ -1460,7 +1460,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   @override
   Widget build(BuildContext context) => AppShell(
-        title: 'إنشاء المهام بالجدول الموحد',
+        title: 'المهام',
         subtitle: 'إنشاء المهام وتوزيعها على الموظفين',
         onBeforeNavigate: _confirmDiscardChanges,
         child: WillPopScope(
@@ -1472,7 +1472,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                     children: [
                       CircularProgressIndicator(),
                       SizedBox(height: 12),
-                      Text('جارٍ تحميل بيانات الجدول الموحد...',
+                      Text('جارٍ تحميل بيانات المهام...',
                           textAlign: TextAlign.center),
                     ],
                   ),
@@ -1517,7 +1517,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                                         .push('/admin/unified-task-management');
                                 },
                                 icon: const Icon(Icons.manage_search_outlined),
-                                label: const Text('إدارة مهام الجدول الموحد'),
+                                label: const Text('إدارة المهام'),
                               ),
                             ],
                           ),

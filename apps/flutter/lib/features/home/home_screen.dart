@@ -35,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
       [
         _Module(
           'reports',
-          'تقارير الموظفين',
+          'التقارير',
           'التقارير المرفوعة للمراجعة والاعتماد',
           Icons.description_outlined,
           '/reports',

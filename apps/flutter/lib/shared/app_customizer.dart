@@ -54,8 +54,8 @@ class AppCustomizer extends ChangeNotifier {
   int unifiedSchedulePreviewRows = 1;
 
   static const defaults = <String, String>{
-    'appName': 'NEXORA', 'organizationName': 'مؤسسة الشاعري للتجارة العامة', 'tagline': 'Smart Business Management', 'time': 'وقت التنفيذ',
-    'home': 'الرئيسية', 'tasks': 'المهام الحالية', 'independentTasks': 'المهام المستقلة', 'employees': 'الموظفون', 'activity': 'سجل النشاط', 'report-designer': 'مصمم التقارير', 'hr': 'الموارد البشرية', 'workSection': 'العمل والمتابعة', 'unifiedTable': 'إنشاء المهام بالجدول الموحد', 'taskManagement': 'إدارة مهام الجدول الموحد', 'reports': 'مراجعة التقارير', 'performance': 'تحليلات أداء الموظفين والفروع', 'dailyReports': 'التقارير اليومية المصممة', 'employeeReports': 'تقاريري اليومية', 'adminSections': 'أقسام الإدارة', 'settings': 'إعدادات التطبيق والحساب', 'attachments': 'مكتبة المرفقات', 'totalTasks': 'إجمالي المهام', 'inProgress': 'قيد التنفيذ', 'submitted': 'بانتظار المراجعة', 'lateTasks': 'مهام متأخرة',
+    'appName': 'DOUNHI', 'organizationName': 'مؤسسة الشاعري للتجارة العامة', 'tagline': 'Smart Business Management', 'time': 'وقت التنفيذ',
+    'home': 'الرئيسية', 'tasks': 'المهام', 'independentTasks': 'المهام', 'employees': 'الموظفون', 'activity': 'سجل النشاط', 'report-designer': 'مصمم التقارير', 'hr': 'الموارد البشرية', 'workSection': 'العمل والمتابعة', 'unifiedTable': 'المهام', 'taskManagement': 'المهام', 'reports': 'التقارير', 'performance': 'تحليلات أداء الموظفين والفروع', 'dailyReports': 'التقارير', 'employeeReports': 'التقارير', 'adminSections': 'أقسام الإدارة', 'settings': 'إعدادات التطبيق والحساب', 'attachments': 'مكتبة المرفقات', 'totalTasks': 'إجمالي المهام', 'inProgress': 'قيد التنفيذ', 'submitted': 'بانتظار المراجعة', 'lateTasks': 'مهام متأخرة',
   };
 
   Future<void> load() => _loaded ? Future<void>.value() : (_loadFuture ??= _loadOnce());
@@ -90,7 +90,7 @@ class AppCustomizer extends ChangeNotifier {
       labels['tagline'] = defaults['tagline']!;
     }
     const migrations = <String, String>{
-      'tasks': 'المهام',
+      'tasks': 'المهام الحالية',
       'unifiedTable': 'الجدول الموحد لإنشاء المهام',
       'taskManagement': 'إدارة مهام الجداول الموحدة',
       'reports': 'تقارير الموظفين',
@@ -100,6 +100,18 @@ class AppCustomizer extends ChangeNotifier {
     };
     for (final entry in migrations.entries) {
       if (labels[entry.key] == entry.value) labels[entry.key] = defaults[entry.key]!;
+    }
+    if (labels['tasks'] == 'المهام الحالية' || labels['tasks'] == 'المهام المستقلة') {
+      labels['tasks'] = defaults['tasks']!;
+    }
+    if (labels['unifiedTable'] == 'إنشاء المهام بالجدول الموحد') {
+      labels['unifiedTable'] = defaults['unifiedTable']!;
+    }
+    if (labels['taskManagement'] == 'إدارة مهام الجدول الموحد') {
+      labels['taskManagement'] = defaults['taskManagement']!;
+    }
+    if (labels['reports'] == 'مراجعة التقارير' || labels['reports'] == 'تقارير الموظفين') {
+      labels['reports'] = defaults['reports']!;
     }
     const unifiedMigrations = <String, String>{
       'screenTitle': 'الجدول الموحد لإنشاء المهام',
@@ -123,6 +135,9 @@ class AppCustomizer extends ChangeNotifier {
       if (unifiedLabels[entry.key] == entry.value) {
         unifiedLabels[entry.key] = UnifiedTableCustomization.defaults[entry.key]!;
       }
+    }
+    if (unifiedLabels['screenTitle'] == 'إنشاء المهام بالجدول الموحد') {
+      unifiedLabels['screenTitle'] = UnifiedTableCustomization.defaults['screenTitle']!;
     }
   }
 
@@ -310,5 +325,5 @@ class AppCustomizer extends ChangeNotifier {
 
 class UnifiedTableCustomization {
   static const defaultSectionOrder = ['sent', 'employee', 'purpose', 'hours', 'daily', 'exception', 'report', 'lists', 'kpi', 'notes', 'approval'];
-  static const defaults = <String, String>{'screenTitle': 'إنشاء المهام بالجدول الموحد', 'screenSubtitle': 'إنشاء المهام وتوزيعها على الموظفين', 'sent': 'المهام المرسلة', 'back': 'العودة إلى الشاشة السابقة', 'employee': 'بيانات المهمة والموظف', 'purpose': 'هدف المهمة', 'purposeHint': 'اكتب الهدف المطلوب من تنفيذ المهمة', 'hours': 'مواعيد تنفيذ المهام', 'daily': 'المهام اليومية ومواعيد تنفيذها', 'exception': 'المهام الاستثنائية', 'report': 'تقرير المهمة', 'lists': 'المسؤوليات والتعليمات', 'kpi': 'مؤشرات تقييم الأداء', 'notes': 'ملاحظات وتعليمات المهمة', 'approval': 'مراحل اعتماد المهمة', 'time': 'وقت التنفيذ', 'task': 'المهمة', 'output': 'المخرج المطلوب', 'employeeField': 'الموظف أو المهام المشتركة', 'roleField': 'المسمى الوظيفي', 'branchField': 'الفرع', 'startDate': 'تاريخ بدء المهمة'};
+  static const defaults = <String, String>{'screenTitle': 'المهام', 'screenSubtitle': 'إنشاء المهام وتوزيعها على الموظفين', 'sent': 'المهام المرسلة', 'back': 'العودة إلى الشاشة السابقة', 'employee': 'بيانات المهمة والموظف', 'purpose': 'هدف المهمة', 'purposeHint': 'اكتب الهدف المطلوب من تنفيذ المهمة', 'hours': 'مواعيد تنفيذ المهام', 'daily': 'المهام اليومية ومواعيد تنفيذها', 'exception': 'المهام الاستثنائية', 'report': 'التقارير', 'lists': 'المسؤوليات والتعليمات', 'kpi': 'مؤشرات تقييم الأداء', 'notes': 'ملاحظات وتعليمات المهمة', 'approval': 'مراحل اعتماد المهمة', 'time': 'وقت التنفيذ', 'task': 'المهمة', 'output': 'المخرج المطلوب', 'employeeField': 'الموظف أو المهام المشتركة', 'roleField': 'المسمى الوظيفي', 'branchField': 'الفرع', 'startDate': 'تاريخ بدء المهمة'};
 }
