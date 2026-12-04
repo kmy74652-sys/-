@@ -1199,7 +1199,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final max = int.tryParse('${cfg['max_rows'] ?? 0}') ?? 0,
         min = int.tryParse('${cfg['min_rows'] ?? 0}') ?? 0;
     void save(List<Map<String, dynamic>> r) {
-      FocusManager.instance.primaryFocus?.unfocus();
       ctl.text = jsonEncode(r);
       setState(() {});
     }
@@ -1231,11 +1230,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ],
                   ),
                   for (final c in cols)
-                    _tableCell(c, rows[i]['${c['key']}'], (v) {
-                      final n = [...rows];
-                      n[i] = {...n[i], '${c['key']}': v};
-                      save(n);
-                    }),
+                    _tableCell(
+                      c,
+                      rows[i]['${c['key']}'],
+                      (v) {
+                        final n = [...rows];
+                        n[i] = {...n[i], '${c['key']}': v};
+                        save(n);
+                      },
+                      key: ValueKey('${sid}_${f['key']}_${i}_${c['key']}'),
+                    ),
                 ],
               ),
             ),
@@ -1286,6 +1290,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     Map<String, dynamic> c,
     dynamic value,
     ValueChanged<dynamic> onChange,
+    {Key? key},
   ) {
     final type = '${c['type']}',
         label = '${c['label']}${c['required'] == true ? ' *' : ''}';
@@ -1314,7 +1319,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         onChanged: onChange,
       );
     return TextFormField(
-      key: ValueKey('${c['key']}_$value'),
+      key: key,
       initialValue: '${value ?? ''}',
       maxLines: type == 'long_text' ? 3 : 1,
       keyboardType: ['integer', 'decimal', 'quantity', 'money'].contains(type)
