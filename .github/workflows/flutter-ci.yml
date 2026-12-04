@@ -180,80 +180,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build-appbundle:
-    name: Build release Android App Bundle
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: apps/flutter
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: gradle
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: Cache Dart pub packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-flutter-${{ env.FLUTTER_VERSION }}-${{ hashFiles('apps/flutter/pubspec.lock') }}
-          restore-keys: |
-            pub-${{ runner.os }}-flutter-${{ env.FLUTTER_VERSION }}-
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-36 build-tools;35.0.0
-          accept-android-sdk-licenses: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build release App Bundle
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: |
-          args=()
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
-            args+=("--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY")
-          fi
-          for attempt in 1 2 3; do
-            if flutter build appbundle --release "${args[@]}"; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "AAB build failed (attempt $attempt); waiting before retrying Maven/Gradle downloads..."
-              sleep $((attempt * 30))
-            fi
-          done
-          exit 1
-
-      - name: Upload release App Bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: alshaeri-flutter-release-aab-${{ github.sha }}
-          path: apps/flutter/build/app/outputs/bundle/release/*.aab
-          if-no-files-found: error
-          retention-days: 14
-
   publish-latest-download:
     name: Publish stable APK download link
     if: github.ref == 'refs/heads/feat/hr-agreements-parity'
-    needs: [analyze-and-test, build-apk, build-appbundle]
+    needs: [analyze-and-test, build-apk]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -264,20 +194,12 @@ jobs:
           name: alshaeri-flutter-release-apk-${{ github.sha }}
           path: publish/apk
 
-      - name: Download AAB artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: alshaeri-flutter-release-aab-${{ github.sha }}
-          path: publish/aab
-
       - name: Normalize release filenames
         run: |
           set -e
           apk="$(find publish/apk -type f -name '*.apk' | head -n 1)"
-          aab="$(find publish/aab -type f -name '*.aab' | head -n 1)"
-          test -n "$apk" && test -n "$aab"
+          test -n "$apk"
           cp "$apk" publish/alshaeri-latest.apk
-          cp "$aab" publish/alshaeri-latest.aab
 
       - name: Publish stable release assets
         uses: softprops/action-gh-release@v2
@@ -288,6 +210,4 @@ jobs:
           make_latest: false
           generate_release_notes: false
           overwrite_files: true
-          files: |
-            publish/alshaeri-latest.apk
-            publish/alshaeri-latest.aab
+          files: publish/alshaeri-latest.apk
