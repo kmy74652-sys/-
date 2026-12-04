@@ -1326,8 +1326,6 @@ class _TasksScreenState extends State<TasksScreen>
       children: cycles.map((cycle) {
         final active = cycle['active'] == true;
         final title = '${cycle['title'] ?? 'مهمة'}'.trim();
-        final nextTitle = '${cycle['next_issue_title'] ?? title}'.trim();
-        final hasOverride = cycle['has_next_issue_override'] == true;
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
         final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
         final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
@@ -1360,21 +1358,6 @@ class _TasksScreenState extends State<TasksScreen>
                     style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
                   ),
                 ),
-                if (hasOverride) ...[
-                  const SizedBox(height: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.navy.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'الإصدار القادم مخصص: $nextTitle',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 7),
                   child: Divider(height: 1),
