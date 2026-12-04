@@ -30,10 +30,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _busy = true;
   String? _error;
   String? _submissionError;
-  String? _roleReportError;
   List<Map<String, dynamic>> _rows = [];
   List<Map<String, dynamic>> _submissionRows = [];
-  List<Map<String, dynamic>> _roleReportRows = [];
   Map<String, Map<String, dynamic>> _tasksById = {};
   Map<String, String> _employeeNames = {};
   Map<String, Map<String, dynamic>> _snapshotsById = {};
@@ -42,7 +40,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Map<String, Map<String, Map<String, dynamic>>> _submissionFieldMetaByVersion = {};
   bool _canRead = false;
   bool _canReview = false;
-  bool _canReviewRoleReports = false;
   bool _canReviewSubmissions = false;
   bool _canApproveSubmissions = false;
   bool _canFilterEmployees = false;
@@ -105,7 +102,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
         _busy = true;
         _error = null;
         _submissionError = null;
-        _roleReportError = null;
       });
     }
     try {
@@ -132,9 +128,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _canReview =
           permissions.contains('tasks.review') ||
           permissions.contains('tasks.manage');
-      _canReviewRoleReports =
-          permissions.contains('tasks.review') ||
-          permissions.contains('reports.read_all');
       _canReviewSubmissions = permissions.contains('report_submissions.review');
       _canApproveSubmissions = permissions.contains(
         'report_submissions.approve',
@@ -147,7 +140,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (!_canRead) {
         _rows = [];
         _submissionRows = [];
-        _roleReportRows = [];
       } else {
         final data = await _client
             .from('task_reports')
@@ -330,24 +322,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _submissionRows = [];
           _submissionError = 'تعذر تحميل التقارير المستقلة من قاعدة البيانات. تحقق من الاتصال وسياسات الوصول ثم حدّث القائمة.';
         }
-        try {
-          final roleReports = await _client
-              .from('employee_role_reports')
-              .select(
-                'id,organization_id,employee_user_id,role_code,branch_id,report_date,report_title,values,status,submitted_at,review_note',
-              )
-              .order('submitted_at', ascending: false)
-              .limit(200);
-          _roleReportRows = _maps(roleReports);
-          _roleReportError = null;
-        } catch (_) {
-          _roleReportRows = [];
-          _roleReportError = 'تعذر تحميل تقارير الأدوار اليومية. تحقق من الاتصال وسياسات الوصول ثم حدّث القائمة.';
-        }
-        if (_stream == 'tasks' &&
-            _rows.isEmpty &&
-            (_submissionRows.isNotEmpty || _roleReportRows.isNotEmpty)) {
-          _stream = _submissionRows.isNotEmpty ? 'submissions' : 'role_reports';
+        if (_stream == 'tasks' && _rows.isEmpty && _submissionRows.isNotEmpty) {
+          _stream = 'submissions';
         }
       }
       _error = null;
@@ -1006,102 +982,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Future<void> _reviewRoleReport(
-    Map<String, dynamic> row,
-    String decision,
-  ) async {
-    final id = row['id']?.toString();
-    if (id == null || id.isEmpty || _saving.contains(id)) return;
-    final isReturn = decision == 'returned';
-    final noteController = TextEditingController(
-      text: row['review_note']?.toString() ?? '',
-    );
-    final note = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          isReturn ? 'إعادة تقرير الدور للموظف' : 'اعتماد تقرير الدور',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              isReturn
-                  ? 'اكتب سبب الإعادة (حرفان على الأقل) ليتمكن الموظف من استكمال التقرير.'
-                  : 'يمكنك إضافة ملاحظة للمراجعة (اختياري).',
-              textAlign: TextAlign.right,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: noteController,
-              autofocus: true,
-              maxLines: 4,
-              textAlign: TextAlign.right,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'ملاحظة المراجعة',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = noteController.text.trim();
-              if (isReturn && value.length < 2) return;
-              Navigator.pop(dialogContext, value);
-            },
-            child: Text(isReturn ? 'تأكيد الإعادة' : 'تأكيد الاعتماد'),
-          ),
-        ],
-      ),
-    );
-    noteController.dispose();
-    if (note == null || !mounted) return;
-    if (isReturn && note.trim().length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اكتب سبب الإعادة بحرفين على الأقل.')),
-      );
-      return;
-    }
-    setState(() {
-      _saving.add(id);
-      _roleReportError = null;
-    });
-    try {
-      await _client.rpc(
-        'review_employee_role_report',
-        params: {
-          'p_report_id': id,
-          'p_decision': decision,
-          'p_note': note.trim().isEmpty ? null : note.trim(),
-        },
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isReturn
-                ? 'تمت إعادة تقرير الدور للموظف.'
-                : 'تم اعتماد تقرير الدور.',
-          ),
-        ),
-      );
-      await _load();
-    } catch (_) {
-      if (mounted)
-        setState(
-          () => _roleReportError = 'تعذر تنفيذ مراجعة تقرير الدور. تحقق من الصلاحية أو حالة التقرير، ثم حدّث القائمة وحاول مجددًا.',
-        );
-    } finally {
-      if (mounted) setState(() => _saving.remove(id));
-    }
-  }
-
   bool _pastDraftDeadline(Map<String, dynamic> row) {
     final raw = row['created_at'] ?? row['submitted_at'];
     final created = raw == null ? null : DateTime.tryParse(raw.toString());
@@ -1520,11 +1400,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             row['employee_name']?.toString() == selectedName);
   }
 
-  String _streamTitle() => switch (_stream) {
-        'submissions' => 'تقارير النماذج',
-        'role_reports' => 'تقارير الأدوار اليومية',
-        _ => 'تقارير المهام',
-      };
+  String _streamTitle() => _stream == 'submissions' ? 'تقارير النماذج' : 'تقارير المهام';
 
   Widget _summaryMetric({
     required String label,
@@ -1555,7 +1431,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'التقارير',
-    subtitle: 'مراجعة تقارير المهام والنماذج والتقارير اليومية وفق الصلاحيات',
+    subtitle: 'مراجعة تقارير المهام والنماذج وفق الصلاحيات',
     child: RefreshIndicator(
       onRefresh: _load,
       child: _busy
@@ -1582,28 +1458,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
-    final roleReports = _roleReportRows
-        .where((row) => _filter == 'all' || row['status'] == _filter)
-        .where(_matchesEmployee)
-        .where(_matchesSearch)
-        .toList();
-    final exportRows = _stream == 'tasks'
-        ? rows
-        : _stream == 'submissions'
-        ? submissions
-        : roleReports;
-    final allRows = _stream == 'tasks'
-        ? _rows
-        : _stream == 'submissions'
-        ? _submissionRows
-        : _roleReportRows;
+    final exportRows = _stream == 'tasks' ? rows : submissions;
+    final allRows = _stream == 'tasks' ? _rows : _submissionRows;
     final pendingCount = allRows.where((row) => row['status'] == 'submitted' || row['status'] == 'reviewed').length;
     final approvedCount = allRows.where((row) => row['status'] == 'approved').length;
-    final error = _stream == 'tasks'
-        ? _error
-        : _stream == 'submissions'
-        ? _submissionError
-        : _roleReportError;
+    final error = _stream == 'tasks' ? _error : _submissionError;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -1648,14 +1507,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                   onSelected: (_) => setState(() => _stream = 'submissions'),
-                ),
-                ChoiceChip(
-                  label: const Text('تقارير الأدوار اليومية'),
-                  selected: _stream == 'role_reports',
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  onSelected: (_) => setState(() => _stream = 'role_reports'),
                 ),
                 ],
               ),
@@ -1845,14 +1696,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
               child: Center(child: Text('لا توجد تقارير في هذه القائمة.')),
             ),
           for (final row in rows) _reportCard(row),
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text(
-              'نطاق تقارير المهام: تقارير المهام legacy ومتعددة النماذج. التقارير اليومية المستقلة والتحليلات وإرساليات التقارير الديناميكية ليست ضمن هذا المسار.',
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ),
         ] else if (_stream == 'submissions') ...[
           if (_submissionError == null && submissions.isEmpty)
             const Padding(
@@ -1860,113 +1703,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               child: Center(child: Text('لا توجد تقارير في هذه القائمة.')),
             ),
           for (final row in submissions) _submissionCard(row),
-        ] else ...[
-          if (_roleReportError == null && roleReports.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(30),
-              child: Center(child: Text('لا توجد تقارير في هذه القائمة.')),
-            ),
-          for (final row in roleReports) _roleReportCard(row),
         ],
       ],
-    );
-  }
-
-  Widget _roleReportCard(Map<String, dynamic> row) {
-    final id = row['id']?.toString() ?? '';
-    final status = row['status']?.toString() ?? 'غير معروف';
-    final values = row['values'];
-    final actionable =
-        status == 'submitted' && _canReviewRoleReports && id.isNotEmpty;
-    return Card(
-      child: ExpansionTile(
-        title: Text(
-          row['report_title']?.toString() ?? 'تقرير دور',
-          textAlign: TextAlign.right,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.navy,
-          ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'الموظف: ${_employeeNames[row['employee_user_id']?.toString()] ?? 'موظف غير معروف'} · الفرع: ${_safeId(row['branch_id'])}',
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              'التاريخ: ${_formattedDate(row['report_date'])} · الدور: ${uiRoleLabel('${row['role_code'] ?? ''}').isEmpty ? 'غير محدد' : uiRoleLabel('${row['role_code'] ?? ''}')}',
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Align(alignment: Alignment.centerRight, child: _statusBadge(status)),
-          ],
-        ),
-        trailing: const _DetailsAffordance(),
-        children: [
-          if (values is Map && values.isNotEmpty)
-            for (final entry in values.entries)
-              ListTile(
-                title: Text(entry.key.toString(), textAlign: TextAlign.right),
-                subtitle: Text(
-                  _displayValue(entry.value),
-                  textAlign: TextAlign.right,
-                ),
-              ),
-          if (values is! Map || values.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'لا توجد قيم قابلة للعرض.',
-                textAlign: TextAlign.right,
-              ),
-            ),
-          if ((row['review_note'] ?? '').toString().trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                'ملاحظة المراجعة: ${row['review_note']}',
-                textAlign: TextAlign.right,
-              ),
-            ),
-          if (actionable)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: _saving.contains(id)
-                        ? null
-                        : () => _reviewRoleReport(row, 'returned'),
-                    child: const Text('إعادة مع ملاحظة'),
-                  ),
-                  FilledButton(
-                    onPressed: _saving.contains(id)
-                        ? null
-                        : () => _reviewRoleReport(row, 'approved'),
-                    child: Text(
-                      _saving.contains(id) ? 'جارٍ الحفظ…' : 'اعتماد التقرير',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (status == 'submitted' && !_canReviewRoleReports)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'للقراءة فقط: لا تملك صلاحية مراجعة تقارير الأدوار.',
-                textAlign: TextAlign.right,
-              ),
-            ),
-        ],
-      ),
     );
   }
 
