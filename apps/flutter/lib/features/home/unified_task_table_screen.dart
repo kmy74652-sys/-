@@ -1709,8 +1709,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                               OutlinedButton.icon(
                                 onPressed: () async {
                                   if (await _confirmDiscardChanges() && mounted)
-                                    context
-                                        .push('/admin/unified-task-management');
+                                    context.push('/admin/task-management?status=all');
                                 },
                                 icon: const Icon(Icons.manage_search_outlined),
                                 label: const Text('إدارة المهام'),

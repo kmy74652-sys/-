@@ -65,9 +65,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       v == null ? fallback : v.toString();
 
   bool _isUnifiedTask(Map<String, dynamic> task) =>
+      _consolidatedTaskIds.contains(_s(task['id'])) ||
       _s(task['title']).startsWith('الجدول الموحد -') ||
-      _s(task['description']).contains('الجدول الموحد:') ||
-      _s(task['description']).contains('الوقت المحدد:');
+      _s(task['description']).contains('الجدول الموحد الرسمي:') ||
+      _s(task['description']).contains('الجدول الموحد:');
 
   String _lineValue(String text, String label) {
     for (final line in text.split('\n')) {
@@ -421,7 +422,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   }
 
   List<Map<String, dynamic>> get _visibleTasks => _tasks.where((task) {
-    if (_isUnifiedTask(task) != widget.unifiedOnly) return false;
+    if (widget.unifiedOnly && !_isUnifiedTask(task)) return false;
     final rawTaskStatus = _s(task['status']);
     final dueAt = DateTime.tryParse(_s(task['due_at']));
     final taskMatches = _taskFilter == 'all' ||
@@ -438,8 +439,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     return taskMatches && reportMatches && employeeMatches;
   }).toList();
 
-  List<Map<String, dynamic>> get _managedTasks =>
-      _tasks.where((task) => _isUnifiedTask(task) == widget.unifiedOnly).toList();
+  List<Map<String, dynamic>> get _managedTasks => widget.unifiedOnly
+      ? _tasks.where(_isUnifiedTask).toList()
+      : List<Map<String, dynamic>>.from(_tasks);
 
   Widget _filterDropdown({
     required String label,

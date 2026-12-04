@@ -81,6 +81,10 @@ def main() -> None:
     require(tasks_screen, r"isUnifiedReport \? 'التقرير الموحد'", "ledger labels unified report distinctly")
     require(tasks_screen, r"يغطي \$coveredTaskCount مهمة · حالة التقرير:", "ledger shows unified report coverage and status")
     require(tasks_screen, r"final reportSummary = unifiedReportIds\.isEmpty[\s\S]{0,300}التقرير الموحد:", "task table describes linked group report instead of daily report")
+    require(table_screen, r"context\.push\('/admin/task-management\?status=all'\)", "task management button opens all tasks and statuses")
+    require(admin_screen, r"if \(widget\.unifiedOnly && !_isUnifiedTask\(task\)\) return false", "general task management does not hide unified tasks")
+    require(admin_screen, r"_managedTasks => widget\.unifiedOnly[\s\S]{0,140}List<Map<String, dynamic>>\.from\(_tasks\)", "general task management summaries include every task type")
+    require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "unified-only management recognizes linked task collection members")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.
