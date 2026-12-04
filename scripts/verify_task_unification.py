@@ -77,6 +77,10 @@ def main() -> None:
     require(table_editor, r"widget\.initialReportMode == 'general'[\s\S]{0,50}_reportMode = 'general'", "creation form preselects unified report mode")
     require(admin_screen, r"Future<void> _openConsolidatedReportCreator\(\)[\s\S]{0,500}'reportMode': 'general'[\s\S]{0,250}path: '/admin/unified-tasks'", "management shortcut opens task creation instead of task management")
     require(table_editor, r"widget\.initialEmployeeUserId != null[\s\S]*?matches\.first\.name", "task creation preselects employee from originating task screen")
+    require(tasks_screen, r"bool _isUnifiedGroupReportTask\([\s\S]{0,300}تقرير واحد موحد يغطي جميع مهام الجدول للموظف", "unified group report identification")
+    require(tasks_screen, r"isUnifiedReport \? 'التقرير الموحد'", "ledger labels unified report distinctly")
+    require(tasks_screen, r"يغطي \$coveredTaskCount مهمة · حالة التقرير:", "ledger shows unified report coverage and status")
+    require(tasks_screen, r"final reportSummary = unifiedReportIds\.isEmpty[\s\S]{0,300}التقرير الموحد:", "task table describes linked group report instead of daily report")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.

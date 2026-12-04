@@ -414,6 +414,13 @@ class _TasksScreenState extends State<TasksScreen>
                 description.startsWith('التقرير المطلوب:')));
   }
 
+  bool _isUnifiedGroupReportTask(Map<String, dynamic> task) {
+    final title = '${task['title'] ?? ''}'.trim();
+    final description = '${task['description'] ?? ''}'.trim();
+    return title.startsWith('التقرير الموحد لمهام') ||
+        description.contains('تقرير واحد موحد يغطي جميع مهام الجدول للموظف.');
+  }
+
   List<Map<String, dynamic>> _deduplicateVisibleTasks(
       List<Map<String, dynamic>> tasks) {
     final byKey = <String, Map<String, dynamic>>{};
@@ -2147,6 +2154,16 @@ class _TasksScreenState extends State<TasksScreen>
         }
       }
     }
+    final unifiedReportIds = tasks
+        .map((task) => _consolidatedReportByTask['${task['id'] ?? ''}'])
+        .whereType<String>()
+        .toSet();
+    final unifiedReportTaskCount = _consolidatedReportByTask.values
+        .where(unifiedReportIds.contains)
+        .length;
+    final reportSummary = unifiedReportIds.isEmpty
+        ? 'التقرير اليومي: ${tasks.any((task) => task['report_required'] == true) ? 'نموذج جاهز مطلوب' : 'غير محدد'}'
+        : 'التقرير الموحد: يغطي $unifiedReportTaskCount مهمة · عدد التقارير: ${unifiedReportIds.length}';
     return Card(
       color: const Color(0xFFF8FBFA),
       margin: const EdgeInsets.only(bottom: 10),
@@ -2294,7 +2311,7 @@ class _TasksScreenState extends State<TasksScreen>
             ],
             const SizedBox(height: 6),
             Text(
-              'التقرير اليومي: ${tasks.any((task) => task['report_required'] == true) ? 'نموذج جاهز مطلوب' : 'غير محدد'}',
+              reportSummary,
               textAlign: TextAlign.right,
               style: const TextStyle(color: AppColors.muted),
             ),
@@ -2551,6 +2568,10 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _ledgerEntry(Map<String, dynamic> task) {
     final report = _reportByTask['${task['id']}'];
+    final isUnifiedReport = _isUnifiedGroupReportTask(task);
+    final coveredTaskCount = _consolidatedReportByTask.values
+        .where((reportTaskId) => reportTaskId == '${task['id'] ?? ''}')
+        .length;
     final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
     return InkWell(
       onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
@@ -2565,16 +2586,33 @@ class _TasksScreenState extends State<TasksScreen>
         child: Row(
           textDirection: TextDirection.rtl,
           children: [
-            const Icon(Icons.receipt_long_outlined, color: AppColors.green),
+            Icon(
+              isUnifiedReport ? Icons.description_outlined : Icons.receipt_long_outlined,
+              color: AppColors.green,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(_taskTitle(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  Text(
+                    isUnifiedReport ? 'التقرير الموحد' : _taskTitle(task),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                  ),
                   const SizedBox(height: 3),
-                  Text('التاريخ: $date', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                  Text('المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)),
+                  Text(
+                    '${isUnifiedReport ? 'تاريخ التقرير' : 'التاريخ'}: $date',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
+                  Text(
+                    isUnifiedReport
+                        ? 'يغطي $coveredTaskCount مهمة · حالة التقرير: ${_reportStatusLabel(report?['status'])}'
+                        : 'المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ],
               ),
             ),
