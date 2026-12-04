@@ -79,6 +79,7 @@ class _TasksScreenState extends State<TasksScreen>
   bool _queueBusy = false;
   String _view = 'tasks';
   String _ledgerOrder = 'oldest';
+  bool _openingLedgerDetails = false;
   bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
   bool _administrativeDetailsCollapsed = true;
@@ -89,8 +90,6 @@ class _TasksScreenState extends State<TasksScreen>
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
   bool _cyclesLoading = false;
-  static const _sectionViews = ['tasks', 'ledger', 'approved_cycles'];
-
   static const Map<String, String> _statusLabels = {
     'pending': 'جديدة',
     'in_progress': 'قيد التنفيذ',
@@ -434,18 +433,6 @@ class _TasksScreenState extends State<TasksScreen>
       if (view == 'approved_cycles') _statusFilter = 'all';
     });
     if (loadCycles && view == 'approved_cycles') _loadApprovedCycles();
-  }
-
-  void _swipeSections(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity.abs() < 250) return;
-    final current = _sectionViews.indexOf(_view);
-    if (current < 0) return;
-    // في RTL: السحب من اليمين إلى اليسار ينتقل للقسم التالي.
-    final direction = velocity < 0 ? 1 : -1;
-    final next = current + direction;
-    if (next < 0 || next >= _sectionViews.length) return;
-    _selectSection(_sectionViews[next]);
   }
 
   Future<void> _toggleApprovedCycle(Map<String, dynamic> cycle) async {
@@ -824,10 +811,7 @@ class _TasksScreenState extends State<TasksScreen>
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragEnd: _swipeSections,
-                  child: ListView(
+                return ListView(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                   children: [
                     if (_showingCachedTasks)
@@ -1067,7 +1051,6 @@ class _TasksScreenState extends State<TasksScreen>
                         ),
                       )
                   ],
-                  ),
                 );
               },
             ),
@@ -2235,6 +2218,16 @@ class _TasksScreenState extends State<TasksScreen>
     }).toList();
   }
 
+  Future<void> _openLedgerDetails(String taskId) async {
+    if (taskId.trim().isEmpty || _openingLedgerDetails) return;
+    _openingLedgerDetails = true;
+    try {
+      await context.push('/tasks/$taskId');
+    } finally {
+      _openingLedgerDetails = false;
+    }
+  }
+
   Widget _ledgerGroupEntry(String cycleId, List<Map<String, dynamic>> members) {
     final expanded = _expandedLedgerGroups.contains(cycleId);
     final orderedMembers = [...members]..sort((a, b) {
@@ -2335,7 +2328,7 @@ class _TasksScreenState extends State<TasksScreen>
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    TextButton(onPressed: () => context.push('/tasks/${entry.key}'), child: const Text('عرض التقرير الكامل')),
+                    TextButton(onPressed: () => _openLedgerDetails(entry.key), child: const Text('عرض التقرير الكامل')),
                   ],
                 ),
               ),
@@ -2380,13 +2373,13 @@ class _TasksScreenState extends State<TasksScreen>
             spacing: 6,
             children: [
               TextButton.icon(
-                onPressed: () => context.push('/tasks/$taskId'),
+                onPressed: () => _openLedgerDetails(taskId),
                 icon: const Icon(Icons.open_in_new, size: 16),
                 label: const Text('عرض المهمة'),
               ),
               if (showIndependentReport && report != null)
                 TextButton.icon(
-                  onPressed: () => context.push('/tasks/$taskId'),
+                  onPressed: () => _openLedgerDetails(taskId),
                   icon: const Icon(Icons.description_outlined, size: 16),
                   label: const Text('عرض التقرير'),
                 ),
@@ -2401,7 +2394,7 @@ class _TasksScreenState extends State<TasksScreen>
     final report = _reportByTask['${task['id']}'];
     final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
     return InkWell(
-      onTap: () => context.push('/tasks/${task['id']}'),
+      onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         padding: const EdgeInsets.all(10),
