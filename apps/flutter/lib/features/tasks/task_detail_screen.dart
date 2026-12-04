@@ -2173,28 +2173,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
-  Widget _detailBadge({
-    required IconData icon,
-    required String label,
-    required Color color,
-  }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .07),
-      borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: color.withValues(alpha: .28)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      textDirection: TextDirection.rtl,
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
-      ],
-    ),
-  );
-
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'تفاصيل المهمة',
