@@ -978,6 +978,15 @@ class _TasksScreenState extends State<TasksScreen>
     ),
   );
 
+  String _approvedCycleDate(Object? raw, {String fallback = 'غير محدد'}) {
+    final value = '${raw ?? ''}'.trim();
+    if (value.isEmpty || value == 'null') return fallback;
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value.split('T').first;
+    final local = parsed.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}-${local.month.toString().padLeft(2, '0')}-${local.year}';
+  }
+
   Widget _approvedCyclesCard() {
     if (_cyclesLoading) {
       return const Padding(
@@ -1020,80 +1029,97 @@ class _TasksScreenState extends State<TasksScreen>
     return Column(
       children: cycles.map((cycle) {
         final active = cycle['active'] == true;
-        final title = '${cycle['title'] ?? 'مهمة'}'.trim();
-        final nextTitle = '${cycle['next_issue_title'] ?? title}'.trim();
-        final hasOverride = cycle['has_next_issue_override'] == true;
+        final title = '${cycle['next_issue_title'] ?? cycle['title'] ?? 'مهمة'}'.trim();
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
         final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
-        final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
-        final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
+        final next = _approvedCycleDate(cycle['next_issue_date']);
+        final last = _approvedCycleDate(
+          cycle['last_issued_date'],
+          fallback: 'لم يصدر بعد',
+        );
         final count = '${cycle['issued_count'] ?? 0}';
         return Card(
           margin: const EdgeInsets.only(bottom: 10),
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFDCE2E8)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F5F8),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 7),
+                  child: Divider(height: 1),
+                ),
+                Text(
+                  'الموظف: $employee  ·  الفرع: $branch',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'آخر إصدار: $last  ·  الإصدار القادم: $next  ·  الإصدارات: $count',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+                const SizedBox(height: 4),
                 Row(
                   textDirection: TextDirection.rtl,
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    Icon(active ? Icons.autorenew : Icons.pause_circle_outline,
-                        color: active ? Colors.green : AppColors.muted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(title,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                    ),
-                    Text(active ? 'دورة نشطة' : 'دورة متوقفة',
-                        style: TextStyle(
-                            color: active ? Colors.green : AppColors.muted,
-                            fontWeight: FontWeight.w700)),
-                  ],
-                ),
-                const Divider(height: 18),
-                Text('الموظف: $employee  ·  الفرع: $branch', textAlign: TextAlign.right),
-                if (hasOverride) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.navy.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'الإصدار القادم مخصص: $nextTitle',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 4),
-                Text('آخر إصدار: $last  ·  الإصدار القادم: $next  ·  الإصدارات: $count',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.start,
-                  textDirection: TextDirection.rtl,
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    OutlinedButton.icon(
+                    IconButton(
+                      tooltip: active ? 'إصدار مهمة الآن' : 'الدورة متوقفة',
                       onPressed: active ? () => _issueApprovedCycleNow(cycle) : null,
-                      icon: const Icon(Icons.add_task_outlined, size: 18),
-                      label: const Text('إصدار مهمة الآن'),
+                      icon: Icon(
+                        Icons.add_task,
+                        size: 31,
+                        color: active ? AppColors.navy : AppColors.muted,
+                      ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: active ? () => _openApprovedCycleEditor(cycle) : null,
-                      icon: const Icon(Icons.edit_note_outlined, size: 18),
-                      label: const Text('تخصيص الإصدار القادم'),
-                    ),
-                    TextButton.icon(
+                    IconButton(
+                      tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
                       onPressed: () => _toggleApprovedCycle(cycle),
-                      icon: Icon(active ? Icons.pause : Icons.play_arrow, size: 18),
-                      label: Text(active ? 'إيقاف الدورة' : 'استئناف الدورة'),
+                      icon: Icon(
+                        active ? Icons.pause : Icons.play_arrow,
+                        size: 30,
+                        color: active ? AppColors.navy : AppColors.green,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'تخصيص الإصدار القادم',
+                      onPressed: active ? () => _openApprovedCycleEditor(cycle) : null,
+                      icon: Icon(
+                        Icons.edit_note,
+                        size: 32,
+                        color: active ? AppColors.navy : AppColors.muted,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: active ? 'دورة نشطة' : 'دورة متوقفة',
+                      onPressed: null,
+                      icon: Icon(
+                        active ? Icons.autorenew : Icons.pause_circle_outline,
+                        size: 32,
+                        color: active ? Colors.green : AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
