@@ -671,6 +671,15 @@ class _TasksScreenState extends State<TasksScreen>
         .trim();
   }
 
+  String _taskTitlePreview(Map<String, dynamic> task) {
+    final words = _taskTitle(task)
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    if (words.length <= 5) return words.join(' ');
+    return '${words.take(5).join(' ')}…';
+  }
+
   bool _matchesStatus(Map<String, dynamic> task, DateTime now) {
     final status = _normalizedStatus(task);
     if (_statusFilter == 'all') return true;
@@ -2437,7 +2446,7 @@ class _TasksScreenState extends State<TasksScreen>
             : hasIndependent
                 ? 'مستقل'
                 : 'لا توجد تقارير';
-    final title = _taskTitle(orderedMembers.first);
+    final title = _taskTitlePreview(orderedMembers.first);
     final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -2539,7 +2548,7 @@ class _TasksScreenState extends State<TasksScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_taskTitle(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(_taskTitlePreview(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
           Text('التاريخ والوقت: $date · المهمة: معتمدة', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
           if (reportTaskId == null)
             Text('التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
@@ -2596,7 +2605,7 @@ class _TasksScreenState extends State<TasksScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isUnifiedReport ? 'التقرير الموحد' : _taskTitle(task),
+                    isUnifiedReport ? 'التقرير الموحد' : _taskTitlePreview(task),
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
                   ),
