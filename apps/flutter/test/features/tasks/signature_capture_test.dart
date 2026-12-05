@@ -36,9 +36,14 @@ void main() {
       ),
     );
 
-    SignaturePainter currentPainter() =>
-        tester.widget<CustomPaint>(find.byType(CustomPaint)).painter!
-            as SignaturePainter;
+    SignaturePainter currentPainter() => tester
+        .widget<CustomPaint>(
+          find.descendant(
+            of: find.byType(SignatureCapture),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .painter! as SignaturePainter;
 
     await tester.drag(find.byType(SignatureCapture), const Offset(70, 30));
     await tester.pump();
