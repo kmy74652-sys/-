@@ -2202,25 +2202,7 @@ class _TasksScreenState extends State<TasksScreen>
                 ),
               ],
             ),
-            if (!_officialHeaderCollapsed) ...[
-              const SizedBox(height: 4),
-              const Text(
-                'بيانات الموظف والهدف',
-                textAlign: TextAlign.right,
-                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-              ),
-              const SizedBox(height: 5),
-              compactGrid(employeeFields),
-              const SizedBox(height: 8),
-              const Text(
-                'ساعات الدوام والاستثناء الأسبوعي',
-                textAlign: TextAlign.right,
-                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-              ),
-              const SizedBox(height: 5),
-              compactGrid(workFields),
-            ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(
               textDirection: Directionality.of(context),
               children: [
@@ -2287,6 +2269,24 @@ class _TasksScreenState extends State<TasksScreen>
                 ),
               ],
             ),
+            if (!_officialHeaderCollapsed) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'بيانات الموظف والهدف',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+              ),
+              const SizedBox(height: 5),
+              compactGrid(employeeFields),
+              const SizedBox(height: 8),
+              const Text(
+                'ساعات الدوام والاستثناء الأسبوعي',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+              ),
+              const SizedBox(height: 5),
+              compactGrid(workFields),
+            ],
             const SizedBox(height: 6),
             Row(
               textDirection: Directionality.of(context),
