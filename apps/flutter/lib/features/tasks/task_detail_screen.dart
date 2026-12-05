@@ -121,6 +121,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         .trim();
   }
 
+  String _reportCardTitle(Map<String, dynamic> form) {
+    final snapshotTitle = '${form['title'] ?? ''}'.trim();
+    if (snapshotTitle.isEmpty) return 'نموذج تقرير';
+
+    final taskTitle = _taskTitle();
+    if (taskTitle.isEmpty || !snapshotTitle.contains(taskTitle)) {
+      return snapshotTitle;
+    }
+
+    final reportTitle = snapshotTitle
+        .replaceFirst(taskTitle, '')
+        .replaceAll(RegExp(r'^[\s\-–—:·•|]+|[\s\-–—:·•|]+$'), '')
+        .trim();
+    return reportTitle.isEmpty ? 'نموذج تقرير' : reportTitle;
+  }
+
   void _goBackFromDetails() {
     if (context.canPop()) {
       context.pop();
@@ -2555,10 +2571,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : const Color(0xFFB7791F);
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFD7E1EC)),
         boxShadow: const [
           BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4)),
@@ -2572,16 +2588,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 54,
-                  height: 54,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
                     color: const Color(0xFFEAF1F8),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.check_circle_outline,
                     color: AppColors.navy,
-                    size: 29,
+                    size: 25,
                   ),
                 ),
                 if (unifiedRows.isNotEmpty) ...[
@@ -2873,11 +2889,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ].contains('${_task?['status']}');
                       final locked =
                           status == 'submitted' || status == 'approved';
-                      final snapshotTitle =
-                          '${form['title'] ?? ''}'.trim();
-                      final reportTitle = snapshotTitle.isEmpty
-                          ? 'نموذج تقرير'
-                          : snapshotTitle;
+                      final reportTitle = _reportCardTitle(form);
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
                       );
