@@ -2540,6 +2540,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _taskOverviewCard() {
     final status = '${_task?['status'] ?? ''}';
     final unifiedRows = _unifiedRows('${_task?['description'] ?? ''}');
+    final outputs = unifiedRows
+        .map((row) => row['output']?.trim() ?? '')
+        .where((output) => output.isNotEmpty && output != '—')
+        .toSet()
+        .join('، ');
     final statusColor = status == 'completed_approved'
         ? AppColors.green
         : status == 'late'
@@ -2614,6 +2619,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: EdgeInsets.symmetric(vertical: 15),
             child: Divider(height: 1),
           ),
+          if (outputs.isNotEmpty)
+            Text(
+              'المخرج: $outputs',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          if (outputs.isNotEmpty) const SizedBox(height: 4),
           if (unifiedRows.isNotEmpty) ...[
             Text(
               'الوقت: ${unifiedRows.map((row) => row['time']).join('، ')}',
@@ -2860,11 +2875,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           status == 'submitted' || status == 'approved';
                       final snapshotTitle =
                           '${form['title'] ?? ''}'.trim();
-                      final taskTitle = _taskTitle().trim();
-                      final reportTitle = snapshotTitle.isEmpty ||
-                              snapshotTitle == taskTitle ||
-                              (taskTitle.isNotEmpty &&
-                                  snapshotTitle.contains(taskTitle))
+                      final reportTitle = snapshotTitle.isEmpty
                           ? 'نموذج تقرير'
                           : snapshotTitle;
                       final savedValues = Map<String, dynamic>.from(
