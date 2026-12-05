@@ -2672,9 +2672,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ],
           ),
           if (_task?['due_at'] != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
                 color: const Color(0xFFF7FAFD),
                 borderRadius: BorderRadius.circular(12),
@@ -2683,13 +2683,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: Row(
                 textDirection: TextDirection.rtl,
                 children: [
-                  const Icon(Icons.event_outlined, size: 20, color: AppColors.navy),
-                  const SizedBox(width: 7),
+                  const Icon(Icons.event_outlined, size: 16, color: AppColors.navy),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'موعد الاستحقاق: ${_localDateTime(_task!['due_at'])}',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
                     ),
                   ),
                 ],
@@ -2706,7 +2711,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     required String label,
     required Color color,
   }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .07),
       borderRadius: BorderRadius.circular(11),
@@ -2716,9 +2721,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       mainAxisSize: MainAxisSize.min,
       textDirection: TextDirection.rtl,
       children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 10,
+            height: 1.2,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ],
     ),
   );
