@@ -2937,7 +2937,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     ),
                             Align(
                               alignment: Alignment.centerRight,
-                              child: OutlinedButton.icon(
+                              child: IconButton.outlined(
+                                tooltip: 'تصدير PDF',
                                 onPressed: _saving
                                     ? null
                                     : () {
@@ -2962,7 +2963,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                         );
                                       },
                                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                                label: const Text('تصدير PDF'),
                               ),
                             ),
                             if (!locked)
@@ -2970,7 +2970,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 alignment: WrapAlignment.center,
                                 spacing: 8,
                                 children: [
-                                  OutlinedButton(
+                                  IconButton.outlined(
+                                    tooltip: 'حفظ المسودة',
                                     onPressed: _saving
                                         ? null
                                         : () {
@@ -2981,9 +2982,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                               schema,
                                             );
                                           },
-                                    child: const Text('حفظ المسودة'),
+                                    icon: const Icon(Icons.save_outlined),
                                   ),
-                                  FilledButton(
+                                  IconButton.filled(
+                                    tooltip: 'إرسال النموذج',
                                     onPressed: _saving || !canSubmitTaskReport
                                         ? null
                                         : () {
@@ -2994,7 +2996,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                               schema,
                                             );
                                           },
-                                    child: const Text('إرسال النموذج'),
+                                    icon: const Icon(Icons.send_outlined),
                                   ),
                                 ],
                               ),
