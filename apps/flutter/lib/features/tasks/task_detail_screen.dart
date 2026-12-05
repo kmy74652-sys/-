@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/offline_attachment_store.dart';
 import '../../core/offline_queue.dart';
+import '../../core/task_attachment_storage_path.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
@@ -1794,9 +1795,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if ((multi || type == 'image') && !mime.startsWith('image/'))
           throw Exception('اختر ملف صورة.');
         final bytes = await file.readAsBytes();
-        final safe = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-        final path =
-            'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
+        final path = buildTaskAttachmentStoragePath(
+          taskId: widget.taskId,
+          userId: user.id,
+          uniqueId:
+              '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}',
+          fileName: file.name,
+        );
         try {
           await _withSessionRefresh(
             db,
@@ -2209,9 +2214,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final user = db.auth.currentUser;
       if (user == null) throw Exception('سجّل الدخول مجددًا.');
       ownerUid = user.id;
-      final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final path =
-          'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
+      final path = buildTaskAttachmentStoragePath(
+        taskId: widget.taskId,
+        userId: user.id,
+        uniqueId: DateTime.now().microsecondsSinceEpoch.toString(),
+        fileName: file.name,
+      );
       storagePath = path;
       final contentType = switch (file.extension?.toLowerCase()) {
         'pdf' => 'application/pdf',
