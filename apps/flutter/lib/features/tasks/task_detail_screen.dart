@@ -2618,7 +2618,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   textAlign: TextAlign.right,
                   style: const TextStyle(
                     color: AppColors.navy,
-                    fontSize: 16,
+                    fontSize: 12,
                     height: 1.45,
                     fontWeight: FontWeight.w900,
                   ),
