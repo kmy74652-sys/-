@@ -1723,6 +1723,41 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
+  bool _isExpiredSessionError(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('jwt expired') ||
+        text.contains('token expired') ||
+        text.contains('token has expired') ||
+        text.contains('expired token') ||
+        text.contains('invalid jwt') ||
+        text.contains('not_authenticated') ||
+        text.contains('unauthorized') ||
+        RegExp(r'\b401\b').hasMatch(text);
+  }
+
+  Future<T> _withSessionRefresh<T>(
+    SupabaseClient db,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!_isExpiredSessionError(error)) rethrow;
+      try {
+        if (db.auth.currentSession == null) {
+          throw Exception('session_refresh_failed');
+        }
+        final refreshed = await db.auth.refreshSession();
+        if (refreshed.session == null) {
+          throw Exception('session_refresh_failed');
+        }
+      } catch (_) {
+        throw Exception('session_refresh_failed');
+      }
+      return operation();
+    }
+  }
+
   Future<void> _pickReportFiles(TextEditingController? ctl, String type) async {
     if (_saving || ctl == null) return;
     try {
@@ -1754,13 +1789,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         final path =
             'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}-$safe';
         try {
-          await db.storage
-              .from('task-attachments')
-              .uploadBinary(
+          await _withSessionRefresh(
+            db,
+            () => db.storage
+                .from('task-attachments')
+                .uploadBinary(
                 path,
                 bytes,
                 fileOptions: FileOptions(contentType: mime, upsert: false),
-              );
+                ),
+          );
         } catch (error) {
           if (await OfflineQueue.isNetworkError(error)) {
             final localPath = await OfflineAttachmentStore.save(
@@ -1780,19 +1818,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           rethrow;
         }
         try {
-          final row = await db
-              .from('task_attachments')
-              .insert({
-                'task_id': widget.taskId,
-                'execution_step_id': null,
-                'uploaded_by': user.id,
-                'file_name': file.name,
-                'storage_path': path,
-                'mime_type': mime,
-                'size_bytes': size,
-              })
-              .select('id')
-              .single();
+          final row = await _withSessionRefresh(
+            db,
+            () => db
+                .from('task_attachments')
+                .insert({
+                  'task_id': widget.taskId,
+                  'execution_step_id': null,
+                  'uploaded_by': user.id,
+                  'file_name': file.name,
+                  'storage_path': path,
+                  'mime_type': mime,
+                  'size_bytes': size,
+                })
+                .select('id')
+                .single(),
+          );
           current.add({
             'id': '${row['id']}',
             'path': path,
@@ -1921,6 +1962,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               v['strokes'] = paths;
               v.putIfAbsent('acknowledged', () => false);
               controller?.text = jsonEncode(v);
+              if (mounted) setState(() {});
             },
           ),
           if (consent.trim().isNotEmpty)
@@ -2135,20 +2177,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     String? storagePath;
     String? mime;
     try {
-      selectedFile = await FilePicker.pickFile(type: FileType.any);
-      if (selectedFile == null) return;
-      final size = await selectedFile.length() ?? 0;
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null) return;
+      selectedFile = file;
+      final size = await file.length() ?? 0;
       if (size <= 0 || size > 20 * 1024 * 1024)
         throw Exception('الحد الأعلى لحجم المرفق 20 ميجابايت.');
-      selectedBytes = await selectedFile.readAsBytes();
+      final bytes = await file.readAsBytes();
+      selectedBytes = bytes;
       final db = Supabase.instance.client;
       final user = db.auth.currentUser;
       if (user == null) throw Exception('سجّل الدخول مجددًا.');
       ownerUid = user.id;
-      final safeName = selectedFile.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      storagePath =
+      final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final path =
           'employee/${user.id}/${widget.taskId}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
-      mime = switch (selectedFile.extension?.toLowerCase()) {
+      storagePath = path;
+      final contentType = switch (file.extension?.toLowerCase()) {
         'pdf' => 'application/pdf',
         'png' => 'image/png',
         'jpg' || 'jpeg' => 'image/jpeg',
@@ -2156,31 +2201,38 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         'txt' => 'text/plain',
         _ => 'application/octet-stream',
       };
-      await db.storage
-          .from('task-attachments')
-          .uploadBinary(
-            storagePath,
-            selectedBytes,
-            fileOptions: FileOptions(contentType: mime, upsert: false),
-          );
+      mime = contentType;
+      await _withSessionRefresh(
+        db,
+        () => db.storage
+            .from('task-attachments')
+            .uploadBinary(
+              path,
+              bytes,
+              fileOptions: FileOptions(contentType: contentType, upsert: false),
+            ),
+      );
       try {
-        final metadata = await db
-            .from('task_attachments')
-            .insert({
-              'task_id': widget.taskId,
-              'execution_step_id': stepId,
-              'uploaded_by': user.id,
-              'file_name': selectedFile.name,
-              'storage_path': storagePath,
-              'mime_type': mime,
-              'size_bytes': size,
-            })
-            .select('id')
-            .single();
+        final metadata = await _withSessionRefresh(
+          db,
+          () => db
+              .from('task_attachments')
+              .insert({
+                'task_id': widget.taskId,
+                'execution_step_id': stepId,
+                'uploaded_by': user.id,
+                'file_name': file.name,
+                'storage_path': path,
+                'mime_type': contentType,
+                'size_bytes': size,
+              })
+              .select('id')
+              .single(),
+        );
         _evidenceIds.putIfAbsent(stepId, () => []).add('${metadata['id']}');
         if (mounted) setState(() {});
       } catch (_) {
-        await db.storage.from('task-attachments').remove([storagePath]);
+        await db.storage.from('task-attachments').remove([path]);
         rethrow;
       }
     } catch (error) {

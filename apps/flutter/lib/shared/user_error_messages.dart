@@ -7,7 +7,19 @@ String userErrorMessage(Object error, {String fallback = 'تعذر إكمال ا
       ? '${error.code ?? ''} ${error.message} ${error.details ?? ''}'
       : error.toString();
   final text = raw.toLowerCase();
-  if (text.contains('not_authenticated') || text.contains('unauthorized') || text.contains('401')) {
+  if (text.contains('not_authenticated') ||
+      text.contains('session_refresh_failed') ||
+      text.contains('unauthorized') ||
+      text.contains('jwt expired') ||
+      text.contains('token expired') ||
+      text.contains('token has expired') ||
+      text.contains('expired token') ||
+      text.contains('invalid jwt') ||
+      text.contains('session expired') ||
+      text.contains('انتهت جلسة الدخول') ||
+      text.contains('سجّل الدخول مجددًا') ||
+      text.contains('سجل الدخول مرة أخرى') ||
+      text.contains('401')) {
     return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.';
   }
   if (text.contains('permission_denied') || text.contains('42501') || text.contains('forbidden') || text.contains('403')) {
