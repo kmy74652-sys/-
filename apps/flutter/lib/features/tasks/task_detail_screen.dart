@@ -300,6 +300,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             'schema': schema,
             'report_id': report?['id'],
             'status': report?['status'],
+            'submitted_at': report?['submitted_at'] ??
+                report?['report_date'] ??
+                draft?['updated_at'] ??
+                snapshot['created_at'],
             'values': report?['values'],
             'review_note': report?['review_note'],
           };
@@ -1429,6 +1433,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           schema: schema,
           values: values,
           status: 'مرسل للمراجعة',
+          dateValue: '${currentForm['submitted_at'] ?? ''}',
         );
         await _load();
         if (mounted)
@@ -1471,8 +1476,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   String _pdfValue(dynamic value) {
     if (value == null || '$value'.trim().isEmpty) return 'لا يوجد';
+    if (value is bool) return value ? 'نعم' : 'لا';
     if (reportPdfIsAttachment(value)) {
       return reportPdfAttachmentText(value);
+    }
+    if (value is String) {
+      final parsedDate = DateTime.tryParse(value.trim());
+      if (parsedDate != null) {
+        return formatArabicDateTime(parsedDate.toLocal());
+      }
+      return value;
     }
     if (value is List) return value.map(_pdfValue).join('، ');
     if (value is Map) {
@@ -1601,12 +1614,98 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
+  pw.TextDirection _pdfValueDirection(String value) =>
+      value.trim().isNotEmpty && RegExp(r'^[\x00-\x7F]+$').hasMatch(value.trim())
+          ? pw.TextDirection.ltr
+          : pw.TextDirection.rtl;
+
+  pw.Widget _pdfSnapshotFieldCell(
+    Map<String, dynamic> field,
+    int index,
+    dynamic value,
+  ) {
+    final type = '${field['type'] ?? ''}';
+    final displayValue = (type == 'date' || type == 'datetime') && value != null
+        ? _automaticDateLabel('$value', type)
+        : _pdfValue(value);
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Text(
+            reportPdfSafeText(_pdfFieldLabel(field, index)),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: pw.FontWeight.bold,
+              color: ReportPdfTheme.officialNavy,
+            ),
+          ),
+          pw.SizedBox(height: 3),
+          pw.Container(
+            width: double.infinity,
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              reportPdfSafeText(displayValue.trim().isEmpty ? '—' : displayValue),
+              textDirection: _pdfValueDirection(displayValue),
+              textAlign: pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _pdfSnapshotComplexField(String label, pw.Widget child) =>
+      pw.Container(
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.white,
+          border: pw.Border(
+            bottom: pw.BorderSide(color: ReportPdfTheme.officialBorder, width: .45),
+          ),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text(
+              reportPdfSafeText(label),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                color: ReportPdfTheme.officialNavy,
+              ),
+            ),
+            pw.SizedBox(height: 5),
+            child,
+          ],
+        ),
+      );
+
+  pw.Widget _pdfSnapshotMetaCell(String label, String value) => pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        color: PdfColor.fromHex('#F3F7FC'),
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: const pw.TextStyle(fontSize: 8.5),
+        ),
+      );
+
   Future<void> _shareSnapshotPdf({
     required String title,
     required String reportTitle,
     required List<Map<String, dynamic>> schema,
     required Map<String, dynamic> values,
     required String status,
+    String? dateValue,
   }) async {
     try {
       final reportTheme = await ReportPdfTheme.load();
@@ -1618,87 +1717,201 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) {
-            final normalFields = <pw.TableRow>[];
+            final normalFields = <pw.Widget>[];
+            final reportDate = DateTime.tryParse(dateValue ?? '')?.toLocal() ??
+                DateTime.now();
             final widgets = <pw.Widget>[
-              reportTheme.header('تقرير المهمة', status: status),
-              pw.Text(
-                reportPdfSafeText('المهمة: $title'),
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(fontSize: reportTheme.fontSize),
+              reportTheme.header('التقرير الموحد', status: status),
+              pw.SizedBox(height: 8),
+              pw.Container(
+                padding: const pw.EdgeInsets.fromLTRB(11, 9, 11, 8),
+                decoration: pw.BoxDecoration(
+                  color: reportTheme.primary,
+                  borderRadius: const pw.BorderRadius.only(
+                    topLeft: pw.Radius.circular(8),
+                    topRight: pw.Radius.circular(8),
+                  ),
+                ),
+                child: pw.Row(
+                  children: [
+                    pw.Container(
+                      width: 24,
+                      height: 24,
+                      alignment: pw.Alignment.center,
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.white,
+                        borderRadius: pw.BorderRadius.circular(12),
+                      ),
+                      child: pw.Text(
+                        '1',
+                        textDirection: pw.TextDirection.ltr,
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                          color: reportTheme.primary,
+                          fontSize: 9,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    pw.SizedBox(width: 8),
+                    pw.Expanded(
+                      child: pw.Text(
+                        reportPdfSafeText(reportTitle.trim().isEmpty
+                            ? 'نموذج تقرير'
+                            : reportTitle),
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 12,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              pw.Text(
-                reportPdfSafeText('النموذج: $reportTitle'),
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(fontSize: reportTheme.fontSize),
+              pw.Table(
+                border: pw.TableBorder.all(
+                  color: ReportPdfTheme.officialBorder,
+                  width: .45,
+                ),
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(1),
+                  1: pw.FlexColumnWidth(1),
+                },
+                children: [
+                  pw.TableRow(children: [
+                    _pdfSnapshotMetaCell(
+                      'التاريخ',
+                      formatArabicDateTime(reportDate),
+                    ),
+                    _pdfSnapshotMetaCell('المهمة', title),
+                  ]),
+                  pw.TableRow(children: [
+                    _pdfSnapshotMetaCell('الحالة', status),
+                    _pdfSnapshotMetaCell('النموذج', reportTitle),
+                  ]),
+                ],
               ),
-              pw.SizedBox(height: 16),
             ];
             void flushNormalFields() {
               if (normalFields.isEmpty) return;
-              widgets.add(
-                pw.Table(
-                  border: reportTheme.tableBorder,
-                  columnWidths: const {
-                    0: pw.FlexColumnWidth(1),
-                    1: pw.FlexColumnWidth(2),
-                  },
-                  children: [
-                    pw.TableRow(
-                      decoration: reportTheme.tableHeaderDecoration,
-                      children: [
-                        _pdfTableCell('القيمة', bold: true),
-                        _pdfTableCell('الحقل', bold: true),
-                      ],
+              for (var i = 0; i < normalFields.length; i += 2) {
+                final right = normalFields[i];
+                final left = i + 1 < normalFields.length
+                    ? normalFields[i + 1]
+                    : pw.SizedBox();
+                widgets.add(
+                  pw.Table(
+                    border: pw.TableBorder.all(
+                      color: ReportPdfTheme.officialBorder,
+                      width: .45,
                     ),
-                    ...normalFields,
-                  ],
-                ),
-              );
-              widgets.add(pw.SizedBox(height: 12));
+                    columnWidths: const {
+                      0: pw.FlexColumnWidth(1),
+                      1: pw.FlexColumnWidth(1),
+                    },
+                    // In PDF tables the first cell is visually leftmost; put
+                    // the first Arabic field in the right-hand cell.
+                    children: [pw.TableRow(children: [left, right])],
+                  ),
+                );
+              }
               normalFields.clear();
             }
             for (var index = 0; index < schema.length; index++) {
               final field = schema[index];
               final key = '${field['key']}';
-              if ('${field['type'] ?? ''}' == 'table') {
+              final type = '${field['type'] ?? ''}';
+              final value = values[key];
+              final label = _pdfFieldLabel(field, index);
+              if (type == 'table') {
                 flushNormalFields();
-                widgets.add(
-                  pw.Text(
-                    reportPdfSafeText(_pdfFieldLabel(field, index)),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      fontSize: reportTheme.fontSize,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                );
-                widgets.add(pw.SizedBox(height: 5));
-                widgets.add(_pdfSnapshotTable(field, values[key]));
-                widgets.add(pw.SizedBox(height: 12));
+                widgets.add(_pdfSnapshotComplexField(
+                  label,
+                  _pdfSnapshotTable(field, value),
+                ));
                 continue;
               }
-              normalFields.add(
-                pw.TableRow(children: [
-                  '${field['type'] ?? ''}' == 'signature' ||
-                          _pdfLooksLikeSignature(values[key])
-                      ? reportPdfSignatureWidget(values[key])
-                      : _pdfTableCell(_pdfValue(values[key])),
-                  _pdfTableCell(_pdfFieldLabel(field, index)),
-                ]),
-              );
+              if (type == 'signature' || _pdfLooksLikeSignature(value)) {
+                flushNormalFields();
+                widgets.add(_pdfSnapshotComplexField(
+                  label,
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(3),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#FBFCFE'),
+                      border: pw.Border.all(
+                        color: ReportPdfTheme.officialBorder,
+                        width: .5,
+                      ),
+                      borderRadius: pw.BorderRadius.circular(5),
+                    ),
+                    child: reportPdfSignatureWidget(value),
+                  ),
+                ));
+                continue;
+              }
+              if (type == 'attachment' || reportPdfIsAttachment(value)) {
+                flushNormalFields();
+                widgets.add(_pdfSnapshotComplexField(
+                  label,
+                  pw.Text(
+                    reportPdfSafeText(_pdfValue(value)),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ));
+                continue;
+              }
+              normalFields.add(_pdfSnapshotFieldCell(field, index, value));
             }
             flushNormalFields();
+            if (schema.isEmpty) {
+              widgets.add(_pdfSnapshotComplexField(
+                'البيانات',
+                pw.Text(
+                  'لا توجد بيانات مدخلة.',
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.right,
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ));
+            }
             return widgets;
           },
           footer: (context) => reportTheme.footer(context),
         ),
       );
-      await Printing.sharePdf(
-        bytes: await document.save(),
-        filename: _taskPdfFileName(title),
+      final bytes = await document.save();
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: Colors.white,
+              appBar: AppBar(
+                title: const Text('معاينة التقرير قبل التصدير'),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: PdfPreview(
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                allowPrinting: true,
+                allowSharing: true,
+                pdfFileName: _taskPdfFileName(title),
+                build: (_) async => bytes,
+              ),
+            ),
+          ),
+        ),
       );
     } catch (_) {
       if (mounted) {
@@ -1712,18 +1925,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
     }
   }
-
-  pw.Widget _pdfTableCell(String value, {bool bold = false}) => pw.Padding(
-        padding: const pw.EdgeInsets.all(8),
-        child: pw.Text(
-          reportPdfSafeText(value.trim().isEmpty ? 'لا يوجد' : value),
-          textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-          ),
-        ),
-      );
 
   List<Map<String, dynamic>> _attachmentList(TextEditingController? ctl) {
     try {
@@ -2679,6 +2880,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                           schema: schema,
                                           values: values,
                                           status: locked ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}' : 'مسودة',
+                                          dateValue: '${form['submitted_at'] ?? ''}',
                                         );
                                       },
                                 icon: const Icon(Icons.picture_as_pdf_outlined),
