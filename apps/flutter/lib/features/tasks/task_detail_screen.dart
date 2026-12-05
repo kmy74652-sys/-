@@ -1815,7 +1815,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           );
         } catch (error) {
           if (await OfflineQueue.isNetworkError(error) ||
-              error.toString().contains('session_refresh_failed')) {
+              error.toString().contains('session_refresh_failed') ||
+              _isExpiredSessionError(error)) {
             final localPath = await OfflineAttachmentStore.save(
               ownerUid: user.id,
               attachmentId: path.split('/').last,
@@ -2270,7 +2271,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           storagePath != null &&
           mime != null &&
           (await OfflineQueue.isNetworkError(error) ||
-              error.toString().contains('session_refresh_failed'))) {
+              error.toString().contains('session_refresh_failed') ||
+              _isExpiredSessionError(error))) {
         try {
           final localPath = await OfflineAttachmentStore.save(
             ownerUid: ownerUid,
