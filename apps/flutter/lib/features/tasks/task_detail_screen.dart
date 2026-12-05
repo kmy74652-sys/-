@@ -2386,9 +2386,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return TextField(
       controller: controller,
       readOnly: type == 'date' || type == 'datetime',
+      minLines:
+          ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
+          ? 7
+          : 1,
       maxLines:
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
-          ? 4
+          ? 7
           : 1,
       keyboardType:
           [
@@ -2405,6 +2409,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       decoration: InputDecoration(
         labelText: title,
         helperText: '${field['description'] ?? ''}',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 20,
+        ),
       ),
     );
   }
@@ -2570,11 +2578,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ? const Color(0xFFC2413A)
         : const Color(0xFFB7791F);
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFD7E1EC)),
         boxShadow: const [
           BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4)),
@@ -2583,27 +2591,31 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            textDirection: TextDirection.rtl,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1F8),
-                  borderRadius: BorderRadius.circular(14),
+            Row(
+              textDirection: TextDirection.rtl,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF1F8),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Icon(
+                    Icons.task_alt_outlined,
+                    color: AppColors.navy,
+                    size: 29,
+                  ),
                 ),
-                child: const Icon(Icons.task_alt_outlined, color: AppColors.navy, size: 25),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
+                const SizedBox(width: 10),
+                Expanded(
                 child: Text(
                   _taskTitle(),
                   textAlign: TextAlign.right,
                   style: const TextStyle(
                     color: AppColors.navy,
-                    fontSize: 18,
+                    fontSize: 19,
                     height: 1.45,
                     fontWeight: FontWeight.w900,
                   ),
@@ -2612,7 +2624,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ],
           ),
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+            padding: EdgeInsets.symmetric(vertical: 15),
             child: Divider(height: 1),
           ),
           Wrap(
@@ -2684,6 +2696,61 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       ],
     ),
   );
+
+  Widget _snapshotReadOnlyField(
+    Map<String, dynamic> field,
+    dynamic value,
+  ) {
+    final type = '${field['type'] ?? ''}';
+    final label = '${field['label'] ?? field['key'] ?? 'حقل'}';
+    final isLong = type == 'long_text';
+    final isAttachment = [
+      'attachment',
+      'file',
+      'image',
+      'multi_image',
+    ].contains(type);
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: isLong ? 150 : 76),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE0E4E8), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: Color(0xFF718394),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (isAttachment)
+            _snapshotAttachmentPreview(value)
+          else
+            Text(
+              _snapshotDisplayValue(field, value),
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFF3F4247),
+                fontSize: 17,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AppShell(
@@ -2829,27 +2896,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                               ),
                             for (final field in schema)
                               locked
-                                  ? ListTile(
-                                      title: Text(
-                                        '${field['label'] ?? field['key']}',
-                                        textAlign: TextAlign.right,
-                                      ),
-                                      subtitle: [
-                                        'attachment',
-                                        'file',
-                                        'image',
-                                        'multi_image',
-                                      ].contains('${field['type'] ?? ''}')
-                                          ? _snapshotAttachmentPreview(
-                                              savedValues[field['key']],
-                                            )
-                                          : Text(
-                                              _snapshotDisplayValue(
-                                                field,
-                                                savedValues[field['key']],
-                                              ),
-                                              textAlign: TextAlign.right,
-                                            ),
+                                  ? _snapshotReadOnlyField(
+                                      field,
+                                      savedValues[field['key']],
                                     )
                                   : Padding(
                                       padding: const EdgeInsets.only(
