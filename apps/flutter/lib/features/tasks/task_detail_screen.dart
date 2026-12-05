@@ -73,38 +73,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return rows;
   }
 
-  Widget _unifiedTable(String description) {
-    final rows = _unifiedRows(description);
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return SectionCard(
-      title: 'المهام',
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          headingRowColor: WidgetStatePropertyAll(
-            Theme.of(context).colorScheme.surfaceContainerHighest,
-          ),
-          columns: const [
-            DataColumn(label: Text('الوقت')),
-            DataColumn(label: Text('المهمة والمسؤولية')),
-            DataColumn(label: Text('المخرج المطلوب')),
-          ],
-          rows: rows
-              .map(
-                (row) => DataRow(
-                  cells: [
-                    DataCell(Text(row['time'] ?? '—')),
-                    DataCell(Text(row['task'] ?? '—')),
-                    DataCell(Text(row['output'] ?? '—')),
-                  ],
-                ),
-              )
-              .toList(),
-        ),
-      ),
-    );
-  }
-
   String _taskStatusLabel(Object? value) => const {
     'pending': 'لم تبدأ',
     'new': 'جديدة',
@@ -2810,7 +2778,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
             children: [
               _taskOverviewCard(),
-              _unifiedTable('${_task?['description'] ?? ''}'),
               if ('${_task?['task_instructions'] ?? ''}'.trim().isNotEmpty)
                 SectionCard(
                   title: 'تعليمات التنفيذ',
@@ -2891,11 +2858,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ].contains('${_task?['status']}');
                       final locked =
                           status == 'submitted' || status == 'approved';
+                      final snapshotTitle =
+                          '${form['title'] ?? ''}'.trim();
+                      final taskTitle = _taskTitle().trim();
+                      final reportTitle = snapshotTitle.isEmpty ||
+                              snapshotTitle == taskTitle ||
+                              (taskTitle.isNotEmpty &&
+                                  snapshotTitle.contains(taskTitle))
+                          ? 'نموذج تقرير'
+                          : snapshotTitle;
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
                       );
                       return SectionCard(
-                        title: 'التقرير · ${form['title'] ?? 'نموذج تقرير'}',
+                        title: 'التقرير · $reportTitle',
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
