@@ -1730,6 +1730,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         text.contains('token has expired') ||
         text.contains('expired token') ||
         text.contains('invalid jwt') ||
+        text.contains('invalid refresh token') ||
+        text.contains('refresh token not found') ||
+        text.contains('refresh_token_not_found') ||
+        text.contains('refresh_token_already_used') ||
+        text.contains('invalid_grant') ||
         text.contains('not_authenticated') ||
         text.contains('unauthorized') ||
         RegExp(r'\b401\b').hasMatch(text);
@@ -1751,8 +1756,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if (refreshed.session == null) {
           throw Exception('session_refresh_failed');
         }
-      } catch (_) {
-        throw Exception('session_refresh_failed');
+      } catch (refreshError) {
+        if (_isExpiredSessionError(refreshError)) {
+          throw Exception('session_refresh_failed');
+        }
+        rethrow;
       }
       return operation();
     }
@@ -1774,6 +1782,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final db = Supabase.instance.client, user = db.auth.currentUser;
       if (user == null) throw Exception('سجّل الدخول مجددًا.');
       final current = _attachmentList(ctl);
+      var deferredAttachments = false;
       if (current.length + files.length > 20 ||
           (type == 'image' && current.length + files.length > 1))
         throw Exception('الحد 20 مرفقًا ويسمح بصورة واحدة لهذا الحقل.');
@@ -1800,7 +1809,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
           );
         } catch (error) {
-          if (await OfflineQueue.isNetworkError(error)) {
+          if (await OfflineQueue.isNetworkError(error) ||
+              error.toString().contains('session_refresh_failed')) {
             final localPath = await OfflineAttachmentStore.save(
               ownerUid: user.id,
               attachmentId: path.split('/').last,
@@ -1813,6 +1823,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               'mimeType': mime,
               'size': size,
             });
+            deferredAttachments = true;
             continue;
           }
           rethrow;
@@ -1848,6 +1859,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       ctl.text = jsonEncode(current);
       if (mounted) setState(() {});
+      if (deferredAttachments && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حُفظ المرفق على الجهاز مؤقتًا. سجّل الدخول مجددًا ثم أعد إرسال التقرير لرفعه.',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2241,7 +2261,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           selectedBytes != null &&
           storagePath != null &&
           mime != null &&
-          await OfflineQueue.isNetworkError(error)) {
+          (await OfflineQueue.isNetworkError(error) ||
+              error.toString().contains('session_refresh_failed'))) {
         try {
           final localPath = await OfflineAttachmentStore.save(
             ownerUid: ownerUid,
@@ -2260,7 +2281,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           });
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('تم حفظ الدليل محليًا وسيُرفع تلقائيًا عند عودة الاتصال.')),
+              const SnackBar(
+                content: Text(
+                  'تم حفظ الدليل محليًا وسيُرفع عند توفر الاتصال وجلسة دخول صالحة.',
+                ),
+              ),
             );
           }
           return;
