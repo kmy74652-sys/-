@@ -2935,41 +2935,39 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                       ),
                                       child: _snapshotField(field, snapshotId),
                                     ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: IconButton.outlined(
-                                tooltip: 'تصدير PDF',
-                                onPressed: _saving
-                                    ? null
-                                    : () {
-                                        FocusManager.instance.primaryFocus
-                                            ?.unfocus();
-                                        final values = locked
-                                            ? savedValues
-                                            : <String, dynamic>{
-                                                for (final field in schema)
-                                                  '${field['key']}': _snapshotValue(
-                                                    field,
-                                                    snapshotId,
-                                                  ),
-                                              };
-                                        _shareSnapshotPdf(
-                                          title: _taskTitle(),
-                                          reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
-                                          schema: schema,
-                                          values: values,
-                                          status: locked ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}' : 'مسودة',
-                                          dateValue: '${form['submitted_at'] ?? ''}',
-                                        );
-                                      },
-                                icon: const Icon(Icons.picture_as_pdf_outlined),
-                              ),
-                            ),
-                            if (!locked)
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                children: [
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              textDirection: TextDirection.rtl,
+                              spacing: 8,
+                              children: [
+                                IconButton.outlined(
+                                  tooltip: 'تصدير PDF',
+                                  onPressed: _saving
+                                      ? null
+                                      : () {
+                                          FocusManager.instance.primaryFocus
+                                              ?.unfocus();
+                                          final values = locked
+                                              ? savedValues
+                                              : <String, dynamic>{
+                                                  for (final field in schema)
+                                                    '${field['key']}': _snapshotValue(
+                                                      field,
+                                                      snapshotId,
+                                                    ),
+                                                };
+                                          _shareSnapshotPdf(
+                                            title: _taskTitle(),
+                                            reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
+                                            schema: schema,
+                                            values: values,
+                                            status: locked ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}' : 'مسودة',
+                                            dateValue: '${form['submitted_at'] ?? ''}',
+                                          );
+                                        },
+                                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                                ),
+                                if (!locked) ...[
                                   IconButton.outlined(
                                     tooltip: 'حفظ المسودة',
                                     onPressed: _saving
@@ -2999,7 +2997,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     icon: const Icon(Icons.send_outlined),
                                   ),
                                 ],
-                              ),
+                              ],
+                            ),
                             if (!locked && !canSubmitTaskReport)
                               const Padding(
                                 padding: EdgeInsets.only(top: 8),
