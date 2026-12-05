@@ -2636,6 +2636,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: AppColors.navy,
+                fontSize: 10,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -2646,6 +2647,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: AppColors.navy,
+                fontSize: 10,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -2893,26 +2895,21 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Chip(
-                                avatar: Icon(
-                                  status == 'approved'
-                                      ? Icons.verified_outlined
-                                      : status == 'submitted'
-                                      ? Icons.schedule_outlined
-                                      : Icons.edit_note_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  status == 'approved'
-                                      ? 'معتمد'
-                                      : status == 'submitted'
-                                      ? 'مرسل للمراجعة'
-                                      : 'مسودة قابلة للتعديل',
+                            if (status == 'approved' || status == 'submitted')
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Chip(
+                                  avatar: Icon(
+                                    status == 'approved'
+                                        ? Icons.verified_outlined
+                                        : Icons.schedule_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    status == 'approved' ? 'معتمد' : 'مرسل للمراجعة',
+                                  ),
                                 ),
                               ),
-                            ),
                             if (form['review_note'] != null)
                               Text(
                                 'ملاحظة المراجعة: ${form['review_note']}',
