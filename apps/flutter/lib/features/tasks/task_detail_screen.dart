@@ -2386,6 +2386,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return TextField(
       controller: controller,
       readOnly: type == 'date' || type == 'datetime',
+      textAlign: TextAlign.right,
+      textAlignVertical: TextAlignVertical.center,
       minLines:
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
           ? 7
@@ -2569,6 +2571,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _taskOverviewCard() {
     final status = '${_task?['status'] ?? ''}';
+    final unifiedRows = _unifiedRows('${_task?['description'] ?? ''}');
     final statusColor = status == 'completed_approved'
         ? AppColors.green
         : status == 'late'
@@ -2603,11 +2606,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: const Icon(
-                    Icons.task_alt_outlined,
+                    Icons.check_circle_outline,
                     color: AppColors.navy,
                     size: 29,
                   ),
                 ),
+                if (unifiedRows.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F3F6),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.view_agenda_outlined,
+                      color: AppColors.navy,
+                      size: 24,
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 10),
                 Expanded(
                 child: Text(
@@ -2627,6 +2646,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: EdgeInsets.symmetric(vertical: 15),
             child: Divider(height: 1),
           ),
+          if (unifiedRows.isNotEmpty) ...[
+            Text(
+              'الوقت: ${unifiedRows.map((row) => row['time']).join('، ')}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           Wrap(
             alignment: WrapAlignment.end,
             textDirection: TextDirection.rtl,
@@ -2703,7 +2733,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   ) {
     final type = '${field['type'] ?? ''}';
     final label = '${field['label'] ?? field['key'] ?? 'حقل'}';
-    final isLong = type == 'long_text';
+    final isLong = [
+      'textarea',
+      'long_text',
+      'notes',
+      'decision_notes',
+    ].contains(type);
     final isAttachment = [
       'attachment',
       'file',
