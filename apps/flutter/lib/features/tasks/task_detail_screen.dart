@@ -2868,7 +2868,7 @@ class _SignatureCaptureState extends State<SignatureCapture> {
             }
           : null,
       child: CustomPaint(
-        painter: _SignPainter([
+        painter: SignaturePainter([
           ...paths,
           if (active.isNotEmpty) _encode(active),
         ]),
@@ -2878,8 +2878,8 @@ class _SignatureCaptureState extends State<SignatureCapture> {
   );
 }
 
-class _SignPainter extends CustomPainter {
-  _SignPainter(this.paths);
+class SignaturePainter extends CustomPainter {
+  SignaturePainter(this.paths);
   final List<String> paths;
   @override
   void paint(Canvas c, Size s) {
@@ -2901,5 +2901,5 @@ class _SignPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SignPainter o) => true;
+  bool shouldRepaint(covariant SignaturePainter o) => true;
 }
