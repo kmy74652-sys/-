@@ -24,7 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, int>? _summary;
   Set<String> _permissions = {};
   Set<String> _roles = {};
-  bool _adminExpanded = false;
+  bool _adminExpanded = true;
   RealtimeChannel? _tasksRealtime;
   Timer? _summaryRefreshTimer;
   int _request = 0;
@@ -543,7 +543,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _moduleGroup(group.$1, group.$2),
             ],
             const SizedBox(height: 8),
-            _settingsPanel(),
+            _adminModuleSection(),
             for (final card in AppCustomizer.instance.customCards) ...[
               const SizedBox(height: 10),
               _customCard(card),
@@ -556,41 +556,46 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  Widget _settingsPanel() {
+  Widget _adminModuleSection() {
     final visible = _adminModules.where((item) => _allowed(item.key)).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
-    return SectionCard(
-      title: AppCustomizer.instance.label('settings'),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => _adminExpanded = !_adminExpanded),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  Icon(Icons.settings_outlined,
-                      color: Color(AppCustomizer.instance.primaryColor), size: 30),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _adminExpanded
-                          ? 'إخفاء الأقسام'
-                          : 'عرض الأقسام (${visible.length})',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+            child: Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'الإدارة والتطبيق',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  AnimatedRotation(
+                ),
+                TextButton.icon(
+                  onPressed: () => setState(
+                    () => _adminExpanded = !_adminExpanded,
+                  ),
+                  icon: AnimatedRotation(
                     turns: _adminExpanded ? .5 : 0,
                     duration: const Duration(milliseconds: 180),
-                    child: const Icon(Icons.expand_more),
+                    child: const Icon(Icons.expand_more, size: 19),
                   ),
-                ],
-              ),
+                  label: Text(
+                    _adminExpanded
+                        ? 'إخفاء الأقسام'
+                        : 'عرض الأقسام (${visible.length})',
+                  ),
+                ),
+              ],
             ),
           ),
           AnimatedSize(
@@ -598,10 +603,7 @@ class _HomeScreenState extends State<HomeScreen> {
             curve: Curves.easeOut,
             child: !_adminExpanded
                 ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _moduleGrid(visible),
-                  ),
+                : _moduleGrid(visible),
           ),
         ],
       ),
