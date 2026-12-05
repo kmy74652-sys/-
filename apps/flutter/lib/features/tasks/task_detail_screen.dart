@@ -127,7 +127,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     final taskTitle = _taskTitle();
     if (taskTitle.isNotEmpty && snapshotTitle.contains(taskTitle)) {
-      return 'نموذج تقرير';
+      final reportTitle = snapshotTitle
+          .replaceFirst(taskTitle, '')
+          .replaceAll(RegExp(r'^[\s·•:：\-–—]+|[\s·•:：\-–—]+$'), '')
+          .trim();
+      return reportTitle.isEmpty ? 'نموذج تقرير' : reportTitle;
     }
     return snapshotTitle;
   }
@@ -2904,7 +2908,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         (form['values'] as Map?) ?? {},
                       );
                       return SectionCard(
-                        title: 'التقرير · $reportTitle',
+                        title: reportTitle,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
