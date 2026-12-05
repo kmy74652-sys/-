@@ -2083,6 +2083,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final type = '${field['type'] ?? 'short_text'}';
     final title =
         '${field['label'] ?? field['key'] ?? 'حقل'}${field['required'] == true ? ' *' : ''}';
+    final helperText = '${field['description'] ?? ''}'.trim();
     final controller =
         _formInputs[_formInputKey(snapshotId, '${field['key'] ?? ''}')];
     if ((type == 'date' || type == 'datetime') &&
@@ -2374,7 +2375,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       textAlignVertical: TextAlignVertical.center,
       minLines:
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
-          ? 7
+          ? 4
           : 1,
       maxLines:
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
@@ -2394,10 +2395,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           : TextInputType.text,
       decoration: InputDecoration(
         labelText: title,
-        helperText: '${field['description'] ?? ''}',
+        helperText: helperText.isEmpty ? null : helperText,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 18,
-          vertical: 20,
+          vertical: 14,
         ),
       ),
     );
@@ -2746,9 +2747,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ].contains(type);
     return Container(
       width: double.infinity,
-      constraints: BoxConstraints(minHeight: isLong ? 150 : 76),
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      constraints: BoxConstraints(minHeight: isLong ? 112 : 64),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -2767,7 +2768,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           if (isAttachment)
             _snapshotAttachmentPreview(value)
           else
@@ -2936,7 +2937,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     )
                                   : Padding(
                                       padding: const EdgeInsets.only(
-                                        bottom: 12,
+                                        bottom: 8,
                                       ),
                                       child: _snapshotField(field, snapshotId),
                                     ),
