@@ -29,6 +29,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       _employees = [],
       _reportTemplates = [];
   Set<String> _consolidatedTaskIds = {};
+  Set<String> _consolidatedReportTaskIds = {};
   Map<String, Map<String, dynamic>> _reportByTask = {};
   Map<String, Map<String, dynamic>> _draftByTask = {};
   final Set<String> _expandedUnifiedTasks = <String>{};
@@ -62,11 +63,16 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   String _s(dynamic v, [String fallback = '']) =>
       v == null ? fallback : v.toString();
 
-  bool _isUnifiedTask(Map<String, dynamic> task) =>
-      _consolidatedTaskIds.contains(_s(task['id'])) ||
-      _s(task['title']).startsWith('الجدول الموحد -') ||
-      _s(task['description']).contains('الجدول الموحد الرسمي:') ||
-      _s(task['description']).contains('الجدول الموحد:');
+  bool _isConsolidatedReportTask(Map<String, dynamic> task) =>
+      _consolidatedReportTaskIds.contains(_s(task['id']));
+
+  bool _isUnifiedTask(Map<String, dynamic> task) {
+    if (_isConsolidatedReportTask(task)) return false;
+    return _consolidatedTaskIds.contains(_s(task['id'])) ||
+        _s(task['title']).startsWith('الجدول الموحد -') ||
+        _s(task['description']).contains('الجدول الموحد الرسمي:') ||
+        _s(task['description']).contains('الجدول الموحد:');
+  }
 
   String _lineValue(String text, String label) {
     for (final line in text.split('\n')) {
@@ -296,6 +302,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 .order('updated_at', ascending: false)
                 .limit(500));
       final consolidatedTaskIds = <String>{};
+      final consolidatedReportTaskIds = <String>{};
       try {
         final collections = _rows(await _db
             .from('task_report_collections')
@@ -306,6 +313,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
           for (final key in ['source_task_id', 'report_task_id']) {
             final id = _s(collection[key]);
             if (id.isNotEmpty) consolidatedTaskIds.add(id);
+          }
+          final reportTaskId = _s(collection['report_task_id']);
+          if (reportTaskId.isNotEmpty) {
+            consolidatedReportTaskIds.add(reportTaskId);
           }
         }
       } catch (_) {
@@ -327,6 +338,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _reportByTask = reports;
         _draftByTask = drafts;
         _consolidatedTaskIds = consolidatedTaskIds;
+        _consolidatedReportTaskIds = consolidatedReportTaskIds;
         _branches = _rows(results[1]);
         _employees = _rows(results[2]);
         final requestedEmployee = _s(widget.initialEmployeeId);
@@ -774,12 +786,18 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   Future<void> _deleteTask(Map<String, dynamic> task) async {
     final taskId = _s(task['id']);
     if (taskId.isEmpty || _orgId == null || _busy) return;
+    final isGroupReport = _isConsolidatedReportTask(task);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('حذف المهمة؟', textAlign: TextAlign.right),
+        title: Text(
+          isGroupReport ? 'حذف التقرير الموحد؟' : 'حذف المهمة؟',
+          textAlign: TextAlign.right,
+        ),
         content: Text(
-          'سيتم حذف المهمة «${_s(task['title'], 'بدون عنوان')}» من قائمة الإدارة ومن عرض الموظف. لا يمكن التراجع عن هذا الإجراء.',
+          isGroupReport
+              ? 'سيتم حذف التقرير الموحد «${_s(task['title'], 'بدون عنوان')}» من الإدارة ومن عرض الموظف. ستبقى المهام الأصلية للمجموعة كما هي.'
+              : 'سيتم حذف المهمة «${_s(task['title'], 'بدون عنوان')}» من قائمة الإدارة ومن عرض الموظف. لا يمكن التراجع عن هذا الإجراء.',
           textAlign: TextAlign.right,
         ),
         actionsAlignment: MainAxisAlignment.start,
@@ -803,7 +821,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _isUnifiedTask(task) ? 'admin_delete_unified_task' : 'admin_delete_task',
         params: {'p_organization_id': _orgId, 'p_task_id': taskId},
       );
-      _message('تم حذف المهمة من الإدارة ومن حساب الموظف.');
+      _message(isGroupReport
+          ? 'تم حذف التقرير الموحد، وبقيت مهام المجموعة الأصلية.'
+          : 'تم حذف المهمة من الإدارة ومن حساب الموظف.');
       await _load();
     } catch (e) {
       _message('تعذر حذف المهمة: ${userErrorMessage(e, fallback: 'تحقق من الصلاحية وحالة المهمة ثم حاول مرة أخرى.')}');
@@ -1100,7 +1120,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                                   itemBuilder: (context) => [
                                                     if (_isUnifiedTask(t)) const PopupMenuItem(value: 'table', child: Text('تعديل بيانات الجدول')),
                                                     const PopupMenuItem(value: 'edit', child: Text('تعديل الموعد والأولوية')),
-                                                    const PopupMenuItem(value: 'delete', child: Text('حذف المهمة')),
+                                                    PopupMenuItem(value: 'delete', child: Text(_isConsolidatedReportTask(t) ? 'حذف التقرير الموحد' : 'حذف المهمة')),
                                                   ],
                                                 ),
                                             ],

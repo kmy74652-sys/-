@@ -461,6 +461,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       await _status('submitted');
       return;
     }
+    if (_task?['report_flow'] == 'multi_form' && _forms.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'نموذج التقرير الموحد غير متاح لهذه المهمة. تواصل مع الإدارة لإعادة إرفاق النموذج قبل الإرسال.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (_forms.isNotEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2543,6 +2555,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           ],
                         ),
                     ],
+                  ),
+                ),
+              if (_task?['report_required'] == true &&
+                  _task?['report_flow'] == 'multi_form' &&
+                  _forms.isEmpty)
+                const SectionCard(
+                  title: 'التقرير الموحد',
+                  child: Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'نموذج التقرير غير متاح لهذه المهمة حاليًا. لن يتم إرسال المهمة دون التقرير؛ تواصل مع الإدارة لإعادة إرفاق النموذج.',
+                      textAlign: TextAlign.right,
+                    ),
                   ),
                 ),
               if (_task?['report_required'] == true &&
