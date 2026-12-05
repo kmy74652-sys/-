@@ -24,56 +24,70 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, int>? _summary;
   Set<String> _permissions = {};
   Set<String> _roles = {};
-  bool _adminExpanded = true;
   RealtimeChannel? _tasksRealtime;
   Timer? _summaryRefreshTimer;
   int _request = 0;
   static const _homeCachePrefix = '@nexora/home-cache/v1/';
 
-  static const _groups = <(String, List<_Module>)>[
-    (
-      'العمل والمتابعة',
-      [
-        _Module(
-          'reports',
-          'التقارير',
-          'التقارير المرفوعة للمراجعة والاعتماد',
-          Icons.description_outlined,
-          '/reports',
-        ),
-        _Module(
-          'performance',
-          'أداء الموظفين',
-          'تحليل الأداء ومقارنة الفروع',
-          Icons.query_stats,
-          '/admin/performance',
-        ),
-      ],
+  static const _homeModules = <_Module>[
+    _Module(
+      'reports',
+      'التقارير',
+      'التقارير المرفوعة للمراجعة والاعتماد',
+      Icons.description_outlined,
+      '/reports',
     ),
-  ];
-  static const _adminModules = <_Module>[
-    _Module('employees', 'الموظفون', 'ملفات الموظفين وبياناتهم الأساسية', Icons.people_outline, '/admin?section=employees'),
-    _Module('activity', 'سجل النشاط', 'متابعة العمليات الإدارية الأخيرة', Icons.history, '/admin?section=activity'),
-    _Module('report-designer', 'مصمم التقارير', 'إدارة قوالب التقارير وإصداراتها', Icons.dashboard_customize_outlined, '/admin/report-designer'),
-    _Module('hr', 'الموارد البشرية', 'اتفاقيات الموظفين وبيانات الموارد البشرية', Icons.badge_outlined, '/hr'),
-    _Module('settings', 'الإعدادات', 'إعدادات الحساب والتطبيق', Icons.settings_outlined, '/settings'),
-    _Module('attachments', 'مكتبة المرفقات', 'ملفات التقارير المحفوظة بحسب الموظف', Icons.folder_copy_outlined, '/attachments'),
+    _Module(
+      'performance',
+      'تحليلات أداء الموظفين والفروع',
+      'تحليل الأداء ومقارنة الفروع',
+      Icons.query_stats,
+      '/admin/performance',
+    ),
+    _Module(
+      'employees',
+      'الموظفون',
+      'ملفات الموظفين وبياناتهم الأساسية',
+      Icons.people_outline,
+      '/admin?section=employees',
+    ),
+    _Module(
+      'activity',
+      'سجل النشاط',
+      'متابعة العمليات الإدارية الأخيرة',
+      Icons.history,
+      '/admin?section=activity',
+    ),
+    _Module(
+      'report-designer',
+      'مصمم التقارير',
+      'إدارة قوالب التقارير وإصداراتها',
+      Icons.dashboard_customize_outlined,
+      '/admin/report-designer',
+    ),
+    _Module(
+      'hr',
+      'الموارد البشرية',
+      'اتفاقيات الموظفين وبيانات الموارد البشرية',
+      Icons.badge_outlined,
+      '/hr',
+    ),
+    _Module(
+      'settings',
+      'إعدادات التطبيق والحساب',
+      'إعدادات الحساب والتطبيق',
+      Icons.settings_outlined,
+      '/settings',
+    ),
+    _Module(
+      'attachments',
+      'مكتبة المرفقات',
+      'ملفات التقارير المحفوظة بحسب الموظف',
+      Icons.folder_copy_outlined,
+      '/attachments',
+    ),
   ];
   static const _metrics = <_Metric>[
-    _Metric(
-      'all',
-      'إجمالي المهام',
-      Icons.task_alt,
-      Color(0xFFE0ECFF),
-      Color(0xFF164C80),
-    ),
-    _Metric(
-      'in_progress',
-      'قيد التنفيذ',
-      Icons.play_circle_outline,
-      Color(0xFFE2F3EE),
-      Color(0xFF146B50),
-    ),
     _Metric(
       'submitted',
       'بانتظار المراجعة',
@@ -94,6 +108,20 @@ class _HomeScreenState extends State<HomeScreen> {
       Icons.pending_actions_outlined,
       Color(0xFFF0E7FF),
       Color(0xFF68419A),
+    ),
+    _Metric(
+      'all',
+      'إجمالي المهام',
+      Icons.task_alt,
+      Color(0xFFE0ECFF),
+      Color(0xFF164C80),
+    ),
+    _Metric(
+      'in_progress',
+      'قيد التنفيذ',
+      Icons.play_circle_outline,
+      Color(0xFFE2F3EE),
+      Color(0xFF146B50),
     ),
   ];
 
@@ -538,12 +566,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: LinearProgressIndicator(),
               ),
             _metricGrid(),
-            for (final group in _groups) ...[
-              const SizedBox(height: 14),
-              _moduleGroup(group.$1, group.$2),
-            ],
+            const SizedBox(height: 12),
+            _moduleGrid(_homeModules.where(_moduleVisible).toList()),
             const SizedBox(height: 8),
-            _adminModuleSection(),
             for (final card in AppCustomizer.instance.customCards) ...[
               const SizedBox(height: 10),
               _customCard(card),
@@ -556,203 +581,113 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  Widget _adminModuleSection() {
-    final visible = _adminModules.where((item) => _allowed(item.key)).toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
-            child: Row(
-              textDirection: TextDirection.rtl,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'الإدارة والتطبيق',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: AppColors.navy,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => setState(
-                    () => _adminExpanded = !_adminExpanded,
-                  ),
-                  icon: AnimatedRotation(
-                    turns: _adminExpanded ? .5 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: const Icon(Icons.expand_more, size: 19),
-                  ),
-                  label: Text(
-                    _adminExpanded
-                        ? 'إخفاء الأقسام'
-                        : 'عرض الأقسام (${visible.length})',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            child: !_adminExpanded
-                ? const SizedBox.shrink()
-                : _moduleGrid(visible),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _metricGrid() => LayoutBuilder(
     builder: (context, constraints) {
       final visibleMetrics = _metrics.where(_metricVisible).toList();
-      final width = constraints.maxWidth;
-      if (width < 560) {
-        const gap = 7.0;
-        final cardWidth = (width - gap) / 2;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+      if (visibleMetrics.isEmpty) return const SizedBox.shrink();
+      const gap = 4.0;
+      final availableWidth = constraints.maxWidth -
+          gap * (visibleMetrics.length - 1);
+      final calculatedWidth = availableWidth / visibleMetrics.length;
+      final itemWidth = calculatedWidth < 58 ? 58.0 : calculatedWidth;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           textDirection: TextDirection.rtl,
           children: [
-            for (var index = 0; index < visibleMetrics.length; index++)
+            for (var index = 0; index < visibleMetrics.length; index++) ...[
+              if (index > 0) const SizedBox(width: gap),
               SizedBox(
-                width: index == visibleMetrics.length - 1 &&
-                        visibleMetrics.length.isOdd
-                    ? width
-                    : cardWidth,
-                child: _metricCard(visibleMetrics[index], width < 370),
+                width: itemWidth,
+                height: 72,
+                child: _metricCard(visibleMetrics[index]),
               ),
+            ],
           ],
-        );
-      }
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: visibleMetrics.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 4,
-          crossAxisSpacing: 7,
-          mainAxisSpacing: 7,
-          childAspectRatio: 1.35,
         ),
-        itemBuilder: (context, index) => _metricCard(visibleMetrics[index], false),
       );
     },
   );
 
-  Widget _metricCard(_Metric item, bool compact) => Material(
-    color: AppCustomizer.instance.statsStyle == 'white'
-        ? Colors.white
-        : item.background,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppCustomizer.instance.radius),
-      side: BorderSide(color: item.foreground.withOpacity(0.15)),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(15),
-      onTap: _allowed(item.key == 'reports_pending' ? 'reports' : 'tasks')
-          ? () {
-              if (item.key == 'reports_pending') {
-                context.go('/reports?status=submitted');
-                return;
-              }
-              if (item.key == 'submitted') {
-                context.go('/tasks?status=submitted');
-                return;
-              }
-              if (item.key == 'in_progress') {
-                context.go('/tasks?status=in_progress');
-                return;
-              }
-              if (item.key == 'late') {
-                context.go('/tasks?status=late');
-                return;
-              }
-              if (item.key == 'all') {
-                context.go('/tasks');
-                return;
-              }
-              final route = _manageTasks ? '/admin/tasks' : '/tasks';
-              final status = switch (item.key) {
-                'in_progress' => 'in_progress',
-                'submitted' => 'submitted',
-                'late' => 'late',
-                _ => null,
-              };
-              context.go(
-                status == null ? route : '$route?status=$status',
-              );
-            }
-          : null,
-      child: SizedBox(
-        height: compact ? 108 : 126,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(item.icon, color: item.foreground, size: compact ? 23 : 29),
-              Text(
-                _summary?[item.key]?.toString() ?? '—',
-                style: TextStyle(
-                  fontSize: compact ? 23 : 29,
-                  fontWeight: FontWeight.w900,
-                  color: item.foreground,
-                ),
-              ),
-              Text(
-                AppCustomizer.instance.label(item.labelKey),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: compact ? 10.5 : 12,
-                  height: 1.25,
-                  fontWeight: FontWeight.w800,
-                  color: item.foreground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget _moduleGroup(String title, List<_Module> modules) {
-    final groupKey = title == 'العمل والمتابعة' ? 'workSection' : title;
-    if (!AppCustomizer.instance.isVisible(groupKey)) {
-      return const SizedBox.shrink();
-    }
-    final visible = modules.where(_moduleVisible).toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 13),
+  Widget _metricCard(_Metric item) {
+    final isReport = item.key == 'reports_pending';
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
-            child: Text(
-              AppCustomizer.instance.label(groupKey),
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-              ),
+          Icon(item.icon, color: item.foreground, size: 13),
+          Text(
+            _summary?[item.key]?.toString() ?? '—',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: isReport ? 17 : 16,
+              height: 1.05,
+              fontWeight: FontWeight.w900,
+              color: item.foreground,
             ),
           ),
-          _moduleGrid(visible),
+          Text(
+            AppCustomizer.instance.label(item.labelKey),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 7.5,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+              color: item.foreground,
+            ),
+          ),
         ],
+      ),
+    );
+    final onTap = _allowed(isReport ? 'reports' : 'tasks')
+        ? () {
+            if (isReport) {
+              context.go('/reports?status=submitted');
+              return;
+            }
+            if (item.key == 'all') {
+              context.go('/tasks');
+              return;
+            }
+            final status = switch (item.key) {
+              'in_progress' => 'in_progress',
+              'submitted' => 'submitted',
+              'late' => 'late',
+              _ => null,
+            };
+            final route = _manageTasks ? '/admin/tasks' : '/tasks';
+            context.go(status == null ? route : '$route?status=$status');
+          }
+        : null;
+
+    if (isReport) {
+      return Center(
+        child: Material(
+          color: item.background,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 70, height: 70, child: content),
+          ),
+        ),
+      );
+    }
+    return Material(
+      color: AppCustomizer.instance.statsStyle == 'white'
+          ? Colors.white
+          : item.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: item.foreground.withOpacity(0.15)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: SizedBox.expand(child: content),
       ),
     );
   }
@@ -760,7 +695,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _moduleGrid(List<_Module> modules) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = 8.0;
-      final columns = constraints.maxWidth >= 560 ? 3 : 2;
+      final columns = constraints.maxWidth >= 700 ? 3 : 2;
       final cardWidth = (constraints.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
         textDirection: TextDirection.rtl,
@@ -775,9 +710,14 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _moduleCard(_Module item) => Card(
+    color: Colors.white,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppCustomizer.instance.radius),
+      borderRadius: BorderRadius.circular(
+        AppCustomizer.instance.radius < 18
+            ? 18.0
+            : AppCustomizer.instance.radius,
+      ),
     ),
     child: InkWell(
       onTap: () => context.go(_moduleRoute(item)),
