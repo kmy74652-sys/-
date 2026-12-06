@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
 import 'task_ledger_grouping.dart';
+import 'task_report_coverage.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
@@ -2459,6 +2460,17 @@ class _TasksScreenState extends State<TasksScreen>
             : hasIndependent
                 ? 'مستقل'
                 : 'لا توجد تقارير';
+    final reportDescriptionsById = {
+      for (final task in _tasks)
+        '${task['id'] ?? ''}': '${task['description'] ?? ''}',
+    };
+    final unifiedReportCounts = {
+      for (final entry in unifiedReports.entries)
+        entry.key: consolidatedReportCoveredTaskCount(
+          description: reportDescriptionsById[entry.key] ?? '',
+          linkedTaskCount: entry.value.length,
+        ),
+    };
     final title = _taskTitlePreview(orderedMembers.first);
     final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
     return Container(
@@ -2521,7 +2533,7 @@ class _TasksScreenState extends State<TasksScreen>
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        'التقرير الموحد · يغطي ${entry.value.length} مهمة · الحالة: ${_reportStatusLabel(_reportByTask[entry.key]?['status'])}',
+                        'التقرير الموحد · يغطي ${unifiedReportCounts[entry.key] ?? entry.value.length} مهمة · الحالة: ${_reportStatusLabel(_reportByTask[entry.key]?['status'])}',
                         textAlign: TextAlign.right,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
@@ -2591,9 +2603,14 @@ class _TasksScreenState extends State<TasksScreen>
   Widget _ledgerEntry(Map<String, dynamic> task) {
     final report = _reportByTask['${task['id']}'];
     final isUnifiedReport = _isUnifiedGroupReportTask(task);
-    final coveredTaskCount = _consolidatedReportByTask.values
-        .where((reportTaskId) => reportTaskId == '${task['id'] ?? ''}')
+    final reportTaskId = '${task['id'] ?? ''}';
+    final linkedTaskCount = _consolidatedReportByTask.values
+        .where((linkedReportTaskId) => linkedReportTaskId == reportTaskId)
         .length;
+    final coveredTaskCount = consolidatedReportCoveredTaskCount(
+      description: '${task['description'] ?? ''}',
+      linkedTaskCount: linkedTaskCount,
+    );
     final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
     return InkWell(
       onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
