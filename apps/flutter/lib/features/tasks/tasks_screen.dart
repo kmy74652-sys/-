@@ -865,29 +865,6 @@ class _TasksScreenState extends State<TasksScreen>
         onChanged: onChanged,
       );
 
-  Widget _roundActionButton({
-    required String tooltip,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onPressed,
-  }) =>
-      Tooltip(
-        message: tooltip,
-        child: Material(
-          color: color,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onPressed,
-            child: SizedBox(
-              width: 42,
-              height: 42,
-              child: Icon(icon, color: Colors.white, size: 24),
-            ),
-          ),
-        ),
-      );
-
   Widget _sectionTab({
     required String value,
     required String label,
@@ -1155,6 +1132,14 @@ class _TasksScreenState extends State<TasksScreen>
                                   }),
                         ),
                         IconButton(
+                          tooltip: 'تحديث المهام',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.refresh, size: 21),
+                          onPressed: () => _view == 'approved_cycles'
+                              ? _loadApprovedCycles(force: true)
+                              : _load(),
+                        ),
+                        IconButton(
                           tooltip: 'إعادة تعيين الفلاتر',
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.restart_alt, size: 21),
@@ -1162,20 +1147,28 @@ class _TasksScreenState extends State<TasksScreen>
                         ),
                         if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
                           const SizedBox(width: 4),
-                          _roundActionButton(
+                          IconButton(
                             tooltip: 'تصدير PDF',
-                            icon: Icons.picture_as_pdf_outlined,
-                            color: const Color(0xFFC51F4B),
                             onPressed: () => _exportCurrentTasksPdf(visibleTasks),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              color: Color(0xFFC51F4B),
+                              size: 22,
+                            ),
                           ),
                         ],
                         if (_view == 'tasks' && _canEditOfficialTasks) ...[
                           const SizedBox(width: 6),
-                          _roundActionButton(
+                          IconButton(
                             tooltip: 'إضافة مهمة',
-                            icon: Icons.add,
-                            color: const Color(0xFF087E82),
                             onPressed: _addOfficialTask,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.add,
+                              color: Color(0xFF087E82),
+                              size: 24,
+                            ),
                           ),
                         ],
                       ],
@@ -2195,11 +2188,6 @@ class _TasksScreenState extends State<TasksScreen>
                     style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.navy),
                   ),
                 ),
-                IconButton(
-                  tooltip: _officialHeaderCollapsed ? 'إظهار بيانات الموظف وساعات الدوام' : 'إخفاء بيانات الموظف وساعات الدوام',
-                  onPressed: () => setState(() => _officialHeaderCollapsed = !_officialHeaderCollapsed),
-                  icon: Icon(_officialHeaderCollapsed ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
-                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -2269,13 +2257,38 @@ class _TasksScreenState extends State<TasksScreen>
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              textDirection: Directionality.of(context),
+              children: [
+                const Expanded(
+                  child: Text(
+                    'بيانات الموظف والهدف',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _officialHeaderCollapsed
+                      ? 'إظهار بيانات الموظف وساعات الدوام'
+                      : 'إخفاء بيانات الموظف وساعات الدوام',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(
+                    () => _officialHeaderCollapsed = !_officialHeaderCollapsed,
+                  ),
+                  icon: Icon(
+                    _officialHeaderCollapsed
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
             if (!_officialHeaderCollapsed) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'بيانات الموظف والهدف',
-                textAlign: TextAlign.right,
-                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-              ),
               const SizedBox(height: 5),
               compactGrid(employeeFields),
               const SizedBox(height: 8),
