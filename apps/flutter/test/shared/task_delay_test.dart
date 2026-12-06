@@ -1,0 +1,81 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:alshaeri_mobile/shared/task_delay.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 7, 12);
+
+  test('counts an unfinished task after its original deadline as delayed', () {
+    expect(
+      taskCountsAsDelayed({
+        'status': 'new',
+        'due_at': '2026-12-07T10:00:00Z',
+      }, now: now),
+      isTrue,
+    );
+  });
+
+  test('a rollover marker keeps a task delayed after its deadline moves ahead', () {
+    final task = {
+      'id': 'same-task-id',
+      'status': 'new',
+      'due_at': '2026-12-08T10:00:00Z',
+      'first_missed_due_at': '2026-12-06T10:00:00Z',
+      'rollover_count': 2,
+    };
+    expect(taskCountsAsDelayed(task, now: now), isTrue);
+    expect(taskShouldDisplayAsLate(task), isTrue);
+    // Metric is task-based, not rollover-event-based: this task contributes one.
+    expect([task].where((item) => taskCountsAsDelayed(item, now: now)).length, 1);
+  });
+
+  test('completion after rollover remains delayed in performance history', () {
+    expect(
+      taskCountsAsDelayed({
+        'status': 'completed_approved',
+        'due_at': '2026-12-07T10:00:00Z',
+        'rollover_count': 1,
+        'updated_at': '2026-12-07T11:00:00Z',
+      }, now: now),
+      isTrue,
+    );
+  });
+
+  test('a report waiting for review remains delayed but keeps its workflow label', () {
+    final task = {
+      'status': 'report_submitted',
+      'due_at': '2026-12-08T10:00:00Z',
+      'rollover_count': 1,
+    };
+    expect(taskCountsAsDelayed(task, now: now), isTrue);
+    expect(taskShouldDisplayAsLate(task), isFalse);
+  });
+
+  test('unrolled completion on time is not delayed', () {
+    expect(
+      taskCountsAsDelayed({
+        'status': 'completed_approved',
+        'due_at': '2026-12-07T10:00:00Z',
+        'updated_at': '2026-12-07T09:55:00Z',
+      }, now: now),
+      isFalse,
+    );
+  });
+
+  test('cancelled or deleted tasks are excluded even if marked rolled', () {
+    expect(
+      taskCountsAsDelayed({
+        'status': 'cancelled',
+        'rollover_count': 2,
+      }, now: now),
+      isFalse,
+    );
+    expect(
+      taskCountsAsDelayed({
+        'status': 'new',
+        'deleted_at': '2026-12-07T11:00:00Z',
+        'rollover_count': 1,
+      }, now: now),
+      isFalse,
+    );
+  });
+}

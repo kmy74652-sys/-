@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/task_delay.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/user_error_messages.dart';
 
@@ -96,7 +97,7 @@ class _PerformanceAnalyticsScreenState
   bool _matchesTaskFilter(Map<String, dynamic> task) {
     final assignedTo = _str(task['assigned_to']);
     if (_employeeFilter != null && assignedTo != _employeeFilter) return false;
-    final rawDate = _str(task['due_at']);
+    final rawDate = _str(task['first_missed_due_at'], _str(task['due_at']));
     final parsed = DateTime.tryParse(rawDate)?.toLocal();
     final day = parsed == null
         ? null
@@ -128,7 +129,7 @@ class _PerformanceAnalyticsScreenState
         db
             .from('tasks')
             .select(
-              'id,title,description,assigned_to,position_code,branch_id,priority,status,due_at,updated_at,assigned_at,received_at,opened_at,report_required,report_form_snapshot_id',
+              'id,title,description,assigned_to,position_code,branch_id,priority,status,due_at,first_missed_due_at,rollover_count,last_rollover_at,updated_at,assigned_at,received_at,opened_at,report_required,report_form_snapshot_id',
             )
             .isFilter('deleted_at', null)
             .order('due_at')
@@ -332,11 +333,10 @@ class _PerformanceAnalyticsScreenState
         )?.toLocal();
         final completedLate =
             isDone && due != null && completedAt != null && completedAt.isAfter(due);
-        if (isDone && !completedLate) employee.completedOnTime++;
-        if (status == 'late' ||
-            completedLate ||
-            (!isDone && status != 'cancelled' && due != null && due.isBefore(DateTime.now())))
-          employee.delayed++;
+        if (isDone && !completedLate && taskRolloverCount(task) == 0) {
+          employee.completedOnTime++;
+        }
+        if (taskCountsAsDelayed(task)) employee.delayed++;
         final item = _Task(
           id: _str(task['id']),
           title: _str(task['title'], 'مهمة بلا عنوان'),
@@ -368,6 +368,7 @@ class _PerformanceAnalyticsScreenState
         branch.highDone += employee.highDone;
         branch.reports += employee.reports;
         branch.approvedReports += employee.approvedReports;
+        branch.delayed += employee.delayed;
       }
       if (!mounted || token != _loadToken) return;
       setState(() {
@@ -916,7 +917,7 @@ class _PerformanceAnalyticsScreenState
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   subtitle: Text(
-                    '${_branches[index].staff} موظف · ${_branches[index].done}/${_branches[index].required} مهمة · أولوية عالية ${_branches[index].highDone}/${_branches[index].highRequired}',
+                    '${_branches[index].staff} موظف · ${_branches[index].done}/${_branches[index].required} مهمة · ${_branches[index].delayed} متأخرة · أولوية عالية ${_branches[index].highDone}/${_branches[index].highRequired}',
                     textAlign: TextAlign.right,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1392,7 +1393,8 @@ class _Branch {
       highRequired = 0,
       highDone = 0,
       reports = 0,
-      approvedReports = 0;
+      approvedReports = 0,
+      delayed = 0;
   double get rate => required == 0 ? 0 : done * 100 / required;
 }
 

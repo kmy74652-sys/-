@@ -13,7 +13,8 @@
     "db:verify": "node scripts/verify-remote.mjs",
     "supabase:push": "supabase db push",
     "supabase:reset": "supabase db reset",
-    "test:overdue-reminders": "node scripts/test-overdue-reminders.mjs"
+    "test:overdue-reminders": "node scripts/test-overdue-reminders.mjs",
+    "test:approved-task-rollover": "node scripts/test-approved-task-rollover.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
+import '../../shared/task_delay.dart';
 import 'task_ledger_grouping.dart';
 import 'task_report_coverage.dart';
 import '../../shared/app_shell.dart';
@@ -650,7 +651,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   String _normalizedStatus(Map<String, dynamic> task) {
     final status = '${task['status'] ?? 'pending'}';
-    return const {
+    final normalized = const {
           'new': 'pending',
           'received': 'pending',
           'on_hold': 'in_progress',
@@ -661,6 +662,11 @@ class _TasksScreenState extends State<TasksScreen>
           'returned': 'rejected',
         }[status] ??
         status;
+    if (taskShouldDisplayAsLate(task) &&
+        const {'pending', 'in_progress', 'late'}.contains(normalized)) {
+      return 'late';
+    }
+    return normalized;
   }
 
   String _taskTitle(Map<String, dynamic> task) {
