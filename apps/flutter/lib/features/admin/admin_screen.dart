@@ -37,7 +37,6 @@ class _AdminScreenState extends State<AdminScreen> {
   String? _branchNotice;
   String _newBranchCode = '';
   String _newBranchName = '';
-  final Map<String, String> _branchRenames = {};
   List<String> _permissions = [];
   List<Map<String, dynamic>> _tasks = [],
       _branches = [],
@@ -328,61 +327,82 @@ class _AdminScreenState extends State<AdminScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _back(),
-          SectionCard(
-            title: 'إدارة الفروع (${_branches.length})',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              textDirection: TextDirection.rtl,
               children: [
-                const Text(
-                  'يمكن إضافة الفروع وتعديل أسمائها وأرشفتها. الأرشفة توقف استخدام الفرع الجديد وتحافظ على المهام والسجلات السابقة.',
-                  textAlign: TextAlign.right,
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.navy.withAlpha(22),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.view_agenda_outlined,
+                    color: AppColors.navy,
+                  ),
                 ),
-                if (_branchBusy) const LinearProgressIndicator(),
-                if (_branchError != null)
-                  Text(
-                    _branchError!,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'إدارة الفروع',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(color: Colors.red),
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                if (_branchNotice != null)
-                  Text(
-                    _branchNotice!,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(color: AppColors.green),
-                  ),
-                if (_can('branches.manage')) ...[
-                  const Divider(),
-                  const Text('إضافة فرع جديد', textAlign: TextAlign.right),
-                  const Text(
-                    'سيتم إنشاء كود الفرع تلقائيًا بعد الحفظ.',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(color: Colors.black54),
-                  ),
-                  TextField(
-                    textAlign: TextAlign.right,
-                    decoration: const InputDecoration(labelText: 'اسم الفرع'),
-                    onChanged: (v) => setState(() => _newBranchName = v),
-                  ),
-                  FilledButton(
-                    onPressed:
-                        _branchBusy ||
-                            _newBranchName.trim().isEmpty
-                        ? null
-                        : () => _manageBranch('create'),
-                    child: Text(_branchBusy ? 'جارٍ الحفظ…' : 'إضافة الفرع'),
-                  ),
-                ],
-                const Divider(),
-                if (_branches.isEmpty)
-                  const Text(
-                    'لا توجد سجلات للعرض.',
-                    textAlign: TextAlign.right,
-                  ),
-                ..._branches.map(_branchCard),
+                ),
               ],
             ),
           ),
+          if (_branchBusy) const LinearProgressIndicator(),
+          if (_branchError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _branchError!,
+                textAlign: TextAlign.right,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
+          if (_branchNotice != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _branchNotice!,
+                textAlign: TextAlign.right,
+                style: const TextStyle(color: AppColors.green),
+              ),
+            ),
+          if (_branches.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text('لا توجد فروع للعرض.', textAlign: TextAlign.right),
+            ),
+          ..._branches.map(_branchCard),
+          if (_can('branches.manage'))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: _branchBusy ? null : _addBranchDialog,
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة فرع'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  minimumSize: const Size(150, 48),
+                ),
+              ),
+            ),
         ],
       );
     }
@@ -402,82 +422,170 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Future<void> _addBranchDialog() async {
+    final controller = TextEditingController(text: _newBranchName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إضافة فرع جديد'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textAlign: TextAlign.right,
+            decoration: const InputDecoration(labelText: 'اسم الفرع'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
+              child: const Text('إضافة الفرع'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    _newBranchName = name.trim();
+    await _manageBranch('create');
+  }
+
+  Future<void> _editBranchName(String id, String currentName) async {
+    final controller = TextEditingController(text: currentName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تعديل اسم الفرع'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textAlign: TextAlign.right,
+            decoration: const InputDecoration(labelText: 'اسم الفرع'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
+              child: const Text('حفظ الاسم'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    await _manageBranch('update', id, name.trim());
+  }
+
   Widget _branchCard(Map<String, dynamic> branch) {
     final id = branch['id'].toString();
     final active = branch['is_active'] == true;
     final currentName = branch['name']?.toString() ?? '';
-    return SectionCard(
-      title: currentName,
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'الكود: ${_text(branch['code'])} · المستوى: ${_text(branch['branch_level'], 'غير محدد')} · ${active ? 'نشط' : 'مؤرشف'}',
-              textAlign: TextAlign.right,
+    final canManage = _can('branches.manage');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: AppColors.navy.withAlpha(22),
+              borderRadius: BorderRadius.circular(13),
             ),
-            if (_can('branches.manage') && active) ...[
-              TextField(
-                textAlign: TextAlign.right,
-                decoration: const InputDecoration(
-                  labelText: 'الاسم الجديد للفرع',
+            child: const Icon(Icons.view_agenda_outlined, color: AppColors.navy),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  currentName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                controller:
-                    TextEditingController(
-                        text: _branchRenames[id] ?? currentName,
-                      )
-                      ..selection = TextSelection.collapsed(
-                        offset: (_branchRenames[id] ?? currentName).length,
-                      ),
-                onChanged: (v) => _branchRenames[id] = v,
+                if (!active)
+                  const Text(
+                    'مؤرشف',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+              ],
+            ),
+          ),
+          if (canManage && active) ...[
+            IconButton(
+              tooltip: 'تعديل اسم الفرع',
+              visualDensity: VisualDensity.compact,
+              onPressed: _branchBusy
+                  ? null
+                  : () => _editBranchName(id, currentName),
+              icon: const Icon(Icons.edit_outlined, color: AppColors.muted),
+            ),
+            IconButton(
+              tooltip: 'حذف الفرع',
+              visualDensity: VisualDensity.compact,
+              onPressed: _branchBusy
+                  ? null
+                  : () => _confirmBranch(
+                      'حذف الفرع نهائيًا',
+                      'لا يمكن التراجع عن حذف الفرع. إذا كان مرتبطًا بمهام أو موظفين سيرفض النظام العملية. اكتب اسم الفرع للتأكيد.',
+                      'حذف نهائي',
+                      () => _manageBranch('delete', id),
+                      requiredText: currentName,
+                    ),
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'خيارات الفرع',
+              enabled: !_branchBusy,
+              onSelected: (action) => _confirmBranch(
+                'أرشفة الفرع',
+                'سيتم إيقاف الفرع مع الاحتفاظ بسجلاته ومهامه. هل تريد المتابعة؟',
+                'أرشفة',
+                () => _manageBranch(action, id),
               ),
-              OutlinedButton(
-                onPressed:
-                    _branchBusy ||
-                        (_branchRenames[id] ?? currentName).trim().isEmpty
-                    ? null
-                    : () => _manageBranch(
-                        'update',
-                        id,
-                        _branchRenames[id] ?? currentName,
-                      ),
-                child: const Text('حفظ الاسم'),
-              ),
-              OutlinedButton(
-                onPressed: _branchBusy
-                    ? null
-                    : () => _confirmBranch(
-                        'أرشفة الفرع',
-                        'سيتم إيقاف الفرع مع الاحتفاظ بسجلاته ومهامه. هل تريد المتابعة؟',
-                        'أرشفة',
-                        () => _manageBranch('archive', id),
-                      ),
-                child: const Text('أرشفة الفرع'),
-              ),
-              TextButton(
-                onPressed: _branchBusy
-                    ? null
-                    : () => _confirmBranch(
-                        'حذف الفرع نهائيًا',
-                        'لا يمكن التراجع عن حذف الفرع. إذا كان مرتبطًا بمهام أو موظفين سيرفض النظام العملية. اكتب اسم الفرع للتأكيد.',
-                        'حذف نهائي',
-                        () => _manageBranch('delete', id),
-                        requiredText: currentName,
-                      ),
-                child: const Text(
-                  'حذف الفرع نهائيًا',
-                  style: TextStyle(color: Colors.red),
-                ),
-              ),
-            ],
-            if (_can('branches.manage') && !active)
-              OutlinedButton(
-                onPressed: _branchBusy
-                    ? null
-                    : () => _manageBranch('activate', id),
-                child: const Text('إعادة تفعيل الفرع'),
-              ),
-          ],
-        ),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'archive', child: Text('أرشفة الفرع')),
+              ],
+            ),
+          ] else if (canManage)
+            IconButton(
+              tooltip: 'إعادة تفعيل الفرع',
+              visualDensity: VisualDensity.compact,
+              onPressed: _branchBusy
+                  ? null
+                  : () => _manageBranch('activate', id),
+              icon: const Icon(Icons.unarchive_outlined, color: AppColors.navy),
+            ),
+        ],
+      ),
     );
   }
 
