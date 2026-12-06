@@ -2927,7 +2927,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       status: locked
                           ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
                           : 'مسودة',
-                      dateValue: '${form!['submitted_at'] ?? ''}',
+                      dateValue: '${form['submitted_at'] ?? ''}',
                     );
                   },
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
