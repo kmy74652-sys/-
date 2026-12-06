@@ -752,6 +752,211 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
 
+  Widget _employeeAccountsSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Divider(height: 24),
+      Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          const Icon(Icons.groups_2_outlined, color: AppColors.navy),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'حسابات الموظفين',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF1F8),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${_people.length}',
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (_people.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 14),
+          child: Text(
+            'لا توجد حسابات موظفين بعد.',
+            textAlign: TextAlign.right,
+            style: TextStyle(color: AppColors.muted),
+          ),
+        ),
+      for (final person in _people) ...[
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  person['hasAuthAccount'] == true
+                      ? Icons.verified_user_outlined
+                      : Icons.person_off_outlined,
+                  color: person['hasAuthAccount'] == true
+                      ? AppColors.green
+                      : Colors.grey,
+                ),
+                title: Text(
+                  '${person['fullName'] ?? 'موظف'}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: AppColors.navy,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                subtitle: Wrap(
+                  alignment: WrapAlignment.end,
+                  textDirection: TextDirection.rtl,
+                  spacing: 4,
+                  runSpacing: 0,
+                  children: [
+                    _employeeMeta('رقم ${person['employeeNo'] ?? 'غير محدد'}'),
+                    _employeeMeta(
+                      person['status'] == 'active' ? 'نشط' : 'غير نشط',
+                    ),
+                    _employeeMeta(
+                      person['hasAuthAccount'] == true
+                          ? 'حساب موثق'
+                          : 'غير موثق',
+                    ),
+                    _employeeMeta(_employeeRoleLabel(person['roleCode'])),
+                  ],
+                ),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (value) {
+                    if (value == 'edit') _edit(person);
+                    if (value == 'revoke') _revoke(person);
+                    if (value == 'code') _setEmployeeCode(person);
+                    if (value == 'audit') _loadAudit(person);
+                    if (value == 'delete') _deleteEmployee(person);
+                    if (value == 'expand') {
+                      setState(() {
+                        final id = '${person['id']}';
+                        if (!_expandedEmployees.add(id)) {
+                          _expandedEmployees.remove(id);
+                        }
+                      });
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (_owner || person['roleCode'] != 'owner')
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('تعديل'),
+                      ),
+                    PopupMenuItem(
+                      value: 'expand',
+                      child: Text(
+                        _expandedEmployees.contains('${person['id']}')
+                            ? 'إغلاق إدارة الحساب'
+                            : 'إدارة الحساب والرمز',
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'audit',
+                      child: Text('تحميل سجل التعديلات'),
+                    ),
+                    if (person['codeSetAt'] != null)
+                      const PopupMenuItem(
+                        value: 'revoke',
+                        child: Text('إلغاء رمز الدخول'),
+                      ),
+                    if (person['roleCode'] != 'owner')
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('حذف الحساب نهائيًا'),
+                      ),
+                  ],
+                ),
+              ),
+              if (_expandedEmployees.contains('${person['id']}')) ...[
+                if (_busyEmployeeId == '${person['id']}')
+                  const LinearProgressIndicator(),
+                if (person['status'] == 'active' &&
+                    person['hasAuthAccount'] == true)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _settingsField(
+                          controller: _loginCodeController('${person['id']}'),
+                          label: person['codeSetAt'] != null
+                              ? 'أدخل رمزًا جديدًا للتغيير'
+                              : 'أنشئ رمز دخول لهذا الموظف',
+                          obscureText: true,
+                          maxLength: 30,
+                          enabled: _busyEmployeeId == null,
+                        ),
+                        FilledButton(
+                          onPressed: _busyEmployeeId == null
+                              ? () => _setEmployeeCode(person)
+                              : null,
+                          child: Text(
+                            person['codeSetAt'] != null
+                                ? 'تغيير الرمز'
+                                : 'تعيين الرمز',
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (person['status'] == 'active' &&
+                    person['hasAuthAccount'] != true)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'لا يوجد حساب مصادقة مرتبط؛ لا يمكن تعيين رمز دخول حتى يربطه مسؤول النظام.',
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                for (final entry
+                    in _audit['${person['id']}'] ??
+                        const <Map<String, dynamic>>[])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      '${uiActivityLabel('${entry['action'] ?? 'إجراء'}')} · ${DateTime.tryParse('${entry['created_at'] ?? ''}')?.toLocal().toString() ?? entry['created_at'] ?? ''}',
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+
   String _employeeRoleLabel(Object? value) => const {
     'owner': 'مالك المؤسسة',
     'admin_followup': 'المدير التنفيذي',
@@ -1039,7 +1244,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   borderRadius: BorderRadius.circular(13),
                                 ),
                                 child: const Icon(
-                                  Icons.person_add_alt_1_outlined,
+                                  Icons.manage_accounts_outlined,
                                   color: AppColors.navy,
                                 ),
                               ),
@@ -1049,7 +1254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
                                     Text(
-                                      'إنشاء حساب موظف',
+                                      'إدارة حسابات الموظفين',
                                       textAlign: TextAlign.right,
                                       style: TextStyle(
                                         color: AppColors.navy,
@@ -1058,7 +1263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       ),
                                     ),
                                     Text(
-                                      'بيانات الدخول والدور والفرع',
+                                      'إنشاء الحسابات وإدارتها من مكان واحد',
                                       textAlign: TextAlign.right,
                                       style: TextStyle(
                                         color: AppColors.muted,
@@ -1068,10 +1273,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ],
                                 ),
                               ),
+                            ],
+                          ),
+                          const Divider(height: 24),
+                          Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              const Icon(
+                                Icons.person_add_alt_1_outlined,
+                                color: AppColors.navy,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'إنشاء حساب موظف',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: AppColors.navy,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
                               IconButton(
-                                tooltip: _createEmployeeExpanded ? 'إخفاء النموذج' : 'إظهار النموذج',
-                                onPressed: () => setState(() => _createEmployeeExpanded = !_createEmployeeExpanded),
-                                icon: Icon(_createEmployeeExpanded ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                                tooltip: _createEmployeeExpanded
+                                    ? 'إخفاء النموذج'
+                                    : 'إظهار النموذج',
+                                onPressed: () => setState(
+                                  () => _createEmployeeExpanded =
+                                      !_createEmployeeExpanded,
+                                ),
+                                icon: Icon(
+                                  _createEmployeeExpanded
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
                               ),
                             ],
                           ),
@@ -1118,6 +1355,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (v) =>
                                 setState(() => _role = v ?? _role),
                             ),
+                            const SizedBox(height: 10),
                             DropdownButtonFormField<String>(
                             value: _branches.any((b) => b['id'] == _branchId)
                                 ? _branchId
@@ -1140,204 +1378,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (v) =>
                                 setState(() => _branchId = v ?? ''),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 10),
                             FilledButton(
                             onPressed: _create,
                             child: const Text('إنشاء الحساب'),
                             ),
                           ],
+                          _employeeAccountsSection(),
                         ],
                       ),
                     ),
                   ),
-                if (_allowed && _people.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
-                    child: Row(
-                      textDirection: TextDirection.rtl,
-                      children: [
-                        const Icon(Icons.groups_2_outlined, color: AppColors.navy),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'حسابات الموظفين',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              color: AppColors.navy,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF1F8),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${_people.length}',
-                            style: const TextStyle(
-                              color: AppColors.navy,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final person in _people) ...[
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      leading: Icon(
-                        person['hasAuthAccount'] == true
-                            ? Icons.verified_user_outlined
-                            : Icons.person_off_outlined,
-                        color: person['hasAuthAccount'] == true
-                            ? AppColors.green
-                            : Colors.grey,
-                      ),
-                      title: Text(
-                        '${person['fullName'] ?? 'موظف'}',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          color: AppColors.navy,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      subtitle: Wrap(
-                        alignment: WrapAlignment.end,
-                        textDirection: TextDirection.rtl,
-                        spacing: 4,
-                        runSpacing: 0,
-                        children: [
-                          _employeeMeta('رقم ${person['employeeNo'] ?? 'غير محدد'}'),
-                          _employeeMeta(
-                            person['status'] == 'active' ? 'نشط' : 'غير نشط',
-                          ),
-                          _employeeMeta(
-                            person['hasAuthAccount'] == true
-                                ? 'حساب موثق'
-                                : 'غير موثق',
-                          ),
-                          _employeeMeta(
-                            _employeeRoleLabel(person['roleCode']),
-                          ),
-                        ],
-                      ),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (v) {
-                          if (v == 'edit') _edit(person);
-                          if (v == 'revoke') _revoke(person);
-                          if (v == 'code') _setEmployeeCode(person);
-                          if (v == 'audit') _loadAudit(person);
-                          if (v == 'delete') _deleteEmployee(person);
-                          if (v == 'expand')
-                            setState(() {
-                              final id = '${person['id']}';
-                              if (!_expandedEmployees.add(id))
-                                _expandedEmployees.remove(id);
-                            });
-                        },
-                        itemBuilder: (_) => [
-                          if (_owner || person['roleCode'] != 'owner')
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Text('تعديل'),
-                            ),
-                          PopupMenuItem(
-                            value: 'expand',
-                            child: Text(
-                              _expandedEmployees.contains('${person['id']}')
-                                  ? 'إغلاق إدارة الحساب'
-                                  : 'إدارة الحساب والرمز',
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'audit',
-                            child: Text('تحميل سجل التعديلات'),
-                          ),
-                          if (person['codeSetAt'] != null)
-                            const PopupMenuItem(
-                              value: 'revoke',
-                              child: Text('إلغاء رمز الدخول'),
-                            ),
-                          if (person['roleCode'] != 'owner')
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('حذف الحساب نهائيًا'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_expandedEmployees.contains('${person['id']}')) ...[
-                    if (_busyEmployeeId == '${person['id']}')
-                      const LinearProgressIndicator(),
-                    if (person['status'] == 'active' &&
-                        person['hasAuthAccount'] == true)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _settingsField(
-                              controller: _loginCodeController(
-                                '${person['id']}',
-                              ),
-                              label: person['codeSetAt'] != null
-                                  ? 'أدخل رمزًا جديدًا للتغيير'
-                                  : 'أنشئ رمز دخول لهذا الموظف',
-                              obscureText: true,
-                              maxLength: 30,
-                              enabled: _busyEmployeeId == null,
-                            ),
-                            FilledButton(
-                              onPressed: _busyEmployeeId == null
-                                  ? () => _setEmployeeCode(person)
-                                  : null,
-                              child: Text(
-                                person['codeSetAt'] != null
-                                    ? 'تغيير الرمز'
-                                    : 'تعيين الرمز',
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (person['status'] == 'active' &&
-                        person['hasAuthAccount'] != true)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'لا يوجد حساب مصادقة مرتبط؛ لا يمكن تعيين رمز دخول حتى يربطه مسؤول النظام.',
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                    for (final entry
-                        in _audit['${person['id']}'] ??
-                            const <Map<String, dynamic>>[])
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          '${uiActivityLabel('${entry['action'] ?? 'إجراء'}')} · ${DateTime.tryParse('${entry['created_at'] ?? ''}')?.toLocal().toString() ?? entry['created_at'] ?? ''}',
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                  ],
-                ],
               ],
             ),
           ),
