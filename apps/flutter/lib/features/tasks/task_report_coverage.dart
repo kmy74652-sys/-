@@ -11,7 +11,10 @@ int consolidatedReportCoveredTaskCount({
   final taskList = blankLineIndex < 0
       ? listSection
       : listSection.substring(0, blankLineIndex);
-  final listedTaskCount = RegExp(r'(?m)^[ \t]*\d+\.[ \t]+\S')
+  final listedTaskCount = RegExp(
+    r'^[ \t]*\d+\.[ \t]+\S',
+    multiLine: true,
+  )
       .allMatches(taskList)
       .length;
 
