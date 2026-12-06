@@ -115,14 +115,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (snapshotTitle.isEmpty) return 'نموذج تقرير';
 
     final taskTitle = _taskTitle();
-    if (taskTitle.isNotEmpty && snapshotTitle.contains(taskTitle)) {
-      final reportTitle = snapshotTitle
-          .replaceFirst(taskTitle, '')
+    if (taskTitle.isNotEmpty) {
+      final normalizedTaskTitle = taskTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final normalizedSnapshotTitle =
+          snapshotTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final reportTitle = normalizedSnapshotTitle
+          .replaceFirst(
+            RegExp(RegExp.escape(normalizedTaskTitle), caseSensitive: false),
+            '',
+          )
           .replaceAll(RegExp(r'^[\s·•:：\-–—]+|[\s·•:：\-–—]+$'), '')
           .trim();
-      return reportTitle.isEmpty ? 'نموذج تقرير' : reportTitle;
+      if (reportTitle.isNotEmpty) return reportTitle;
     }
-    return snapshotTitle;
+    return snapshotTitle == taskTitle ? 'نموذج تقرير' : snapshotTitle;
   }
 
   @override
