@@ -21,7 +21,15 @@ void main() {
       'rollover_count': 0,
     };
     expect(taskCountsAsDelayed(task, now: now), isTrue);
-    expect(taskShouldDisplayAsLate(task, now: now), isTrue);
+    expect(taskShouldDisplayAsLate(task, now: now), isFalse);
+    expect(
+      taskShouldDisplayAsLate(
+        task,
+        now: now,
+        includeOverdueBeforeRollover: true,
+      ),
+      isTrue,
+    );
   });
 
   test('an overdue task awaiting revision keeps its workflow label', () {

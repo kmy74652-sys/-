@@ -17,10 +17,15 @@ const unifiedFixPath = new URL(
   '../supabase/migrations/20261207040000_rollover_unified_tasks_and_due_labels.sql',
   import.meta.url,
 );
+const scopeFixPath = new URL(
+  '../supabase/migrations/20261207050000_keep_unrolled_late_labels_in_ledger.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
 const unifiedFix = readFileSync(unifiedFixPath, 'utf8').toLowerCase();
+const scopeFix = readFileSync(scopeFixPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -77,6 +82,7 @@ assert.doesNotMatch(unifiedFunction, /idempotency_key\s*=/, 'unified rollover do
 assert.match(unifiedFunction, /set_config\('alshaari\.approved_cycle_rollover', 'on', true\)/, 'unified rollover uses the guarded internal update');
 assert.match(unifiedFunction, /set_config\('alshaari\.approved_cycle_rollover', 'off', true\)/, 'unified update disables the guard exception immediately');
 assert.match(unifiedFix, /v_count := v_count \+ public\.rollover_overdue_unified_tasks\(\)/, 'the daily scheduler invokes unified rollover');
-assert.match(unifiedFix, /t\.due_at is not null and t\.due_at <= now\(\)/, 'the late filter includes unrolled overdue tasks');
+assert.match(scopeFix, /p_status = ''late'' and t\.rollover_count > 0/, 'the generic RPC keeps its prior late filter');
+assert.match(scopeFix, /ledger-specific due-date labeling is handled in flutter/, 'due-date labels are scoped to the ledger UI');
 
 console.log('Approved and unified task rollover SQL contract: PASS');

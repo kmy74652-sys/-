@@ -26,9 +26,13 @@ bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   return dueAt.isBefore(now ?? DateTime.now());
 }
 
-/// Open, overdue tasks are labeled late even before the daily rollover runs.
-/// Submission and revision states keep their more useful workflow labels.
-bool taskShouldDisplayAsLate(Map<String, dynamic> task, {DateTime? now}) {
+/// Workflow label for a task in the ledger. The ledger may opt into displaying
+/// an unrolled overdue task as late, independently of performance metrics.
+bool taskShouldDisplayAsLate(
+  Map<String, dynamic> task, {
+  DateTime? now,
+  bool includeOverdueBeforeRollover = false,
+}) {
   if (task['deleted_at'] != null) return false;
   final status = (task['status'] ?? '').toString();
   if (!const {'new', 'received', 'in_progress', 'on_hold', 'late'}
@@ -36,6 +40,7 @@ bool taskShouldDisplayAsLate(Map<String, dynamic> task, {DateTime? now}) {
     return false;
   }
   if (status == 'late' || taskRolloverCount(task) > 0) return true;
+  if (!includeOverdueBeforeRollover) return false;
 
   final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString());
   return dueAt != null && dueAt.isBefore(now ?? DateTime.now());

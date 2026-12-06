@@ -662,7 +662,11 @@ class _TasksScreenState extends State<TasksScreen>
           'returned': 'rejected',
         }[status] ??
         status;
-    if (taskShouldDisplayAsLate(task) &&
+    if (_view == 'ledger' &&
+        taskShouldDisplayAsLate(
+          task,
+          includeOverdueBeforeRollover: true,
+        ) &&
         const {'pending', 'in_progress', 'late'}.contains(normalized)) {
       return 'late';
     }
@@ -694,7 +698,8 @@ class _TasksScreenState extends State<TasksScreen>
     if (_statusFilter == 'late') {
       if (status == 'approved' || status == 'cancelled') return false;
       final due = DateTime.tryParse('${task['due_at'] ?? ''}');
-      return status == 'late' || (due != null && due.isBefore(now));
+      return status == 'late' ||
+          (_view == 'ledger' && due != null && due.isBefore(now));
     }
     return status == _statusFilter;
   }
