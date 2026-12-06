@@ -2756,6 +2756,133 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ),
   );
 
+  List<Map<String, dynamic>> _snapshotTableRows(dynamic value) {
+    dynamic decoded = value;
+    if (value is String) {
+      try {
+        decoded = jsonDecode(value);
+      } catch (_) {
+        return <Map<String, dynamic>>[];
+      }
+    }
+    if (decoded is! List) return <Map<String, dynamic>>[];
+    return decoded
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  String _snapshotTableCellText(dynamic value) {
+    if (value == null) return '—';
+    if (value is bool) return value ? 'نعم' : 'لا';
+    if (value is List) {
+      return value.map(_snapshotTableCellText).join('، ');
+    }
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${_snapshotTableCellText(entry.value)}')
+          .join('، ');
+    }
+    final text = '$value'.trim();
+    return text.isEmpty ? '—' : text;
+  }
+
+  Widget _snapshotReadOnlyTable(
+    Map<String, dynamic> field,
+    dynamic value,
+  ) {
+    final rows = _snapshotTableRows(value);
+    final configuredColumns = _cols(field);
+    final columns = configuredColumns.isNotEmpty
+        ? configuredColumns
+        : rows.isEmpty
+        ? <Map<String, dynamic>>[]
+        : rows.first.keys
+              .map((key) => <String, dynamic>{'key': key, 'label': key})
+              .toList();
+    if (rows.isEmpty || columns.isEmpty) {
+      return const Text(
+        'لا توجد صفوف قابلة للعرض.',
+        textAlign: TextAlign.right,
+        style: TextStyle(color: Color(0xFF718394), fontSize: 13),
+      );
+    }
+
+    String columnLabel(Map<String, dynamic> column, int index) {
+      final key = '${column['key'] ?? ''}'.trim();
+      final label = '${column['label'] ?? key}'.trim();
+      final generatedKey = RegExp(
+        r'^(?:column|col)_(\d+)$',
+        caseSensitive: false,
+      ).firstMatch(label);
+      if (generatedKey != null) return 'عمود ${generatedKey.group(1)}';
+      return label.isEmpty ? 'عمود ${index + 1}' : label;
+    }
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFFD7E1EC)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            headingRowHeight: 42,
+            dataRowMinHeight: 42,
+            dataRowMaxHeight: 76,
+            horizontalMargin: 10,
+            columnSpacing: 14,
+            columns: [
+              for (var i = 0; i < columns.length; i++)
+                DataColumn(
+                  label: Text(
+                    columnLabel(columns[i], i),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: Color(0xFF0B3458),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+            rows: [
+              for (final row in rows)
+                DataRow(
+                  cells: [
+                    for (final column in columns)
+                      DataCell(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: Text(
+                            _snapshotTableCellText(
+                              row['${column['key'] ?? ''}'],
+                            ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              color: Color(0xFF3F4247),
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _snapshotReadOnlyField(
     Map<String, dynamic> field,
     dynamic value,
@@ -2798,7 +2925,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          if (isAttachment)
+          if (type == 'table')
+            _snapshotReadOnlyTable(field, value)
+          else if (isAttachment)
             _snapshotAttachmentPreview(value)
           else
             Text(
