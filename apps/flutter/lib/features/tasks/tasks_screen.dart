@@ -123,6 +123,7 @@ class _TasksScreenState extends State<TasksScreen>
   String _employeeFilter = 'all';
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
+  List<Map<String, dynamic>> _approvedConsolidatedReports = [];
   bool _cyclesLoading = false;
   bool _approvedCyclesLoaded = false;
   static const Map<String, String> _statusLabels = {
@@ -352,6 +353,12 @@ class _TasksScreenState extends State<TasksScreen>
       } catch (_) {
         // Keep the ledger usable if the optional grouping migration is not applied yet.
       }
+      final linkedReportTaskIds = _consolidatedReportByTask.values.toSet();
+      _approvedConsolidatedReports = rows.where((row) {
+        final reportTaskId = '${row['id'] ?? ''}';
+        return linkedReportTaskIds.contains(reportTaskId) &&
+            '${row['report_status'] ?? ''}' == 'approved';
+      }).toList();
       _showingCachedTasks = false;
       _hasLoadedOnce = true;
       if (mounted) {
@@ -564,6 +571,15 @@ class _TasksScreenState extends State<TasksScreen>
     final issuedRank = (999999 - count).toString().padLeft(6, '0');
     final approvedAt = '${cycle['approved_at'] ?? ''}';
     return '$active|$issuedRank|$approvedAt|${cycle['id'] ?? ''}';
+  }
+
+  String _employeeNameForUser(String userId, {String fallback = 'موظف'}) {
+    for (final employee in _employees) {
+      if ('${employee['user_id'] ?? ''}' != userId) continue;
+      final name = '${employee['display_name'] ?? ''}'.trim();
+      if (name.isNotEmpty) return name;
+    }
+    return fallback;
   }
 
   void _selectSection(String view, {bool loadCycles = true}) {
@@ -1454,7 +1470,9 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Widget _approvedCyclesCard() {
-    if (_cyclesLoading && _approvedCycles.isEmpty) {
+    if (_cyclesLoading &&
+        _approvedCycles.isEmpty &&
+        _approvedConsolidatedReports.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
@@ -1481,19 +1499,32 @@ class _TasksScreenState extends State<TasksScreen>
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
     }).toList();
-    if (cycles.isEmpty) {
+    final reports = _approvedConsolidatedReports.where((report) {
+      final employeeId = '${report['assigned_to'] ?? ''}';
+      final employee = _employeeNameForUser(employeeId, fallback: '');
+      final searchable =
+          '${report['title'] ?? ''} ${report['description'] ?? ''} $employee'
+              .toLowerCase();
+      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+          (_priorityFilter == 'all' ||
+              _taskPriorityKey(report['priority']) == _priorityFilter) &&
+          (_statusFilter == 'all' || _statusFilter == 'approved') &&
+          (query.isEmpty || searchable.contains(query));
+    }).toList();
+    if (cycles.isEmpty && reports.isEmpty) {
       return const Card(
         child: Padding(
           padding: EdgeInsets.all(22),
           child: Text(
-            'لا توجد مهام وتقارير معتمدة لهذا الموظف حاليًا. عند اعتماد تقرير مهمة ستظهر دورته هنا تلقائيًا.',
+            'لا توجد مهام أو تقارير موحدة معتمدة لهذا الموظف حاليًا.',
             textAlign: TextAlign.right,
           ),
         ),
       );
     }
     return Column(
-      children: cycles.map((cycle) {
+      children: [
+        ...cycles.map((cycle) {
         final active = cycle['active'] == true;
         final title = '${cycle['title'] ?? 'مهمة'}'.trim();
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
@@ -1618,7 +1649,73 @@ class _TasksScreenState extends State<TasksScreen>
             ),
           ),
         );
-      }).toList(),
+        }),
+        ...reports.map(_approvedConsolidatedReportCard),
+      ],
+    );
+  }
+
+  Widget _approvedConsolidatedReportCard(Map<String, dynamic> report) {
+    final reportTaskId = '${report['id'] ?? ''}';
+    final employeeId = '${report['assigned_to'] ?? ''}';
+    final employee = _employeeNameForUser(employeeId);
+    final coveredTaskCount = _consolidatedReportByTask.values
+        .where((linkedReportTaskId) => linkedReportTaskId == reportTaskId)
+        .length;
+    final approvedAt = _formatLedgerDate(
+      report['report_reviewed_at'] ?? report['updated_at'] ?? report['created_at'],
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: reportTaskId.isEmpty ? null : () => _openLedgerDetails(reportTaskId),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              const Icon(Icons.description_outlined, color: AppColors.green),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'التقرير الموحد',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    Text(
+                      'معتمد · يغطي $coveredTaskCount مهمة',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 11, color: AppColors.green),
+                    ),
+                    Text(
+                      'الموظف: $employee · آخر اعتماد: $approvedAt',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.chevron_left, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
