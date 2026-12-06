@@ -2826,9 +2826,126 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
+  Widget? _taskReportTitleActions(BuildContext context) {
+    if (_task?['report_required'] != true ||
+        _task?['report_flow'] != 'multi_form' ||
+        _forms.isEmpty) {
+      return null;
+    }
+    final form = _forms.first;
+    final snapshotId = '${form['id']}';
+    final schema = List<Map<String, dynamic>>.from(form['schema'] as List);
+    final status = form['status'];
+    final locked = status == 'submitted' || status == 'approved';
+    final canSubmit = [
+      'in_progress',
+      'on_hold',
+      'needs_revision',
+      'returned',
+    ].contains('${_task?['status']}');
+    final canStart = [
+      'pending',
+      'new',
+      'received',
+      'needs_revision',
+      'returned',
+    ].contains('${_task?['status']}');
+    final savedValues = Map<String, dynamic>.from(
+      (form['values'] as Map?) ?? {},
+    );
+    final compact = MediaQuery.sizeOf(context).width < 390;
+    final actionSize = compact ? 34.0 : 38.0;
+    final iconStyle = IconButton.styleFrom(
+      fixedSize: Size.square(actionSize),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      textDirection: TextDirection.rtl,
+      spacing: compact ? 0 : 3,
+      runSpacing: 0,
+      children: [
+        IconButton.outlined(
+          tooltip: 'تصدير PDF',
+          style: iconStyle,
+          onPressed: _saving
+              ? null
+              : () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  final values = locked
+                      ? savedValues
+                      : <String, dynamic>{
+                          for (final field in schema)
+                            '${field['key']}': _snapshotValue(field, snapshotId),
+                        };
+                  _shareSnapshotPdf(
+                    title: _taskTitle(),
+                    reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
+                    schema: schema,
+                    values: values,
+                    status: locked
+                        ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
+                        : 'مسودة',
+                    dateValue: '${form['submitted_at'] ?? ''}',
+                  );
+                },
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
+        ),
+        if (!locked) ...[
+          IconButton.outlined(
+            tooltip: 'حفظ المسودة',
+            style: iconStyle,
+            onPressed: _saving
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _saveSnapshotDraft(snapshotId, schema);
+                  },
+            icon: const Icon(Icons.save_outlined, size: 19),
+          ),
+          IconButton.filled(
+            tooltip: 'إرسال النموذج',
+            style: iconStyle,
+            onPressed: _saving || !canSubmit
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _submitSnapshot(snapshotId, schema);
+                  },
+            icon: const Icon(Icons.send_outlined, size: 18),
+          ),
+        ],
+        if (canStart)
+          SizedBox(
+            height: actionSize,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10),
+                minimumSize: Size.zero,
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _saving ? null : () => _status('in_progress'),
+              child: Text(
+                'بدء التنفيذ',
+                style: TextStyle(
+                  fontSize: compact ? 10 : 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'المهام',
+    titleBarActions: _taskReportTitleActions(context),
     child: _busy
         ? const Center(child: CircularProgressIndicator())
         : _error != null
@@ -2929,16 +3046,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ].contains('${_task?['status']}');
                       final locked =
                           status == 'submitted' || status == 'approved';
-                      final showTaskStartInForm =
+                      final actionsInTitleBar =
                           _forms.isNotEmpty &&
                           snapshotId == '${_forms.first['id']}';
-                      final canStartTask = [
-                        'pending',
-                        'new',
-                        'received',
-                        'needs_revision',
-                        'returned',
-                      ].contains('${_task?['status']}');
                       final reportTitle = _reportCardTitle(form);
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
@@ -2985,7 +3095,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                       ),
                                       child: _snapshotField(field, snapshotId),
                                     ),
-                            Wrap(
+                            if (!actionsInTitleBar)
+                              Wrap(
                               alignment: WrapAlignment.center,
                               textDirection: TextDirection.rtl,
                               spacing: 8,
@@ -3049,19 +3160,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 ],
                               ],
                             ),
-                            if (showTaskStartInForm && canStartTask)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FilledButton(
-                                    onPressed: _saving
-                                        ? null
-                                        : () => _status('in_progress'),
-                                    child: const Text('بدء التنفيذ'),
-                                  ),
-                                ),
-                              ),
                           ],
                         ),
                       );

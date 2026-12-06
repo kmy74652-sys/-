@@ -21,6 +21,7 @@ class AppShell extends StatefulWidget {
     this.onBeforeNavigate,
     this.immersive = false,
     this.routeController,
+    this.titleBarActions,
   });
 
   final String title;
@@ -29,6 +30,7 @@ class AppShell extends StatefulWidget {
   final Future<bool> Function()? onBeforeNavigate;
   final bool immersive;
   final AppShellRouteController? routeController;
+  final Widget? titleBarActions;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -36,6 +38,14 @@ class AppShell extends StatefulWidget {
 
 class AppShellRouteController {
   Future<bool> Function()? onBeforeNavigate;
+  Widget? titleBarActions;
+  VoidCallback? onTitleBarActionsChanged;
+
+  void updateTitleBarActions(Widget? actions) {
+    if (identical(titleBarActions, actions)) return;
+    titleBarActions = actions;
+    onTitleBarActionsChanged?.call();
+  }
 }
 
 class AppShellRouteScope extends InheritedWidget {
@@ -67,11 +77,31 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _routeController = widget.routeController;
+    _routeController?.onTitleBarActionsChanged = _onTitleBarActionsChanged;
     WidgetsBinding.instance.addObserver(this);
     AppCustomizer.instance.load();
     _loadNavigationAccess();
     _refreshUnreadCount();
     NotificationsRuntime.start(onOpen: _openTaskFromNotification);
+  }
+
+  void _onTitleBarActionsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isHostedByShellRoute &&
+        !identical(oldWidget.routeController, widget.routeController)) {
+      oldWidget.routeController?.onTitleBarActionsChanged = null;
+      _routeController = widget.routeController;
+      _routeController?.onTitleBarActionsChanged = _onTitleBarActionsChanged;
+    }
+    if (_isHostedByShellRoute &&
+        !identical(oldWidget.titleBarActions, widget.titleBarActions)) {
+      _setHostedTitleActions(widget.titleBarActions);
+    }
   }
 
   Future<void> _loadNavigationAccess() async {
@@ -101,7 +131,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (identical(_routeController?.onBeforeNavigate, widget.onBeforeNavigate)) {
         _routeController?.onBeforeNavigate = null;
       }
+      if (identical(_routeController?.titleBarActions, widget.titleBarActions)) {
+        _routeController?.updateTitleBarActions(null);
+      }
     } else {
+      _routeController?.onTitleBarActionsChanged = null;
       NotificationsRuntime.stop();
     }
     super.dispose();
@@ -114,7 +148,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_isHostedByShellRoute) {
       _routeController = AppShellRouteScope.controllerOf(context);
       _routeController?.onBeforeNavigate = widget.onBeforeNavigate;
+      _setHostedTitleActions(widget.titleBarActions);
     }
+  }
+
+  void _setHostedTitleActions(Widget? actions) {
+    final controller = _routeController;
+    if (controller == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !identical(controller, _routeController) ||
+          !identical(actions, widget.titleBarActions)) {
+        return;
+      }
+      controller.updateTitleBarActions(actions);
+    });
   }
 
   void _openTaskFromNotification(String? taskId) {
@@ -551,6 +599,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       _PageTitleBar(
                       title: widget.title,
                       showDateTime: path == '/',
+                      actions: widget.routeController?.titleBarActions,
                       onBack: _backRoute(path) == null
                           ? null
                           : () => _goBack(path),
@@ -757,11 +806,13 @@ class _PageTitleBar extends StatefulWidget {
     required this.title,
     this.showDateTime = false,
     this.onBack,
+    this.actions,
   });
 
   final String title;
   final bool showDateTime;
   final VoidCallback? onBack;
+  final Widget? actions;
 
   @override
   State<_PageTitleBar> createState() => _PageTitleBarState();
@@ -859,6 +910,10 @@ class _PageTitleBarState extends State<_PageTitleBar> {
               ],
             ),
           ),
+          if (widget.actions != null) ...[
+            const SizedBox(width: 4),
+            widget.actions!,
+          ],
         ],
       ),
     );
