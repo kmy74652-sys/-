@@ -87,16 +87,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     'returned': 'معادة للموظف',
   }['$value'] ?? 'غير محددة';
 
-  String _displayTaskStatusLabel(Map<String, dynamic>? task) {
-    final status = '${task?['status'] ?? ''}';
-    if (status == 'submitted' ||
-        (status == 'report_submitted' && task?['report_required'] != true)) {
-      return 'بانتظار اعتماد الإدارة';
-    }
-    if (status == 'report_submitted') return 'التقرير بانتظار المراجعة';
-    return _taskStatusLabel(status);
-  }
-
   String _priorityLabel(Object? value) => const {
     'low': 'منخفضة',
     'normal': 'عادية',
@@ -2827,22 +2817,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Widget? _taskReportTitleActions(BuildContext context) {
-    if (_task?['report_required'] != true ||
-        _task?['report_flow'] != 'multi_form' ||
-        _forms.isEmpty) {
-      return null;
-    }
-    final form = _forms.first;
-    final snapshotId = '${form['id']}';
-    final schema = List<Map<String, dynamic>>.from(form['schema'] as List);
-    final status = form['status'];
-    final locked = status == 'submitted' || status == 'approved';
-    final canSubmit = [
-      'in_progress',
-      'on_hold',
-      'needs_revision',
-      'returned',
-    ].contains('${_task?['status']}');
+    final hasMultiForm =
+        _task?['report_required'] == true &&
+        _task?['report_flow'] == 'multi_form' &&
+        _forms.isNotEmpty;
     final canStart = [
       'pending',
       'new',
@@ -2850,11 +2828,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'needs_revision',
       'returned',
     ].contains('${_task?['status']}');
+    if (!hasMultiForm && !canStart) return null;
+
+    final form = hasMultiForm ? _forms.first : null;
+    final snapshotId = '${form?['id'] ?? ''}';
+    final schema = form == null
+        ? <Map<String, dynamic>>[]
+        : List<Map<String, dynamic>>.from(form['schema'] as List);
+    final status = form?['status'];
+    final locked = status == 'submitted' || status == 'approved';
+    final canSubmit = [
+      'in_progress',
+      'on_hold',
+      'needs_revision',
+      'returned',
+    ].contains('${_task?['status']}');
     final savedValues = Map<String, dynamic>.from(
-      (form['values'] as Map?) ?? {},
+      (form?['values'] as Map?) ?? {},
     );
     final compact = MediaQuery.sizeOf(context).width < 390;
-    final actionSize = compact ? 34.0 : 38.0;
+    final actionSize = compact ? 34.0 : 36.0;
     final iconStyle = IconButton.styleFrom(
       fixedSize: Size.square(actionSize),
       padding: EdgeInsets.zero,
@@ -2865,59 +2858,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
       textDirection: TextDirection.rtl,
-      spacing: compact ? 0 : 3,
+      spacing: compact ? 0 : 2,
       runSpacing: 0,
       children: [
-        IconButton.outlined(
-          tooltip: 'تصدير PDF',
-          style: iconStyle,
-          onPressed: _saving
-              ? null
-              : () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  final values = locked
-                      ? savedValues
-                      : <String, dynamic>{
-                          for (final field in schema)
-                            '${field['key']}': _snapshotValue(field, snapshotId),
-                        };
-                  _shareSnapshotPdf(
-                    title: _taskTitle(),
-                    reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
-                    schema: schema,
-                    values: values,
-                    status: locked
-                        ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
-                        : 'مسودة',
-                    dateValue: '${form['submitted_at'] ?? ''}',
-                  );
-                },
-          icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
-        ),
-        if (!locked) ...[
-          IconButton.outlined(
-            tooltip: 'حفظ المسودة',
-            style: iconStyle,
-            onPressed: _saving
-                ? null
-                : () {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    _saveSnapshotDraft(snapshotId, schema);
-                  },
-            icon: const Icon(Icons.save_outlined, size: 19),
-          ),
-          IconButton.filled(
-            tooltip: 'إرسال النموذج',
-            style: iconStyle,
-            onPressed: _saving || !canSubmit
-                ? null
-                : () {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    _submitSnapshot(snapshotId, schema);
-                  },
-            icon: const Icon(Icons.send_outlined, size: 18),
-          ),
-        ],
         if (canStart)
           SizedBox(
             height: actionSize,
@@ -2937,6 +2880,57 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
               ),
             ),
+          ),
+        if (hasMultiForm && !locked)
+          IconButton.filled(
+            tooltip: 'إرسال النموذج',
+            style: iconStyle,
+            onPressed: _saving || !canSubmit
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _submitSnapshot(snapshotId, schema);
+                  },
+            icon: const Icon(Icons.send_outlined, size: 18),
+          ),
+        if (hasMultiForm && !locked)
+          IconButton.outlined(
+            tooltip: 'حفظ المسودة',
+            style: iconStyle,
+            onPressed: _saving
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _saveSnapshotDraft(snapshotId, schema);
+                  },
+            icon: const Icon(Icons.save_outlined, size: 19),
+          ),
+        if (hasMultiForm)
+          IconButton.outlined(
+            tooltip: 'تصدير PDF',
+            style: iconStyle,
+            onPressed: _saving
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    final values = locked
+                        ? savedValues
+                        : <String, dynamic>{
+                            for (final field in schema)
+                              '${field['key']}': _snapshotValue(field, snapshotId),
+                          };
+                    _shareSnapshotPdf(
+                      title: _taskTitle(),
+                      reportTitle: '${form!['title'] ?? 'نموذج تقرير'}',
+                      schema: schema,
+                      values: values,
+                      status: locked
+                          ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
+                          : 'مسودة',
+                      dateValue: '${form!['submitted_at'] ?? ''}',
+                    );
+                  },
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
           ),
       ],
     );
@@ -3212,30 +3206,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 12),
-              if (_task != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    'حالة المهمة: ${_displayTaskStatusLabel(_task)}',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  if (['pending', 'new', 'received', 'needs_revision', 'returned'].contains(_task?['status']) &&
-                      !(_task?['report_required'] == true &&
-                          _task?['report_flow'] == 'multi_form' &&
-                          _forms.isNotEmpty))
-                    FilledButton(
-                      onPressed: _saving ? null : () => _status('in_progress'),
-                      child: const Text('بدء التنفيذ'),
-                    ),
                   if (['in_progress', 'on_hold'].contains(_task?['status']))
                     FilledButton(
                       onPressed: _saving ? null : _submitTaskForReview,
