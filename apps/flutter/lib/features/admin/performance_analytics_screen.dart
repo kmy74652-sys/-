@@ -696,6 +696,7 @@ class _PerformanceAnalyticsScreenState
                 name: branch.name,
                 totalTasks: branch.required,
                 doneTasks: branch.done,
+                delayedTasks: branch.delayed,
                 totalReports: branch.reports,
                 approvedReports: branch.approvedReports,
               ),
@@ -708,6 +709,7 @@ class _PerformanceAnalyticsScreenState
                 name: employee.name,
                 totalTasks: employee.totalRequired,
                 doneTasks: employee.totalDone,
+                delayedTasks: employee.delayed,
                 totalReports: employee.reports,
                 approvedReports: employee.approvedReports,
               ),
@@ -826,10 +828,26 @@ class _PerformanceAnalyticsScreenState
                 textAlign: TextAlign.right,
                 style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
               ),
-              Text(
+              Text.rich(
                 subject == null
-                    ? emptyMessage
-                    : '${subject.rate.toStringAsFixed(0)}% · مهام ${subject.doneTasks}/${subject.totalTasks} · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                    ? TextSpan(text: emptyMessage)
+                    : TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${subject.rate.toStringAsFixed(0)}% · مهام ${subject.doneTasks}/${subject.totalTasks} · ',
+                          ),
+                          TextSpan(
+                            text: 'متأخرة ${subject.delayedTasks}',
+                            style: const TextStyle(
+                              color: Color(0xFFB3261E),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                          ),
+                        ],
+                      ),
                 textAlign: TextAlign.right,
                 style: TextStyle(fontSize: 12, color: color),
               ),
@@ -873,8 +891,24 @@ class _PerformanceAnalyticsScreenState
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    Text(
-                      'مهام ${subject.doneTasks}/${subject.totalTasks} · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'مهام ${subject.doneTasks}/${subject.totalTasks} · ',
+                          ),
+                          TextSpan(
+                            text: 'متأخرة ${subject.delayedTasks}',
+                            style: const TextStyle(
+                              color: Color(0xFFB3261E),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                          ),
+                        ],
+                      ),
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontSize: 11, color: AppColors.muted),
                     ),
@@ -1403,12 +1437,13 @@ class _EvaluationSubject {
     required this.name,
     required this.totalTasks,
     required this.doneTasks,
+    required this.delayedTasks,
     required this.totalReports,
     required this.approvedReports,
   });
 
   final String name;
-  final int totalTasks, doneTasks, totalReports, approvedReports;
+  final int totalTasks, doneTasks, delayedTasks, totalReports, approvedReports;
   int get totalUnits => totalTasks + totalReports;
   int get doneUnits => doneTasks + approvedReports;
   double get rate => totalUnits == 0 ? 0 : doneUnits * 100 / totalUnits;
