@@ -33,8 +33,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   Map<String, Map<String, dynamic>> _reportByTask = {};
   Map<String, Map<String, dynamic>> _draftByTask = {};
   final Set<String> _expandedUnifiedTasks = <String>{};
-  String _taskFilter = 'pending', _reportFilter = 'all';
+  String _taskFilter = 'all', _reportFilter = 'all';
   String _employeeFilter = 'all';
+  String _priorityFilter = 'all';
   bool _filtersExpanded = false;
   bool _canManageActions = false;
 
@@ -445,14 +446,15 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     final reportMatches = _reportFilter == 'all' || _reportStatus(task) == _reportFilter;
     final employeeMatches = _employeeFilter == 'all' ||
         _s(task['assigned_to']) == _employeeFilter;
-    return taskMatches && reportMatches && employeeMatches;
+    final priorityMatches = _priorityFilter == 'all' ||
+        _s(task['priority'], 'normal') == _priorityFilter;
+    return taskMatches && reportMatches && employeeMatches && priorityMatches;
   }).toList();
 
   List<Map<String, dynamic>> get _managedTasks => _tasks;
 
-  Widget _filterDropdown({
+  Widget _compactFilterDropdown({
     required String label,
-    required IconData icon,
     required String value,
     required List<DropdownMenuItem<String>> items,
     required ValueChanged<String?> onChanged,
@@ -460,10 +462,20 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       DropdownButtonFormField<String>(
         value: value,
         isExpanded: true,
+        iconSize: 18,
+        style: const TextStyle(fontSize: 12, color: Color(0xFF34434E)),
         decoration: InputDecoration(
           labelText: label,
-          prefixIcon: Icon(icon),
-          border: const OutlineInputBorder(),
+          labelStyle: const TextStyle(fontSize: 10, color: Color(0xFF82909A)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFD7DEE3)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFD7DEE3)),
+          ),
           isDense: true,
         ),
         items: items,
@@ -474,6 +486,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _taskFilter = 'all';
         _reportFilter = 'all';
         _employeeFilter = 'all';
+        _priorityFilter = 'all';
       });
 
   Future<void> _openUnifiedEditor(Map<String, dynamic> task) async {
@@ -954,125 +967,131 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 if (_error != null) Text(_error!, textAlign: TextAlign.right),
                 if (_busy) const LinearProgressIndicator(),
                 Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.library_books_outlined),
-                    ),
-                    title: const Text(
-                      'تقرير واحد لكل المهام',
-                      textAlign: TextAlign.right,
-                    ),
-                    subtitle: const Text(
-                      'اختر الموظف والمهام وقالب التقرير ليعبئ الموظف تقريرًا موحدًا مرة واحدة.',
-                      textAlign: TextAlign.right,
-                    ),
-                    trailing: const Icon(Icons.chevron_left),
-                    onTap: _busy ? null : _openConsolidatedReportCreator,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  elevation: 0,
+                  color: const Color(0xFFF9FBFC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    side: const BorderSide(color: Color(0xFFD8E0E5)),
                   ),
-                ),
-                Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
+                          textDirection: TextDirection.rtl,
                           children: [
-                            IconButton(
-                              tooltip: _filtersExpanded ? 'إخفاء الفلاتر' : 'إظهار الفلاتر',
+                            if (_employees.isNotEmpty) ...[
+                              Expanded(
+                                child: _compactFilterDropdown(
+                                  label: 'الموظف',
+                                  value: _employeeFilter,
+                                  items: [
+                                    const DropdownMenuItem(
+                                      value: 'all',
+                                      child: Text('كل الموظفين', overflow: TextOverflow.ellipsis),
+                                    ),
+                                    ..._employees.map(
+                                      (employee) => DropdownMenuItem<String>(
+                                        value: _s(employee['user_id']),
+                                        child: Text(
+                                          _s(employee['display_name'], _s(employee['employee_no'], 'موظف')),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged: (value) => _employeeFilter = value ?? 'all',
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                            ],
+                            Expanded(
+                              child: _compactFilterDropdown(
+                                label: 'الحالة',
+                                value: _taskFilter,
+                                items: const [
+                                  DropdownMenuItem(value: 'all', child: Text('كل الحالات', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem(value: 'pending', child: Text('جديدة')),
+                                  DropdownMenuItem(value: 'received', child: Text('مستلمة')),
+                                  DropdownMenuItem(value: 'in_progress', child: Text('قيد التنفيذ')),
+                                  DropdownMenuItem(value: 'submitted', child: Text('للمراجعة')),
+                                  DropdownMenuItem(value: 'needs_revision', child: Text('تحتاج تصحيحًا')),
+                                  DropdownMenuItem(value: 'completed_approved', child: Text('معتمدة')),
+                                  DropdownMenuItem(value: 'late', child: Text('متأخرة')),
+                                ],
+                                onChanged: (value) => _taskFilter = value ?? 'all',
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: _compactFilterDropdown(
+                                label: 'الأولوية',
+                                value: _priorityFilter,
+                                items: const [
+                                  DropdownMenuItem(value: 'all', child: Text('كل الأولويات', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem(value: 'low', child: Text('منخفضة')),
+                                  DropdownMenuItem(value: 'normal', child: Text('عادية')),
+                                  DropdownMenuItem(value: 'high', child: Text('عالية')),
+                                  DropdownMenuItem(value: 'urgent', child: Text('عاجلة')),
+                                ],
+                                onChanged: (value) => _priorityFilter = value ?? 'all',
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          textDirection: TextDirection.rtl,
+                          children: [
+                            TextButton.icon(
                               onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                              icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more),
+                              icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more, size: 18),
+                              label: Text(_filtersExpanded ? 'إخفاء فلتر التقرير' : 'فلترة حسب التقرير'),
+                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                             ),
                             const Spacer(),
                             IconButton(
                               tooltip: 'إعادة تعيين الفلاتر',
                               onPressed: _resetFilters,
-                              icon: const Icon(Icons.restart_alt),
+                              icon: const Icon(Icons.restart_alt, size: 20),
+                              visualDensity: VisualDensity.compact,
                             ),
                           ],
                         ),
                         AnimatedSize(
-                          duration: const Duration(milliseconds: 260),
+                          duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
                           alignment: Alignment.topCenter,
                           child: !_filtersExpanded
                               ? const SizedBox.shrink()
-                                  : Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                      if (_employees.isNotEmpty) ...[
-                        DropdownButtonFormField<String>(
-                          value: _employeeFilter,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'عرض حسب الموظف',
-                            prefixIcon: Icon(Icons.person_outline),
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: 'all',
-                              child: Text('كل الموظفين'),
-                            ),
-                            ..._employees.map(
-                              (employee) => DropdownMenuItem<String>(
-                                value: _s(employee['user_id']),
-                                child: Text(
-                                  _s(employee['display_name'], _s(employee['employee_no'], 'موظف')),
-                                  overflow: TextOverflow.ellipsis,
-                                  textDirection: Directionality.of(context),
+                              : _compactFilterDropdown(
+                                  label: 'حالة التقرير',
+                                  value: _reportFilter,
+                                  items: const [
+                                    DropdownMenuItem(value: 'all', child: Text('كل التقارير')),
+                                    DropdownMenuItem(value: 'لم يبدأ', child: Text('لم يبدأ')),
+                                    DropdownMenuItem(value: 'مسودة', child: Text('مسودة')),
+                                    DropdownMenuItem(value: 'مرسل للمراجعة', child: Text('مرسل للمراجعة')),
+                                    DropdownMenuItem(value: 'يحتاج تعديل', child: Text('يحتاج تعديل')),
+                                    DropdownMenuItem(value: 'معتمد', child: Text('معتمد')),
+                                    DropdownMenuItem(value: 'بدون تقرير', child: Text('بدون تقرير')),
+                                  ],
+                                  onChanged: (value) => _reportFilter = value ?? 'all',
                                 ),
-                              ),
-                            ),
-                          ],
-                          onChanged: (value) => setState(
-                            () => _employeeFilter = value ?? 'all',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _filterDropdown(
-                        label: 'حالة المهمة',
-                        icon: Icons.task_alt_outlined,
-                        value: _taskFilter,
-                        items: const [
-                          DropdownMenuItem(value: 'all', child: Text('الكل')),
-                          DropdownMenuItem(value: 'pending', child: Text('جديدة')),
-                          DropdownMenuItem(value: 'received', child: Text('مستلمة')),
-                          DropdownMenuItem(value: 'in_progress', child: Text('قيد التنفيذ')),
-                          DropdownMenuItem(value: 'submitted', child: Text('للمراجعة')),
-                          DropdownMenuItem(value: 'needs_revision', child: Text('تحتاج تصحيحًا')),
-                          DropdownMenuItem(value: 'completed_approved', child: Text('معتمدة')),
-                          DropdownMenuItem(value: 'late', child: Text('متأخرة')),
-                        ],
-                        onChanged: (value) => _taskFilter = value ?? 'all',
-                      ),
-                      const SizedBox(height: 12),
-                      _filterDropdown(
-                        label: 'حالة التقرير',
-                        icon: Icons.description_outlined,
-                        value: _reportFilter,
-                        items: const [
-                          DropdownMenuItem(value: 'all', child: Text('الكل')),
-                          DropdownMenuItem(value: 'لم يبدأ', child: Text('لم يبدأ')),
-                          DropdownMenuItem(value: 'مسودة', child: Text('مسودة')),
-                          DropdownMenuItem(value: 'مرسل للمراجعة', child: Text('مرسل للمراجعة')),
-                          DropdownMenuItem(value: 'يحتاج تعديل', child: Text('يحتاج تعديل')),
-                          DropdownMenuItem(value: 'معتمد', child: Text('معتمد')),
-                          DropdownMenuItem(value: 'بدون تقرير', child: Text('بدون تقرير')),
-                        ],
-                        onChanged: (value) => _reportFilter = value ?? 'all',
-                      ),
-                    ],
-                  ),
                         ),
                       ],
                     ),
                   ),
                 ),
                 SectionCard(
-                    title: 'المهام (${_visibleTasks.length} من ${_managedTasks.length})',
+                  title: 'المهام المرسلة (${_visibleTasks.length} من ${_managedTasks.length})',
+                  trailing: IconButton(
+                    tooltip: 'إنشاء تقرير موحد للمهام',
+                    onPressed: _busy ? null : _openConsolidatedReportCreator,
+                    icon: const Icon(Icons.library_add_outlined),
+                    visualDensity: VisualDensity.compact,
+                  ),
                   child: _visibleTasks.isEmpty
                       ? const Text('لا توجد مهام مطابقة للفلاتر المحددة.', textAlign: TextAlign.right)
                       : Column(
@@ -1081,7 +1100,13 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                 final taskId = _s(t['id']);
                                 final expanded = _expandedUnifiedTasks.contains(taskId);
                                 return Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  elevation: 0,
+                                  color: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    side: const BorderSide(color: Color(0xFFDCE2E8)),
+                                  ),
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
                                     onTap: () => _message('حالة التقرير: ${_reportStatus(t)}'),
