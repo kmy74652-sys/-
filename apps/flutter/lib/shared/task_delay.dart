@@ -7,6 +7,27 @@ int taskRolloverCount(Map<String, dynamic> task) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
+bool taskIsUnifiedScheduleDispatch(Map<String, dynamic> task) {
+  final title = (task['title'] ?? '').toString().trim();
+  final description = (task['description'] ?? '').toString();
+  return description.contains('الجدول الموحد الرسمي:') ||
+      title.startsWith('الجدول الموحد -');
+}
+
+bool taskIsRolledUnifiedScheduleDispatch(Map<String, dynamic> task) =>
+    taskRolloverCount(task) > 0 && taskIsUnifiedScheduleDispatch(task);
+
+bool taskIsOpenRolledUnifiedScheduleDispatch(Map<String, dynamic> task) {
+  if (!taskIsRolledUnifiedScheduleDispatch(task)) return false;
+  final status = (task['status'] ?? '').toString();
+  return !const {
+    'completed',
+    'completed_approved',
+    'report_submitted',
+    'cancelled',
+  }.contains(status);
+}
+
 bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   final status = (task['status'] ?? '').toString();
   if (task['deleted_at'] != null || status == 'cancelled') return false;

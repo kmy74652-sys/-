@@ -1148,9 +1148,16 @@ class _TasksScreenState extends State<TasksScreen>
                           tooltip: 'تحديث المهام',
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.refresh, size: 21),
-                          onPressed: () => _view == 'approved_cycles'
-                              ? _loadApprovedCycles(force: true)
-                              : _load(),
+                          onPressed: () async {
+                            if (_view == 'approved_cycles') {
+                              await Future.wait([
+                                _load(),
+                                _loadApprovedCycles(force: true),
+                              ]);
+                            } else {
+                              await _load();
+                            }
+                          },
                         ),
                         IconButton(
                           tooltip: 'إعادة تعيين الفلاتر',
@@ -1465,14 +1472,100 @@ class _TasksScreenState extends State<TasksScreen>
     }
   }
 
+  String _employeeNameForTask(Map<String, dynamic> task) {
+    final userId = '${task['assigned_to'] ?? ''}';
+    for (final employee in _employees) {
+      if ('${employee['user_id'] ?? ''}' == userId) {
+        return '${employee['display_name'] ?? 'موظف'}'.trim();
+      }
+    }
+    return 'موظف';
+  }
+
+  Widget _rolledUnifiedTaskCard(Map<String, dynamic> task) {
+    final taskId = '${task['id'] ?? ''}';
+    final employee = _employeeNameForTask(task);
+    final rolloverCount = taskRolloverCount(task);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            const Icon(Icons.schedule_outlined, color: Color(0xFFB3261E)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _taskTitlePreview(task),
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 4),
+                  Text('الموظف: $employee', textAlign: TextAlign.right),
+                  Text(
+                    'موعد الإتاحة التالي: ${_formatLedgerDate(task['due_at'])}',
+                    textAlign: TextAlign.right,
+                  ),
+                  Text(
+                    'متأخرة ومرحّلة $rolloverCount مرة — المهمة نفسها دون نسخة جديدة',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: Color(0xFFB3261E),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'فتح المهمة نفسها',
+              onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
+              icon: const Icon(Icons.open_in_new, color: AppColors.navy),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _approvedCyclesCard() {
-    if (_cyclesLoading && _approvedCycles.isEmpty) {
+    final query = _search.trim().toLowerCase();
+    final rolledTasks = _tasks.where((task) {
+      if (!taskIsOpenRolledUnifiedScheduleDispatch(task)) return false;
+      final employeeId = '${task['assigned_to'] ?? ''}';
+      final employee = _employeeNameForTask(task);
+      final title = '${task['title'] ?? ''}';
+      final description = '${task['description'] ?? ''}';
+      final priority = _taskPriorityKey(task['priority']);
+      final statusMatches = _statusFilter == 'all' || _statusFilter == 'in_progress';
+      final searchable = '$title $description $employee'.toLowerCase();
+      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+          (_priorityFilter == 'all' || priority == _priorityFilter) &&
+          (query.isEmpty || searchable.contains(query)) &&
+          statusMatches;
+    }).toList()
+      ..sort((a, b) =>
+          '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'));
+
+    if (_cyclesLoading && _approvedCycles.isEmpty && rolledTasks.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    final query = _search.trim().toLowerCase();
     final cycles = _approvedCycles.where((cycle) {
       final employeeId = '${cycle['employee_user_id'] ?? ''}';
       final title = '${cycle['title'] ?? ''}';
@@ -1493,7 +1586,7 @@ class _TasksScreenState extends State<TasksScreen>
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
     }).toList();
-    if (cycles.isEmpty) {
+    if (cycles.isEmpty && rolledTasks.isEmpty) {
       return const Card(
         child: Padding(
           padding: EdgeInsets.all(22),
@@ -1505,7 +1598,19 @@ class _TasksScreenState extends State<TasksScreen>
       );
     }
     return Column(
-      children: cycles.map((cycle) {
+      children: [
+        if (rolledTasks.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
+            child: Text(
+              'مهام الجدول الموحد المرحّلة لإعادة الإتاحة',
+              textAlign: TextAlign.right,
+              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+            ),
+          ),
+          ...rolledTasks.map(_rolledUnifiedTaskCard),
+        ],
+        ...cycles.map((cycle) {
         final active = cycle['active'] == true;
         final title = _isUnifiedGroupReportTask(cycle)
             ? 'التقرير الموحد'
@@ -1664,7 +1769,8 @@ class _TasksScreenState extends State<TasksScreen>
             ),
           ),
         );
-      }).toList(),
+        }),
+      ],
     );
   }
 

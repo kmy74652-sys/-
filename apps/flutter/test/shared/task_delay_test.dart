@@ -56,6 +56,38 @@ void main() {
     expect([task].where((item) => taskCountsAsDelayed(item, now: now)).length, 1);
   });
 
+  test('only rolled unified dispatches are routed to approved tasks', () {
+    expect(
+      taskIsRolledUnifiedScheduleDispatch({
+        'title': 'الجدول الموحد - تنظيف المحل',
+        'rollover_count': 1,
+      }),
+      isTrue,
+    );
+    expect(
+      taskIsRolledUnifiedScheduleDispatch({
+        'description': 'الجدول الموحد الرسمي: ...',
+        'rollover_count': 0,
+      }),
+      isFalse,
+    );
+    expect(
+      taskIsRolledUnifiedScheduleDispatch({
+        'title': 'مهمة يدوية',
+        'rollover_count': 1,
+      }),
+      isFalse,
+    );
+    expect(
+      taskIsOpenRolledUnifiedScheduleDispatch({
+        'title': 'الجدول الموحد - مكتملة',
+        'rollover_count': 1,
+        'status': 'completed_approved',
+      }),
+      isFalse,
+    );
+  });
+
   test('completion after rollover remains delayed in performance history', () {
     expect(
       taskCountsAsDelayed({
