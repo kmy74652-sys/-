@@ -1486,6 +1486,8 @@ class _TasksScreenState extends State<TasksScreen>
     final taskId = '${task['id'] ?? ''}';
     final employee = _employeeNameForTask(task);
     final rolloverCount = taskRolloverCount(task);
+    final lastIssued = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
+    final nextAvailable = _formatLedgerDate(task['due_at']);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       color: Colors.white,
@@ -1495,45 +1497,110 @@ class _TasksScreenState extends State<TasksScreen>
         side: const BorderSide(color: Color(0xFFDCE2E8)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-        child: Row(
-          textDirection: TextDirection.rtl,
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.schedule_outlined, color: Color(0xFFB3261E)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F5F8),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                textDirection: TextDirection.rtl,
                 children: [
-                  Text(
-                    _taskTitlePreview(task),
-                    textAlign: TextAlign.right,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE9E7),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.schedule_outlined, size: 14, color: Color(0xFFB3261E)),
+                        SizedBox(width: 3),
+                        Text(
+                          'متأخرة',
+                          style: TextStyle(
+                            color: Color(0xFFB3261E),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Text('الموظف: $employee', textAlign: TextAlign.right),
-                  Text(
-                    'موعد الإتاحة التالي: ${_formatLedgerDate(task['due_at'])}',
-                    textAlign: TextAlign.right,
-                  ),
-                  Text(
-                    'متأخرة ومرحّلة $rolloverCount مرة — المهمة نفسها دون نسخة جديدة',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: Color(0xFFB3261E),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _taskTitlePreview(task),
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
                     ),
                   ),
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'فتح المهمة نفسها',
-              onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
-              icon: const Icon(Icons.open_in_new, color: AppColors.navy),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 7),
+              child: Divider(height: 1),
+            ),
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'الموظف: $employee',
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.25),
+                      ),
+                      Text(
+                        'الأخير: $lastIssued',
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, height: 1.25),
+                      ),
+                      Text(
+                        'القادم: $nextAvailable',
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, height: 1.25),
+                      ),
+                      Text(
+                        'مرحلّة $rolloverCount مرة — المهمة نفسها دون نسخة جديدة',
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFB3261E),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'فتح المهمة نفسها',
+                  onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                  icon: const Icon(Icons.open_in_new, size: 30, color: AppColors.navy),
+                ),
+              ],
             ),
           ],
         ),
