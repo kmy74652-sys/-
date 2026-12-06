@@ -94,6 +94,7 @@ class _TasksScreenState extends State<TasksScreen>
   final Map<String, String> _cycleByTask = {};
   final Map<String, String> _consolidatedReportByTask = {};
   final Set<String> _expandedLedgerGroups = {};
+  final Set<String> _expandedRolledUnifiedTaskGroups = {};
   bool _showingCachedTasks = false;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
@@ -1643,6 +1644,18 @@ class _TasksScreenState extends State<TasksScreen>
     final rolloverCount = taskRolloverCount(task);
     final paused = '${task['status'] ?? ''}' == 'on_hold';
     final active = !paused;
+    final late = '${task['status'] ?? ''}' == 'late';
+    final statusLabel = paused ? 'متوقفة' : _taskStatusDisplayLabel(task);
+    final statusColor = late
+        ? const Color(0xFFB3261E)
+        : paused
+            ? AppColors.muted
+            : AppColors.green;
+    final statusBackground = late
+        ? const Color(0xFFFFE9E7)
+        : paused
+            ? const Color(0xFFEFF1F4)
+            : const Color(0xFFE8F5EE);
     final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
     const issueCount = '1';
     final lastIssued = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
@@ -1675,18 +1688,26 @@ class _TasksScreenState extends State<TasksScreen>
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFE9E7),
+                        color: statusBackground,
                         borderRadius: BorderRadius.circular(18),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.schedule_outlined, size: 14, color: Color(0xFFB3261E)),
+                          Icon(
+                            late
+                                ? Icons.schedule_outlined
+                                : paused
+                                    ? Icons.pause_circle_outline
+                                    : Icons.task_alt,
+                            size: 14,
+                            color: statusColor,
+                          ),
                           SizedBox(width: 3),
                           Text(
-                            'متأخرة',
+                            statusLabel,
                             style: TextStyle(
-                              color: Color(0xFFB3261E),
+                              color: statusColor,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1853,6 +1874,192 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
+  Widget _rolledUnifiedTaskGroupCard(
+    String groupId,
+    List<Map<String, dynamic>> tasks,
+  ) {
+    final expanded = _expandedRolledUnifiedTaskGroups.contains(groupId);
+    final title = _taskTitlePreview(tasks.first);
+    final employee = _employeeNameForTask(tasks.first);
+    final statusCounts = <String, int>{};
+    for (final task in tasks) {
+      final rawStatus = '${task['status'] ?? ''}';
+      final label = rawStatus == 'on_hold'
+          ? 'متوقفة'
+          : _taskStatusDisplayLabel(task);
+      statusCounts.update(label, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final statusSummary = statusCounts.entries
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .join(' · ');
+    final hasLate = statusCounts.containsKey('متأخرة');
+    final groupStatusColor = hasLate ? const Color(0xFFB3261E) : AppColors.green;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedRolledUnifiedTaskGroups.remove(groupId);
+              } else {
+                _expandedRolledUnifiedTaskGroups.add(groupId);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  Icon(
+                    hasLate ? Icons.schedule_outlined : Icons.task_alt,
+                    color: groupStatusColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          title,
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        Text(
+                          'الحالات: $statusSummary · عدد المهام: ${tasks.length} · الموظف: $employee',
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: groupStatusColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Text(
+                          'اضغط لعرض تواريخ وإجراءات كل مهمة',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontSize: 10, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+          if (expanded) ...[
+            const Divider(height: 1),
+            for (var index = 0; index < tasks.length; index++)
+              _rolledUnifiedTaskGroupMember(index + 1, tasks[index]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _rolledUnifiedTaskGroupMember(
+    int index,
+    Map<String, dynamic> task,
+  ) {
+    final taskId = '${task['id'] ?? ''}';
+    final rawStatus = '${task['status'] ?? ''}';
+    final paused = rawStatus == 'on_hold';
+    final active = !paused;
+    final statusLabel = paused ? 'متوقفة' : _taskStatusDisplayLabel(task);
+    final statusColor = rawStatus == 'late'
+        ? const Color(0xFFB3261E)
+        : paused
+            ? AppColors.muted
+            : AppColors.green;
+    final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
+    final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
+    final dueAt = _formatLedgerDate(task['due_at']);
+    final rolloverCount = taskRolloverCount(task);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFE5EAF0)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'المهمة $index · الإصدار 1',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+          ),
+          Text(
+            'الإرسال: $sentAt · الاستحقاق: $dueAt',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 10, color: AppColors.muted),
+          ),
+          Text(
+            'مرحلّة $rolloverCount مرة · الحالة: $statusLabel',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: statusColor,
+            ),
+          ),
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(
+                child: TextButton.icon(
+                  onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('عرض المهمة'),
+                ),
+              ),
+              IconButton(
+                tooltip: active ? 'إعادة إصدار المهمة نفسها' : 'المهمة متوقفة',
+                onPressed: canManage && active
+                    ? () => _issueRolledUnifiedTaskNow(task)
+                    : null,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+                icon: Icon(Icons.add_task, color: active ? AppColors.navy : AppColors.muted),
+              ),
+              IconButton(
+                tooltip: active ? 'تخصيص المهمة نفسها' : 'استأنف المهمة لتخصيصها',
+                onPressed: canManage && active
+                    ? () => _customizeRolledUnifiedTask(task)
+                    : null,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+                icon: Icon(Icons.edit_note, color: active ? AppColors.navy : AppColors.muted),
+              ),
+              IconButton(
+                tooltip: paused ? 'استئناف المهمة' : 'إيقاف المهمة مؤقتًا',
+                onPressed: canManage ? () => _toggleRolledUnifiedTaskPause(task) : null,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+                icon: Icon(paused ? Icons.play_arrow : Icons.pause, color: paused ? AppColors.green : AppColors.navy),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _approvedCyclesCard() {
     final query = _search.trim().toLowerCase();
     final rolledTasks = _tasks.where((task) {
@@ -1871,6 +2078,16 @@ class _TasksScreenState extends State<TasksScreen>
     }).toList()
       ..sort((a, b) =>
           '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'));
+    final rolledBuckets = groupTaskLedgerEntries(
+      rolledTasks,
+      const {},
+      groupSimilarTasks: true,
+      fallbackGroupIdByTask: {
+        for (final task in rolledTasks)
+          if (taskNameGroupingKey(task).isNotEmpty)
+            '${task['id'] ?? ''}': taskNameGroupingKey(task),
+      },
+    );
 
     if (_cyclesLoading && _approvedCycles.isEmpty && rolledTasks.isEmpty) {
       return const Padding(
@@ -1920,7 +2137,9 @@ class _TasksScreenState extends State<TasksScreen>
               style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
             ),
           ),
-          ...rolledTasks.map(_rolledUnifiedTaskCard),
+          ...rolledBuckets.map((bucket) => bucket.groupId == null
+              ? _rolledUnifiedTaskCard(bucket.tasks.single)
+              : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks)),
         ],
         ...cycles.map((cycle) {
         final active = cycle['active'] == true;
@@ -2861,6 +3080,9 @@ class _TasksScreenState extends State<TasksScreen>
     final fallbackGroupIdByTask = <String, String>{};
     for (final task in ordered) {
       final taskId = '${task['id'] ?? ''}';
+      final status = _normalizedStatus(task);
+      if (!{'approved', 'late'}.contains(status)) continue;
+
       final reportTaskId = _consolidatedReportByTask[taskId];
       final cycleId = _cycleByTask[taskId];
       if (reportTaskId != null) {
@@ -2868,18 +3090,15 @@ class _TasksScreenState extends State<TasksScreen>
       } else if (cycleId != null) {
         groupingIdByTask[taskId] = 'cycle:$cycleId';
       }
-      if (_view == 'ledger' && _statusFilter == 'approved') {
-        final title = _taskTitle(task).trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-        final employeeId = '${task['assigned_to'] ?? ''}'.trim();
-        if (title.isNotEmpty && employeeId.isNotEmpty) {
-          fallbackGroupIdByTask[taskId] = 'employee-task:$employeeId:$title';
-        }
+      final titleGroupId = taskNameGroupingKey(task);
+      if (titleGroupId.isNotEmpty) {
+        fallbackGroupIdByTask[taskId] = titleGroupId;
       }
     }
     final buckets = groupTaskLedgerEntries(
       ordered,
       groupingIdByTask,
-      groupApproved: _view == 'ledger' && _statusFilter == 'approved',
+      groupSimilarTasks: _view == 'ledger',
       fallbackGroupIdByTask: fallbackGroupIdByTask,
     );
     return buckets.map((bucket) {
@@ -2907,9 +3126,20 @@ class _TasksScreenState extends State<TasksScreen>
       final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
       return left.compareTo(right);
     });
+    final statusCounts = <String, int>{};
+    for (final task in members) {
+      final status = _normalizedStatus(task);
+      statusCounts.update(status, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final statusSummary = statusCounts.entries
+        .map((entry) => '${_statusLabels[entry.key] ?? entry.key}: ${entry.value}')
+        .join(' · ');
+    final hasLate = statusCounts.containsKey('late');
+    final hasApproved = statusCounts.containsKey('approved');
     final latest = members.map((task) {
       final report = _reportByTask['${task['id'] ?? ''}'];
-      return '${report?['reviewed_at'] ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'] ?? ''}';
+      final status = _normalizedStatus(task);
+      return '${report?['reviewed_at'] ?? (status == 'late' ? task['due_at'] : null) ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'] ?? ''}';
     }).toList()..sort();
     final unifiedReports = <String, Set<String>>{};
     for (final task in members) {
@@ -2962,6 +3192,11 @@ class _TasksScreenState extends State<TasksScreen>
     };
     final title = _taskTitlePreview(orderedMembers.first);
     final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
+    final latestLabel = hasLate && hasApproved
+        ? 'آخر تاريخ للمجموعة'
+        : hasLate
+            ? 'آخر استحقاق'
+            : 'آخر اعتماد';
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -2996,7 +3231,7 @@ class _TasksScreenState extends State<TasksScreen>
                           Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                         const SizedBox(height: 4),
                         Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                        Text('الحالة: معتمدة · آخر اعتماد: $latestApproval', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.green)),
+                        Text('الحالة: $statusSummary · $latestLabel: $latestApproval', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hasLate ? const Color(0xFFB3261E) : AppColors.green)),
                       ],
                     ),
                   ),
@@ -3055,9 +3290,14 @@ class _TasksScreenState extends State<TasksScreen>
     final report = _reportByTask[taskId];
     final reportTaskId = _consolidatedReportByTask[taskId];
     final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
-    final approvedAt = _formatLedgerDate(
-      report?['reviewed_at'] ?? task['updated_at'],
+    final status = _normalizedStatus(task);
+    final isLate = status == 'late';
+    final eventAt = _formatLedgerDate(
+      isLate
+          ? task['due_at'] ?? task['updated_at']
+          : report?['reviewed_at'] ?? task['updated_at'],
     );
+    final eventLabel = isLate ? 'موعد الاستحقاق' : 'تاريخ اعتماد المهمة';
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 7, 10, 0),
       padding: const EdgeInsets.all(9),
@@ -3067,7 +3307,7 @@ class _TasksScreenState extends State<TasksScreen>
         children: [
           Text(_taskTitlePreview(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
           Text('تاريخ الإرسال: $sentAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-          Text('تاريخ اعتماد المهمة: $approvedAt · الحالة: ${_taskStatusDisplayLabel(task)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.green)),
+          Text('$eventLabel: $eventAt · الحالة: ${_taskStatusDisplayLabel(task)}', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: isLate ? const Color(0xFFB3261E) : AppColors.green)),
           if (reportTaskId == null)
             Text('التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
           Wrap(

@@ -13,7 +13,7 @@ void main() {
     final buckets = groupTaskLedgerEntries(
       tasks,
       {'a': 'group-1', 'b': 'group-1', 'c': 'group-2'},
-      groupApproved: true,
+      groupSimilarTasks: true,
     );
 
     expect(buckets, hasLength(3));
@@ -25,11 +25,11 @@ void main() {
     expect(buckets[2].tasks.single['id'], 'd');
   });
 
-  test('leaves every task separate when approved grouping is disabled', () {
+  test('leaves every task separate when grouping is disabled', () {
     final buckets = groupTaskLedgerEntries(
       tasks,
       {'a': 'group-1', 'b': 'group-1'},
-      groupApproved: false,
+      groupSimilarTasks: false,
       fallbackGroupIdByTask: const {
         'a': 'employee:same-title',
         'b': 'employee:same-title',
@@ -41,27 +41,73 @@ void main() {
     expect(buckets.map((bucket) => bucket.tasks.single['id']), ['a', 'b', 'c', 'd']);
   });
 
-  test('groups repeated approved task type for the same employee', () {
+  test('groups approved and late tasks with the same name for the same employee', () {
     final repeatedTasks = [
-      {'id': 'day-1', 'title': 'تكليف عمال لتنظيف وترتيب المحل'},
-      {'id': 'day-2', 'title': 'تكليف عمال لتنظيف وترتيب المحل'},
-      {'id': 'other-employee', 'title': 'تكليف عمال لتنظيف وترتيب المحل'},
+      {
+        'id': 'day-1',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'الجدول الموحد - تنظيف وترتيب المحل',
+        'status': 'approved',
+      },
+      {
+        'id': 'day-2',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'تنظيف   وترتيب المحل',
+        'status': 'late',
+      },
+      {
+        'id': 'other-employee',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-2',
+        'title': 'تنظيف وترتيب المحل',
+        'status': 'late',
+      },
+      {
+        'id': 'different-name',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'جرد المجموعة',
+        'status': 'late',
+      },
     ];
+    final fallbackIds = {
+      for (final task in repeatedTasks)
+        if (task['status'] == 'approved' || task['status'] == 'late')
+          '${task['id']}': taskNameGroupingKey(task),
+    };
+
     final buckets = groupTaskLedgerEntries(
       repeatedTasks,
-      const {'day-1': 'cycle-1', 'day-2': 'cycle-2'},
-      groupApproved: true,
-      fallbackGroupIdByTask: const {
-        'day-1': 'employee-1:same-title',
-        'day-2': 'employee-1:same-title',
-        'other-employee': 'employee-2:same-title',
-      },
+      const {},
+      groupSimilarTasks: true,
+      fallbackGroupIdByTask: fallbackIds,
     );
 
-    expect(buckets, hasLength(2));
-    expect(buckets.first.groupId, 'employee-1:same-title');
+    expect(buckets, hasLength(3));
+    expect(buckets.first.groupId, 'employee-task:org-1:employee-1:تنظيف وترتيب المحل');
     expect(buckets.first.tasks.map((task) => task['id']), ['day-1', 'day-2']);
-    expect(buckets.last.groupId, isNull);
-    expect(buckets.last.tasks.single['id'], 'other-employee');
+    expect(buckets[1].tasks.single['id'], 'other-employee');
+    expect(buckets[2].tasks.single['id'], 'different-name');
+  });
+
+  test('normalizes repeated names but keeps different organizations separate', () {
+    final first = {
+      'id': 'a',
+      'organization_id': 'org-a',
+      'assigned_to': 'employee-1',
+      'title': 'الجدول الموحد • ترتيب المخزن',
+    };
+    final second = {
+      'id': 'b',
+      'organization_id': 'org-b',
+      'assigned_to': 'employee-1',
+      'title': 'ترتيب المخزن',
+    };
+
+    expect(taskNameGroupingKey(first), isNotEmpty);
+    expect(taskNameGroupingKey(first), isNot(taskNameGroupingKey(second)));
+    expect(taskNameGroupingKey({'id': 'unassigned', 'title': 'ترتيب المخزن'}), isEmpty);
   });
 }

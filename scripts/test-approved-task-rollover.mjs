@@ -29,6 +29,10 @@ const lockFixPath = new URL(
   '../supabase/migrations/20261207070000_lock_rolled_unified_tasks_until_reissued.sql',
   import.meta.url,
 );
+const dailyIssueFixPath = new URL(
+  '../supabase/migrations/20261207080000_fix_approved_cycle_issue_snapshot_guard.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
@@ -36,6 +40,7 @@ const unifiedFix = readFileSync(unifiedFixPath, 'utf8').toLowerCase();
 const scopeFix = readFileSync(scopeFixPath, 'utf8').toLowerCase();
 const taskActions = readFileSync(taskActionsPath, 'utf8').toLowerCase();
 const lockFix = readFileSync(lockFixPath, 'utf8').toLowerCase();
+const dailyIssueFix = readFileSync(dailyIssueFixPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -127,5 +132,10 @@ assert.match(lockFix, /task_id_preserved', true/, 'lock and reissue audits retai
 assert.match(lockFix, /issuance_record_created', false/, 'lock and reissue create no issuance record');
 assert.doesNotMatch(lockFix, /insert\s+into\s+public\.tasks\s*\(/, 'lock workflow never creates a task row');
 assert.doesNotMatch(lockFix, /insert\s+into\s+public\.approved_task_cycle_issues/, 'lock workflow never creates an issuance row');
+
+assert.match(dailyIssueFix, /set_config\('alshaari\.approved_cycle_issue', 'on', true\)/, 'daily issue enables the existing narrow snapshot-link guard');
+assert.match(dailyIssueFix, /update public\.tasks set report_form_snapshot_id = v_snapshot_id[\s\S]*set_config\('alshaari\.approved_cycle_issue', 'off', true\)/, 'snapshot guard is disabled immediately after its single-column update');
+assert.match(dailyIssueFix, /cron\.schedule\([\s\S]*'0 23 \* \* \*'/, 'daily issue is scheduled at 02:00 Asia/Aden while cron uses GMT');
+assert.match(dailyIssueFix, /issue_daily_approved_task_cycles\(\)/, 'the scheduled job calls the daily dispatcher');
 
 console.log('Approved and unified task rollover SQL contract: PASS');
