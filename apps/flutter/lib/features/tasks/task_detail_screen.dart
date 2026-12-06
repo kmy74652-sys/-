@@ -2297,18 +2297,30 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
     }
     if (type == 'select' && options.isNotEmpty) {
-      return DropdownButtonFormField<String>(
-        value: options.contains(controller?.text) ? controller!.text : null,
-        decoration: InputDecoration(labelText: title),
-        items: options
-            .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-            .toList(),
-        onChanged: (v) {
-          if (v != null) {
-            controller?.text = v;
-            setState(() {});
-          }
-        },
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, textAlign: TextAlign.right),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: options
+                .map(
+                  (option) => ChoiceChip(
+                    label: Text(option),
+                    selected: controller?.text == option,
+                    onSelected: _saving
+                        ? null
+                        : (_) {
+                            controller?.text = option;
+                            setState(() {});
+                          },
+                  ),
+                )
+                .toList(),
+          ),
+        ],
       );
     }
     if (type == 'rating') {
@@ -2328,14 +2340,37 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
     }
     if (type == 'boolean' || type == 'checkbox')
-      return CheckboxListTile(
-        value: controller?.text == 'true',
-        onChanged: (v) {
-          controller?.text = '${v == true}';
-          setState(() {});
-        },
-        title: Text(title),
-        controlAffinity: ListTileControlAffinity.leading,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, textAlign: TextAlign.right),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('نعم'),
+                selected: controller?.text == 'true',
+                onSelected: _saving
+                    ? null
+                    : (_) {
+                        controller?.text = 'true';
+                        setState(() {});
+                      },
+              ),
+              ChoiceChip(
+                label: const Text('لا'),
+                selected: controller?.text == 'false',
+                onSelected: _saving
+                    ? null
+                    : (_) {
+                        controller?.text = 'false';
+                        setState(() {});
+                      },
+              ),
+            ],
+          ),
+        ],
       );
     const supported = [
       'text',
