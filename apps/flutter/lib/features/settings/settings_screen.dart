@@ -25,7 +25,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _activityAllowed = false;
   bool _brandBusy = false;
   bool _identityExpanded = true;
-  bool _createEmployeeExpanded = true;
+  bool _createEmployeeExpanded = false;
+  bool _employeeAccountsExpanded = false;
   String? _error;
   String _organizationId = '';
   String? _logoUrl;
@@ -755,7 +756,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _employeeAccountsSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Divider(height: 24),
       Row(
         textDirection: TextDirection.rtl,
         children: [
@@ -1228,165 +1228,142 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (_allowed)
                   Card(
                     margin: const EdgeInsets.only(bottom: 12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            textDirection: TextDirection.rtl,
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEAF1F8),
-                                  borderRadius: BorderRadius.circular(13),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.manage_accounts_outlined),
+                          title: const Text(
+                            'إدارة حسابات الموظفين',
+                            textAlign: TextAlign.right,
+                          ),
+                          subtitle: Text(
+                            'عرض وتعديل ${_people.length} حساب موظف',
+                            textAlign: TextAlign.right,
+                          ),
+                          trailing: Icon(
+                            _employeeAccountsExpanded
+                                ? Icons.expand_less
+                                : Icons.chevron_left,
+                          ),
+                          onTap: () => setState(
+                            () => _employeeAccountsExpanded =
+                                !_employeeAccountsExpanded,
+                          ),
+                        ),
+                        if (_employeeAccountsExpanded) ...[
+                          const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                            child: _employeeAccountsSection(),
+                          ),
+                        ],
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.person_add_alt_1_outlined),
+                          title: const Text(
+                            'إنشاء حساب موظف',
+                            textAlign: TextAlign.right,
+                          ),
+                          subtitle: const Text(
+                            'إضافة بيانات الموظف وحساب الدخول',
+                            textAlign: TextAlign.right,
+                          ),
+                          trailing: Icon(
+                            _createEmployeeExpanded
+                                ? Icons.expand_less
+                                : Icons.chevron_left,
+                          ),
+                          onTap: () => setState(
+                            () => _createEmployeeExpanded =
+                                !_createEmployeeExpanded,
+                          ),
+                        ),
+                        if (_createEmployeeExpanded) ...[
+                          const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _settingsField(
+                                  controller: _name,
+                                  label: 'الاسم',
                                 ),
-                                child: const Icon(
-                                  Icons.manage_accounts_outlined,
-                                  color: AppColors.navy,
+                                _settingsField(
+                                  controller: _number,
+                                  label: 'الرقم الوظيفي',
+                                  keyboardType: TextInputType.number,
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      'إدارة حسابات الموظفين',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.navy,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16,
-                                      ),
+                                _settingsField(
+                                  controller: _code,
+                                  label: 'رمز الدخول',
+                                  obscureText: true,
+                                ),
+                                DropdownButtonFormField<String>(
+                                  value: _role,
+                                  decoration: const InputDecoration(
+                                    labelText: 'الدور',
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 14,
                                     ),
-                                    Text(
-                                      'إنشاء الحسابات وإدارتها من مكان واحد',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.muted,
-                                        fontSize: 12,
-                                      ),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'admin_followup',
+                                      child: Text('المدير التنفيذي'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'accountant',
+                                      child: Text('المحاسب'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'warehouse_keeper',
+                                      child: Text('أمين المخازن'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'warehouse_worker',
+                                      child: Text('عامل تحميل'),
                                     ),
                                   ],
+                                  onChanged: (v) =>
+                                      setState(() => _role = v ?? _role),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 24),
-                          Row(
-                            textDirection: TextDirection.rtl,
-                            children: [
-                              const Icon(
-                                Icons.person_add_alt_1_outlined,
-                                color: AppColors.navy,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'إنشاء حساب موظف',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                    color: AppColors.navy,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
+                                const SizedBox(height: 10),
+                                DropdownButtonFormField<String>(
+                                  value: _branches.any(
+                                    (b) => b['id'] == _branchId,
+                                  )
+                                      ? _branchId
+                                      : null,
+                                  decoration: const InputDecoration(
+                                    labelText: 'الفرع',
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 14,
+                                    ),
                                   ),
+                                  items: _branches
+                                      .map(
+                                        (b) => DropdownMenuItem(
+                                          value: '${b['id']}',
+                                          child: Text('${b['name']}'),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (v) =>
+                                      setState(() => _branchId = v ?? ''),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: _createEmployeeExpanded
-                                    ? 'إخفاء النموذج'
-                                    : 'إظهار النموذج',
-                                onPressed: () => setState(
-                                  () => _createEmployeeExpanded =
-                                      !_createEmployeeExpanded,
+                                const SizedBox(height: 10),
+                                FilledButton(
+                                  onPressed: _create,
+                                  child: const Text('إنشاء الحساب'),
                                 ),
-                                icon: Icon(
-                                  _createEmployeeExpanded
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          if (_createEmployeeExpanded) ...[
-                            const Divider(height: 20),
-                            _settingsField(controller: _name, label: 'الاسم'),
-                            _settingsField(
-                              controller: _number,
-                              label: 'الرقم الوظيفي',
-                              keyboardType: TextInputType.number,
-                            ),
-                            _settingsField(
-                              controller: _code,
-                              label: 'رمز الدخول',
-                              obscureText: true,
-                            ),
-                            DropdownButtonFormField<String>(
-                            value: _role,
-                            decoration: const InputDecoration(
-                              labelText: 'الدور',
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 14,
-                              ),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'admin_followup',
-                                child: Text('المدير التنفيذي'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'accountant',
-                                child: Text('المحاسب'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'warehouse_keeper',
-                                child: Text('أمين المخازن'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'warehouse_worker',
-                                child: Text('عامل تحميل'),
-                              ),
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _role = v ?? _role),
-                            ),
-                            const SizedBox(height: 10),
-                            DropdownButtonFormField<String>(
-                            value: _branches.any((b) => b['id'] == _branchId)
-                                ? _branchId
-                                : null,
-                            decoration: const InputDecoration(
-                              labelText: 'الفرع',
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 14,
-                              ),
-                            ),
-                            items: _branches
-                                .map(
-                                  (b) => DropdownMenuItem(
-                                    value: '${b['id']}',
-                                    child: Text('${b['name']}'),
-                                  ),
-                                )
-                            .toList(),
-                            onChanged: (v) =>
-                                setState(() => _branchId = v ?? ''),
-                            ),
-                            const SizedBox(height: 10),
-                            FilledButton(
-                            onPressed: _create,
-                            child: const Text('إنشاء الحساب'),
-                            ),
-                          ],
-                          _employeeAccountsSection(),
                         ],
-                      ),
+                      ],
                     ),
                   ),
               ],

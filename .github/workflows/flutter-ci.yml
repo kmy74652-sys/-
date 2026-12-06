@@ -112,6 +112,7 @@ jobs:
 
   build-apk:
     name: Build release APK
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -151,18 +152,28 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build release APK with debug signing
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # Force Gradle to use its debug signing fallback; production key is intentionally disabled.
+          ANDROID_KEYSTORE_PATH: ''
+          ANDROID_KEYSTORE_PASSWORD: ''
+          ANDROID_KEY_ALIAS: ''
+          ANDROID_KEY_PASSWORD: ''
         run: |
+          set -euo pipefail
           args=()
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
             args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
             args+=("--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY")
           fi
+          build_number=$((1000 + GITHUB_RUN_NUMBER))
           for attempt in 1 2 3; do
-            if flutter build apk --release "${args[@]}"; then
+            if flutter build apk --release --build-number "$build_number" "${args[@]}"; then
+              apk="build/app/outputs/flutter-apk/app-release.apk"
+              test -s "$apk"
+              "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$apk"
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then

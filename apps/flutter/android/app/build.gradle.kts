@@ -50,7 +50,8 @@ android {
                     keyPassword = releaseKeyPassword
                 }
             } else {
-                // Local development fallback only. CI validates and supplies production signing.
+                // Fallback for builds without a production key. The APK uses debug signing and
+                // may not update an installation signed with a different certificate.
                 signingConfigs.getByName("debug")
             }
         }
