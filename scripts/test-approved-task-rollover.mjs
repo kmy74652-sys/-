@@ -21,11 +21,16 @@ const scopeFixPath = new URL(
   '../supabase/migrations/20261207050000_keep_unrolled_late_labels_in_ledger.sql',
   import.meta.url,
 );
+const taskActionsPath = new URL(
+  '../supabase/migrations/20261207060000_manage_rolled_unified_task_actions.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
 const unifiedFix = readFileSync(unifiedFixPath, 'utf8').toLowerCase();
 const scopeFix = readFileSync(scopeFixPath, 'utf8').toLowerCase();
+const taskActions = readFileSync(taskActionsPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -84,5 +89,22 @@ assert.match(unifiedFunction, /set_config\('alshaari\.approved_cycle_rollover', 
 assert.match(unifiedFix, /v_count := v_count \+ public\.rollover_overdue_unified_tasks\(\)/, 'the daily scheduler invokes unified rollover');
 assert.match(scopeFix, /p_status = ''late'' and t\.rollover_count > 0/, 'the generic RPC keeps its prior late filter');
 assert.match(scopeFix, /ledger-specific due-date labeling is handled in flutter/, 'due-date labels are scoped to the ledger UI');
+
+const actionsStart = taskActions.indexOf(
+  'create or replace function public.admin_manage_rolled_unified_task(',
+);
+const actionsEnd = taskActions.indexOf('\n$$;', actionsStart);
+assert(actionsStart >= 0 && actionsEnd > actionsStart, 'rolled unified task action RPC exists');
+const actionsFunction = taskActions.slice(actionsStart, actionsEnd);
+assert.match(actionsFunction, /t\.idempotency_key like 'unified:%'/, 'actions are restricted to unified-table tasks');
+assert.match(actionsFunction, /t\.rollover_count > 0/, 'actions are restricted to tasks already rolled over');
+assert.match(actionsFunction, /update public\.tasks/, 'actions update the existing task row');
+assert.doesNotMatch(actionsFunction, /insert\s+into\s+public\.tasks\s*\(/, 'actions never create a task copy');
+assert.doesNotMatch(actionsFunction, /insert\s+into\s+public\.approved_task_cycle_issues/, 'actions never create a cycle issuance row');
+for (const action of ['issue_now', 'customize', 'pause', 'resume']) {
+  assert.match(actionsFunction, new RegExp(`p_action = '${action}'`), `RPC supports ${action}`);
+}
+assert.match(actionsFunction, /task_id_preserved', true/, 'action audit records preserved task identity');
+assert.match(actionsFunction, /issuance_record_created', false/, 'action audit records no issuance creation');
 
 console.log('Approved and unified task rollover SQL contract: PASS');

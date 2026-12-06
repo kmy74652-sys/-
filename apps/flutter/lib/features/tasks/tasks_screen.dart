@@ -1482,10 +1482,169 @@ class _TasksScreenState extends State<TasksScreen>
     return 'موظف';
   }
 
+  Future<void> _manageRolledUnifiedTask(
+    Map<String, dynamic> task, {
+    required String action,
+    required String successMessage,
+    String? dueAt,
+    String? priority,
+  }) async {
+    final taskId = '${task['id'] ?? ''}'.trim();
+    final organizationId =
+        '${task['organization_id'] ?? _organizationId ?? ''}'.trim();
+    if (!_canEditOfficialTasks || taskId.isEmpty || organizationId.isEmpty) return;
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_manage_rolled_unified_task',
+        params: {
+          'p_organization_id': organizationId,
+          'p_task_id': taskId,
+          'p_action': action,
+          'p_due_at': dueAt,
+          'p_priority': priority,
+        },
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(successMessage)));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تعذر تحديث المهمة نفسها: ${userErrorMessage(error, fallback: 'تحقق من الصلاحيات والاتصال ثم حاول مرة أخرى.')}',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _issueRolledUnifiedTaskNow(Map<String, dynamic> task) async {
+    await _manageRolledUnifiedTask(
+      task,
+      action: 'issue_now',
+      dueAt: DateTime.now().toUtc().toIso8601String(),
+      successMessage: 'تم تحديث موعد المهمة نفسها إلى الآن دون إصدار نسخة جديدة.',
+    );
+  }
+
+  Future<void> _customizeRolledUnifiedTask(Map<String, dynamic> task) async {
+    var dueAt = DateTime.tryParse('${task['due_at'] ?? ''}')?.toLocal() ??
+        DateTime.now();
+    var priority = _taskPriorityKey(task['priority']);
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('تخصيص المهمة نفسها', textAlign: TextAlign.right),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final selectedDate = await showDatePicker(
+                      context: context,
+                      initialDate: dueAt,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (selectedDate == null || !dialogContext.mounted) return;
+                    final selectedTime = await showTimePicker(
+                      context: dialogContext,
+                      initialTime: TimeOfDay.fromDateTime(dueAt),
+                    );
+                    if (selectedTime == null || !dialogContext.mounted) return;
+                    setDialogState(() {
+                      dueAt = DateTime(
+                        selectedDate.year,
+                        selectedDate.month,
+                        selectedDate.day,
+                        selectedTime.hour,
+                        selectedTime.minute,
+                      );
+                    });
+                  },
+                  icon: const Icon(Icons.event_outlined),
+                  label: Text(
+                    'موعد الاستحقاق: ${_formatLedgerDate(dueAt.toUtc().toIso8601String())}',
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: priority,
+                  decoration: const InputDecoration(
+                    labelText: 'الأولوية',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _priorityLabels.entries
+                      .map(
+                        (entry) => DropdownMenuItem<String>(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => priority = value);
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(dialogContext).pop({
+                  'due_at': dueAt.toUtc().toIso8601String(),
+                  'priority': priority,
+                }),
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('حفظ'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _manageRolledUnifiedTask(
+      task,
+      action: 'customize',
+      dueAt: '${result['due_at']}',
+      priority: '${result['priority']}',
+      successMessage: 'تم حفظ التخصيص على المهمة نفسها دون إصدار نسخة جديدة.',
+    );
+  }
+
+  Future<void> _toggleRolledUnifiedTaskPause(
+    Map<String, dynamic> task,
+  ) async {
+    final paused = '${task['status'] ?? ''}' == 'on_hold';
+    await _manageRolledUnifiedTask(
+      task,
+      action: paused ? 'resume' : 'pause',
+      successMessage: paused
+          ? 'تم استئناف المهمة نفسها.'
+          : 'تم إيقاف المهمة نفسها مؤقتًا.',
+    );
+  }
+
   Widget _rolledUnifiedTaskCard(Map<String, dynamic> task) {
     final taskId = '${task['id'] ?? ''}';
     final employee = _employeeNameForTask(task);
     final rolloverCount = taskRolloverCount(task);
+    final paused = '${task['status'] ?? ''}' == 'on_hold';
+    final active = !paused;
+    final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
+    const issueCount = '1';
     final lastIssued = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
     final nextAvailable = _formatLedgerDate(task['due_at']);
     return Card(
@@ -1507,42 +1666,46 @@ class _TasksScreenState extends State<TasksScreen>
                 color: const Color(0xFFF4F5F8),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFE9E7),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.schedule_outlined, size: 14, color: Color(0xFFB3261E)),
-                        SizedBox(width: 3),
-                        Text(
-                          'متأخرة',
-                          style: TextStyle(
-                            color: Color(0xFFB3261E),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
+                child: Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFE9E7),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.schedule_outlined, size: 14, color: Color(0xFFB3261E)),
+                          SizedBox(width: 3),
+                          Text(
+                            'متأخرة',
+                            style: TextStyle(
+                              color: Color(0xFFB3261E),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      _taskTitlePreview(task),
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _taskTitlePreview(task),
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const Padding(
@@ -1593,12 +1756,94 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                 ),
                 const SizedBox(width: 4),
-                IconButton(
-                  tooltip: 'فتح المهمة نفسها',
-                  onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                  icon: const Icon(Icons.open_in_new, size: 30, color: AppColors.navy),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    IconButton(
+                      tooltip: active ? 'إصدار الآن على المهمة نفسها' : 'المهمة متوقفة مؤقتًا',
+                      onPressed: canManage && active
+                          ? () => _issueRolledUnifiedTaskNow(task)
+                          : null,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      icon: Icon(
+                        Icons.add_task,
+                        size: 30,
+                        color: active && canManage ? AppColors.navy : AppColors.muted,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: active ? 'تخصيص المهمة نفسها' : 'استأنف المهمة لتخصيصها',
+                      onPressed: canManage && active
+                          ? () => _customizeRolledUnifiedTask(task)
+                          : null,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      icon: Icon(
+                        Icons.edit_note,
+                        size: 31,
+                        color: active && canManage ? AppColors.navy : AppColors.muted,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: paused ? 'استئناف المهمة' : 'إيقاف المهمة مؤقتًا',
+                      onPressed: canManage ? () => _toggleRolledUnifiedTaskPause(task) : null,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      icon: Icon(
+                        paused ? Icons.play_arrow : Icons.pause,
+                        size: 30,
+                        color: paused ? AppColors.green : AppColors.navy,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'عدد الإصدارات: $issueCount',
+                      onPressed: null,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      icon: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(
+                              Icons.sync,
+                              size: 32,
+                              color: active ? Colors.green : AppColors.muted,
+                            ),
+                            Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 17,
+                                minHeight: 17,
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: active ? Colors.green : AppColors.muted,
+                                  width: 1,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                issueCount,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: active ? Colors.green : AppColors.muted,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
