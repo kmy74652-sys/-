@@ -2429,6 +2429,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   List<Widget> _ledgerEntries(List<Map<String, dynamic>> ordered) {
     final groupingIdByTask = <String, String>{};
+    final fallbackGroupIdByTask = <String, String>{};
     for (final task in ordered) {
       final taskId = '${task['id'] ?? ''}';
       final reportTaskId = _consolidatedReportByTask[taskId];
@@ -2438,11 +2439,19 @@ class _TasksScreenState extends State<TasksScreen>
       } else if (cycleId != null) {
         groupingIdByTask[taskId] = 'cycle:$cycleId';
       }
+      if (_view == 'ledger' && _statusFilter == 'approved') {
+        final title = _taskTitle(task).trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+        final employeeId = '${task['assigned_to'] ?? ''}'.trim();
+        if (title.isNotEmpty && employeeId.isNotEmpty) {
+          fallbackGroupIdByTask[taskId] = 'employee-task:$employeeId:$title';
+        }
+      }
     }
     final buckets = groupTaskLedgerEntries(
       ordered,
       groupingIdByTask,
       groupApproved: _view == 'ledger' && _statusFilter == 'approved',
+      fallbackGroupIdByTask: fallbackGroupIdByTask,
     );
     return buckets.map((bucket) {
       final groupId = bucket.groupId;
@@ -2499,6 +2508,22 @@ class _TasksScreenState extends State<TasksScreen>
       for (final task in _tasks)
         '${task['id'] ?? ''}': '${task['description'] ?? ''}',
     };
+    final employeeIds = members
+        .map((task) => '${task['assigned_to'] ?? ''}'.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final employeeLabel = employeeIds.length > 1
+        ? 'عدة موظفين'
+        : employeeIds.isEmpty
+            ? ''
+            : (() {
+                final employeeId = employeeIds.single;
+                final employee = _employees.cast<Map<String, dynamic>?>().firstWhere(
+                  (row) => '${row?['user_id'] ?? ''}' == employeeId,
+                  orElse: () => null,
+                );
+                return '${employee?['display_name'] ?? employee?['employee_no'] ?? 'موظف'}';
+              })();
     final unifiedReportCounts = {
       for (final entry in unifiedReports.entries)
         entry.key: consolidatedReportCoveredTaskCount(
@@ -2538,6 +2563,8 @@ class _TasksScreenState extends State<TasksScreen>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                        if (employeeLabel.isNotEmpty)
+                          Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                         const SizedBox(height: 4),
                         Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                         Text('الحالة: معتمدة · آخر اعتماد: $latestApproval', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.green)),
@@ -2598,8 +2625,9 @@ class _TasksScreenState extends State<TasksScreen>
     final taskId = '${task['id'] ?? ''}';
     final report = _reportByTask[taskId];
     final reportTaskId = _consolidatedReportByTask[taskId];
-    final date = _formatLedgerDate(
-      report?['reviewed_at'] ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'],
+    final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
+    final approvedAt = _formatLedgerDate(
+      report?['reviewed_at'] ?? task['updated_at'],
     );
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 7, 10, 0),
@@ -2609,7 +2637,8 @@ class _TasksScreenState extends State<TasksScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(_taskTitlePreview(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text('التاريخ والوقت: $date · المهمة: معتمدة', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          Text('تاريخ الإرسال: $sentAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          Text('تاريخ اعتماد المهمة: $approvedAt · الحالة: ${_taskStatusDisplayLabel(task)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.green)),
           if (reportTaskId == null)
             Text('التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
           Wrap(
