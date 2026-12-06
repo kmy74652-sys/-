@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:mime/mime.dart';
@@ -134,14 +133,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       return reportTitle.isEmpty ? 'نموذج تقرير' : reportTitle;
     }
     return snapshotTitle;
-  }
-
-  void _goBackFromDetails() {
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/tasks');
-    }
   }
 
   @override
@@ -2938,6 +2929,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ].contains('${_task?['status']}');
                       final locked =
                           status == 'submitted' || status == 'approved';
+                      final showTaskStartInForm =
+                          _forms.isNotEmpty &&
+                          snapshotId == '${_forms.first['id']}';
+                      final canStartTask = [
+                        'pending',
+                        'new',
+                        'received',
+                        'needs_revision',
+                        'returned',
+                      ].contains('${_task?['status']}');
                       final reportTitle = _reportCardTitle(form);
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
@@ -3048,13 +3049,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 ],
                               ],
                             ),
-                            if (!locked && !canSubmitTaskReport)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text(
-                                  'ابدأ تنفيذ المهمة أولاً حتى تتمكن من إرسال التقرير للمراجعة.',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(color: Colors.deepOrange),
+                            if (showTaskStartInForm && canStartTask)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: FilledButton(
+                                    onPressed: _saving
+                                        ? null
+                                        : () => _status('in_progress'),
+                                    child: const Text('بدء التنفيذ'),
+                                  ),
                                 ),
                               ),
                           ],
@@ -3106,13 +3111,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                             : _submitReport,
                         child: const Text('إرسال التقرير للمراجعة'),
                       ),
-                      if (!["in_progress", "on_hold", "needs_revision", "returned"]
-                          .contains('${_task?['status']}'))
-                        const Text(
-                          'ابدأ تنفيذ المهمة أولاً حتى تتمكن من إرسال التقرير للمراجعة.',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(color: Colors.deepOrange),
-                        ),
                     ],
                   ),
                 ),
@@ -3132,7 +3130,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  if (['pending', 'new', 'received', 'needs_revision', 'returned'].contains(_task?['status']))
+                  if (['pending', 'new', 'received', 'needs_revision', 'returned'].contains(_task?['status']) &&
+                      !(_task?['report_required'] == true &&
+                          _task?['report_flow'] == 'multi_form' &&
+                          _forms.isNotEmpty))
                     FilledButton(
                       onPressed: _saving ? null : () => _status('in_progress'),
                       child: const Text('بدء التنفيذ'),
@@ -3174,11 +3175,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       label: const Text('إعادة للموظف'),
                     ),
                   ],
-                  OutlinedButton.icon(
-                    onPressed: _goBackFromDetails,
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('رجوع'),
-                  ),
                 ],
               ),
             ],
