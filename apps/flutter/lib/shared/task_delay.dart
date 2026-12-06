@@ -26,16 +26,17 @@ bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   return dueAt.isBefore(now ?? DateTime.now());
 }
 
-/// The workflow label remains "submitted" or "rejected" when that action is
-/// more useful to the employee; otherwise a rolled-over open task is labeled late.
-bool taskShouldDisplayAsLate(Map<String, dynamic> task) {
-  if (task['deleted_at'] != null || taskRolloverCount(task) <= 0) return false;
+/// Open, overdue tasks are labeled late even before the daily rollover runs.
+/// Submission and revision states keep their more useful workflow labels.
+bool taskShouldDisplayAsLate(Map<String, dynamic> task, {DateTime? now}) {
+  if (task['deleted_at'] != null) return false;
   final status = (task['status'] ?? '').toString();
-  return const {
-    'new',
-    'received',
-    'in_progress',
-    'on_hold',
-    'late',
-  }.contains(status);
+  if (!const {'new', 'received', 'in_progress', 'on_hold', 'late'}
+      .contains(status)) {
+    return false;
+  }
+  if (status == 'late' || taskRolloverCount(task) > 0) return true;
+
+  final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString());
+  return dueAt != null && dueAt.isBefore(now ?? DateTime.now());
 }

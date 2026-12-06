@@ -2681,7 +2681,20 @@ class _TasksScreenState extends State<TasksScreen>
       description: '${task['description'] ?? ''}',
       linkedTaskCount: linkedTaskCount,
     );
-    final date = _formatLedgerDate(task['updated_at'] ?? task['due_at'] ?? task['created_at']);
+    final dueAt = task['due_at'];
+    final createdAt = task['created_at'];
+    final updatedAt = task['updated_at'];
+    final parsedDueAt = DateTime.tryParse('${dueAt ?? ''}');
+    final parsedCreatedAt = DateTime.tryParse('${createdAt ?? ''}');
+    final parsedUpdatedAt = DateTime.tryParse('${updatedAt ?? ''}');
+    final showLastUpdated = parsedUpdatedAt != null &&
+        (parsedCreatedAt == null ||
+            !parsedUpdatedAt.isAtSameMomentAs(parsedCreatedAt)) &&
+        (parsedDueAt == null || !parsedUpdatedAt.isAtSameMomentAs(parsedDueAt));
+    final dateLabel = parsedDueAt != null
+        ? (isUnifiedReport ? 'موعد استحقاق التقرير' : 'موعد الاستحقاق')
+        : 'تاريخ الإنشاء';
+    final dateValue = _formatLedgerDate(parsedDueAt != null ? dueAt : createdAt);
     return InkWell(
       onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
       child: Container(
@@ -2711,10 +2724,16 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${isUnifiedReport ? 'تاريخ التقرير' : 'التاريخ'}: $date',
+                    '$dateLabel: $dateValue',
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontSize: 12, color: AppColors.muted),
                   ),
+                  if (showLastUpdated)
+                    Text(
+                      'آخر تحديث: ${_formatLedgerDate(updatedAt)}',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    ),
                   Text(
                     isUnifiedReport
                         ? 'يغطي $coveredTaskCount مهمة · حالة التقرير: ${_reportStatusLabel(report?['status'])}'

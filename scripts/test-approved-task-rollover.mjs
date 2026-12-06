@@ -13,9 +13,14 @@ const guardFixPath = new URL(
   '../supabase/migrations/20261207030000_allow_approved_cycle_rollover_due_update.sql',
   import.meta.url,
 );
+const unifiedFixPath = new URL(
+  '../supabase/migrations/20261207040000_rollover_unified_tasks_and_due_labels.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
+const unifiedFix = readFileSync(unifiedFixPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -56,4 +61,22 @@ for (const column of ['due_at', 'first_missed_due_at', 'last_rollover_at', 'roll
 assert.match(guardFix, /set_config\('alshaari\.approved_cycle_rollover', 'on', true\)/, 'enable the bypass only around rollover update');
 assert.match(guardFix, /set_config\('alshaari\.approved_cycle_rollover', 'off', true\)/, 'disable the bypass immediately after rollover update');
 
-console.log('Approved task rollover SQL contract: PASS');
+const unifiedStart = unifiedFix.indexOf('create or replace function public.rollover_overdue_unified_tasks()');
+const unifiedEnd = unifiedFix.indexOf('\n$$;', unifiedStart);
+assert(unifiedStart >= 0 && unifiedEnd > unifiedStart, 'unified rollover function exists');
+const unifiedFunction = unifiedFix.slice(unifiedStart, unifiedEnd);
+assert.match(unifiedFunction, /t\.idempotency_key like 'unified:%'/, 'only existing unified-table dispatches are selected');
+assert.match(unifiedFunction, /t\.due_at <= now\(\)/, 'only overdue unified tasks are rolled');
+assert.match(unifiedFunction, /t\.status::text not in \([\s\S]*'completed_approved',[\s\S]*'report_submitted'/, 'completed and submitted tasks are not rolled');
+assert.match(unifiedFix, /unique \(task_id, rollover_date\)/, 'a task rolls at most once per local date');
+assert.match(unifiedFunction, /source_idempotency_key/, 'the original unified issue key is retained in the audit');
+assert.match(unifiedFunction, /due_at = v_new_due_at/, 'move the existing task deadline');
+assert.doesNotMatch(unifiedFunction, /insert\s+into\s+public\.tasks\s*\(/, 'unified rollover does not create a task copy');
+assert.doesNotMatch(unifiedFunction, /insert\s+into\s+public\.approved_task_cycle_issues/, 'unified rollover does not create an issuance row');
+assert.doesNotMatch(unifiedFunction, /idempotency_key\s*=/, 'unified rollover does not replace the original issue key');
+assert.match(unifiedFunction, /set_config\('alshaari\.approved_cycle_rollover', 'on', true\)/, 'unified rollover uses the guarded internal update');
+assert.match(unifiedFunction, /set_config\('alshaari\.approved_cycle_rollover', 'off', true\)/, 'unified update disables the guard exception immediately');
+assert.match(unifiedFix, /v_count := v_count \+ public\.rollover_overdue_unified_tasks\(\)/, 'the daily scheduler invokes unified rollover');
+assert.match(unifiedFix, /t\.due_at is not null and t\.due_at <= now\(\)/, 'the late filter includes unrolled overdue tasks');
+
+console.log('Approved and unified task rollover SQL contract: PASS');

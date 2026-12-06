@@ -14,6 +14,26 @@ void main() {
     );
   });
 
+  test('labels an open overdue task late before its first rollover', () {
+    final task = {
+      'status': 'new',
+      'due_at': '2026-12-07T10:00:00Z',
+      'rollover_count': 0,
+    };
+    expect(taskCountsAsDelayed(task, now: now), isTrue);
+    expect(taskShouldDisplayAsLate(task, now: now), isTrue);
+  });
+
+  test('an overdue task awaiting revision keeps its workflow label', () {
+    expect(
+      taskShouldDisplayAsLate({
+        'status': 'needs_revision',
+        'due_at': '2026-12-07T10:00:00Z',
+      }, now: now),
+      isFalse,
+    );
+  });
+
   test('a rollover marker keeps a task delayed after its deadline moves ahead', () {
     final task = {
       'id': 'same-task-id',
