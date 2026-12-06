@@ -252,12 +252,16 @@ class _EmployeeAttachmentLibraryScreenState
         final normalized = _normalizeImage(bytes);
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          useRootNavigator: true,
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
               appBar: AppBar(
                 title: Text(name),
                 leading: IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                    rootNavigator: true,
+                  ).pop(),
                   icon: const Icon(Icons.close),
                 ),
               ),
@@ -274,12 +278,16 @@ class _EmployeeAttachmentLibraryScreenState
       if (_isPdf(item)) {
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          useRootNavigator: true,
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
               appBar: AppBar(
                 title: Text(name),
                 leading: IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                    rootNavigator: true,
+                  ).pop(),
                   icon: const Icon(Icons.close),
                 ),
               ),
