@@ -722,6 +722,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Widget _settingsField({
+    required TextEditingController controller,
+    required String label,
+    TextDirection? textDirection,
+    TextAlign? textAlign,
+    TextInputType? keyboardType,
+    bool obscureText = false,
+    int? maxLength,
+    bool enabled = true,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: controller,
+          textDirection: textDirection,
+          textAlign: textAlign ?? TextAlign.right,
+          keyboardType: keyboardType,
+          obscureText: obscureText,
+          maxLength: maxLength,
+          enabled: enabled,
+          decoration: InputDecoration(
+            labelText: label,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+          ),
+        ),
+      );
+
+  String _employeeRoleLabel(Object? value) => const {
+    'owner': 'مالك المؤسسة',
+    'admin_followup': 'المدير التنفيذي',
+    'accountant': 'المحاسب',
+    'warehouse_keeper': 'أمين المخازن',
+    'warehouse_worker': 'عامل تحميل',
+  }['${value ?? ''}'] ?? 'دون دور';
+
+  Widget _employeeMeta(String text) => Chip(
+    label: Text(text, style: const TextStyle(fontSize: 11)),
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    side: const BorderSide(color: AppColors.border),
+    backgroundColor: AppColors.canvas,
+  );
+
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'الموظفون والإعدادات',
@@ -754,6 +801,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed && _owner)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -762,11 +810,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Row(
                             textDirection: TextDirection.rtl,
                             children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEAF1F8),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: const Icon(
+                                  Icons.business_outlined,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
                               const Expanded(
-                                child: Text(
-                                  'هوية المؤسسة',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'هوية المؤسسة',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.navy,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      'الشعار والاسم والعبارة التعريفية',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               IconButton(
@@ -793,8 +871,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         : const Icon(Icons.business_outlined, size: 64)),
                             ),
                             const SizedBox(height: 12),
-                            TextField(controller: _brandName, decoration: const InputDecoration(labelText: 'اسم المؤسسة')),
-                            TextField(controller: _tagline, decoration: const InputDecoration(labelText: 'العبارة التعريفية')),
+                            _settingsField(
+                              controller: _brandName,
+                              label: 'اسم المؤسسة',
+                            ),
+                            _settingsField(
+                              controller: _tagline,
+                              label: 'العبارة التعريفية',
+                            ),
                             Row(
                               textDirection: TextDirection.rtl,
                               children: [
@@ -812,21 +896,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed && _owner)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text('نصوص وهوية ملفات PDF', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-                          const SizedBox(height: 6),
-                          const Text('تُستخدم هذه القيم في الترويسة والتذييل والمعاينة والتصدير دون تحرير داخل شاشة المعاينة.', textAlign: TextAlign.right, style: TextStyle(color: Colors.black54)),
+                          Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEAF1F8),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: const Icon(
+                                  Icons.picture_as_pdf_outlined,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'نصوص وهوية ملفات PDF',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.navy,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      'تظهر في الترويسة والتذييل والمعاينة والتصدير',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                           const Divider(height: 20),
-                          TextField(controller: _pdfArabicName, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'اسم المؤسسة بالعربية')),
-                          TextField(controller: _pdfEnglishName, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'اسم المؤسسة باللغة الإنجليزية')),
-                          TextField(controller: _pdfTitle, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'عنوان مستند الجدول الموحد')),
-                          TextField(controller: _pdfPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'رقم هاتف المؤسسة')),
-                          TextField(controller: _pdfAddress, textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'عنوان المؤسسة')),
-                          TextField(controller: _pdfFooter, textDirection: TextDirection.ltr, textAlign: TextAlign.left, decoration: const InputDecoration(labelText: 'اسم التطبيق في التذييل')),
+                          _settingsField(
+                            controller: _pdfArabicName,
+                            label: 'اسم المؤسسة بالعربية',
+                          ),
+                          _settingsField(
+                            controller: _pdfEnglishName,
+                            label: 'اسم المؤسسة باللغة الإنجليزية',
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.left,
+                          ),
+                          _settingsField(
+                            controller: _pdfTitle,
+                            label: 'عنوان مستند الجدول الموحد',
+                          ),
+                          _settingsField(
+                            controller: _pdfPhone,
+                            label: 'رقم هاتف المؤسسة',
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.left,
+                            keyboardType: TextInputType.phone,
+                          ),
+                          _settingsField(
+                            controller: _pdfAddress,
+                            label: 'عنوان المؤسسة',
+                          ),
+                          _settingsField(
+                            controller: _pdfFooter,
+                            label: 'اسم التطبيق في التذييل',
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.left,
+                          ),
                           const SizedBox(height: 10),
                           FilledButton.icon(onPressed: _savePdfTextSettings, icon: const Icon(Icons.save_outlined), label: const Text('حفظ نصوص PDF')),
                         ],
@@ -835,6 +984,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed && (_branchManagementAllowed || _activityAllowed))
                   Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     child: Column(
                       children: [
                         if (_branchManagementAllowed)
@@ -872,6 +1022,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -880,11 +1031,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Row(
                             textDirection: TextDirection.rtl,
                             children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEAF1F8),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: const Icon(
+                                  Icons.person_add_alt_1_outlined,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
                               const Expanded(
-                                child: Text(
-                                  'إنشاء حساب موظف',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'إنشاء حساب موظف',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.navy,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      'بيانات الدخول والدور والفرع',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               IconButton(
@@ -896,30 +1077,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           if (_createEmployeeExpanded) ...[
                             const Divider(height: 20),
-                            TextField(
-                            controller: _name,
-                            decoration: const InputDecoration(
-                              labelText: 'الاسم',
+                            _settingsField(controller: _name, label: 'الاسم'),
+                            _settingsField(
+                              controller: _number,
+                              label: 'الرقم الوظيفي',
+                              keyboardType: TextInputType.number,
                             ),
-                            ),
-                            TextField(
-                            controller: _number,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'الرقم الوظيفي',
-                            ),
-                            ),
-                            TextField(
-                            controller: _code,
-                            obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'رمز الدخول',
-                            ),
+                            _settingsField(
+                              controller: _code,
+                              label: 'رمز الدخول',
+                              obscureText: true,
                             ),
                             DropdownButtonFormField<String>(
                             value: _role,
                             decoration: const InputDecoration(
                               labelText: 'الدور',
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
                             ),
                             items: const [
                               DropdownMenuItem(
@@ -948,6 +1124,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 : null,
                             decoration: const InputDecoration(
                               labelText: 'الفرع',
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
                             ),
                             items: _branches
                                 .map(
@@ -960,6 +1140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (v) =>
                                 setState(() => _branchId = v ?? ''),
                             ),
+                            const SizedBox(height: 4),
                             FilledButton(
                             onPressed: _create,
                             child: const Text('إنشاء الحساب'),
@@ -969,8 +1150,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                if (_allowed && _people.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        const Icon(Icons.groups_2_outlined, color: AppColors.navy),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'حسابات الموظفين',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF1F8),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${_people.length}',
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 for (final person in _people) ...[
                   Card(
+                    margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: Icon(
                         person['hasAuthAccount'] == true
@@ -983,10 +1205,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: Text(
                         '${person['fullName'] ?? 'موظف'}',
                         textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          color: AppColors.navy,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                      subtitle: Text(
-                        '${person['employeeNo'] ?? 'بدون رقم'} · ${person['status'] == 'active' ? 'نشط' : 'غير نشط'} · ${person['hasAuthAccount'] == true ? 'مصادق' : 'غير مصادق'} · ${person['roleCode'] ?? 'دون دور'}',
-                        textAlign: TextAlign.right,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      subtitle: Wrap(
+                        alignment: WrapAlignment.end,
+                        textDirection: TextDirection.rtl,
+                        spacing: 4,
+                        runSpacing: 0,
+                        children: [
+                          _employeeMeta('رقم ${person['employeeNo'] ?? 'غير محدد'}'),
+                          _employeeMeta(
+                            person['status'] == 'active' ? 'نشط' : 'غير نشط',
+                          ),
+                          _employeeMeta(
+                            person['hasAuthAccount'] == true
+                                ? 'حساب موثق'
+                                : 'غير موثق',
+                          ),
+                          _employeeMeta(
+                            _employeeRoleLabel(person['roleCode']),
+                          ),
+                        ],
                       ),
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
@@ -1044,18 +1290,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            TextField(
+                            _settingsField(
                               controller: _loginCodeController(
                                 '${person['id']}',
                               ),
+                              label: person['codeSetAt'] != null
+                                  ? 'أدخل رمزًا جديدًا للتغيير'
+                                  : 'أنشئ رمز دخول لهذا الموظف',
                               obscureText: true,
                               maxLength: 30,
                               enabled: _busyEmployeeId == null,
-                              decoration: InputDecoration(
-                                labelText: person['codeSetAt'] != null
-                                    ? 'أدخل رمزًا جديدًا للتغيير'
-                                    : 'أنشئ رمز دخول لهذا الموظف',
-                              ),
                             ),
                             FilledButton(
                               onPressed: _busyEmployeeId == null
