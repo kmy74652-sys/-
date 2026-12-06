@@ -25,12 +25,17 @@ const taskActionsPath = new URL(
   '../supabase/migrations/20261207060000_manage_rolled_unified_task_actions.sql',
   import.meta.url,
 );
+const lockFixPath = new URL(
+  '../supabase/migrations/20261207070000_lock_rolled_unified_tasks_until_reissued.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
 const unifiedFix = readFileSync(unifiedFixPath, 'utf8').toLowerCase();
 const scopeFix = readFileSync(scopeFixPath, 'utf8').toLowerCase();
 const taskActions = readFileSync(taskActionsPath, 'utf8').toLowerCase();
+const lockFix = readFileSync(lockFixPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -106,5 +111,21 @@ for (const action of ['issue_now', 'customize', 'pause', 'resume']) {
 }
 assert.match(actionsFunction, /task_id_preserved', true/, 'action audit records preserved task identity');
 assert.match(actionsFunction, /issuance_record_created', false/, 'action audit records no issuance creation');
+
+const lockedRolloverStart = lockFix.indexOf(
+  'create or replace function public.rollover_overdue_unified_tasks()',
+);
+const lockedRolloverEnd = lockFix.indexOf('\n$$;', lockedRolloverStart);
+assert(lockedRolloverStart >= 0 && lockedRolloverEnd > lockedRolloverStart, 'locked unified rollover function exists');
+const lockedRollover = lockFix.slice(lockedRolloverStart, lockedRolloverEnd);
+assert.match(lockedRollover, /status = case[\s\S]*then 'late'::public\.task_status/, 'rollover locks the existing task as late');
+assert.match(lockFix, /task_waiting_for_admin_reissue/, 'employee RPCs reject rolled tasks until admin reissue');
+assert.match(lockFix, /when v_task\.status::text = 'late' then 'new'/, 'issue-now reopens the same task for execution');
+assert.match(lockFix, /status = v_next_status::public\.task_status/, 'reissue writes status on the same task row');
+assert.match(lockFix, /rollover_count > 0[\s\S]*status::text in \('new', 'received', 'in_progress', 'needs_revision'\)/, 'backfill targets rolled open tasks only');
+assert.match(lockFix, /task_id_preserved', true/, 'lock and reissue audits retain task identity');
+assert.match(lockFix, /issuance_record_created', false/, 'lock and reissue create no issuance record');
+assert.doesNotMatch(lockFix, /insert\s+into\s+public\.tasks\s*\(/, 'lock workflow never creates a task row');
+assert.doesNotMatch(lockFix, /insert\s+into\s+public\.approved_task_cycle_issues/, 'lock workflow never creates an issuance row');
 
 console.log('Approved and unified task rollover SQL contract: PASS');

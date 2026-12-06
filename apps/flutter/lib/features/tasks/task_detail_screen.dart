@@ -83,9 +83,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     'completed': 'مكتملة',
     'completed_approved': 'مكتملة ومعتمدة',
     'approved': 'معتمدة',
+    'late': 'متأخرة',
     'needs_revision': 'تحتاج إلى تعديل',
     'returned': 'معادة للموظف',
   }['$value'] ?? 'غير محددة';
+
+  bool get _isRolledTaskBlocked {
+    final rolloverCount = int.tryParse('${_task?['rollover_count'] ?? 0}') ?? 0;
+    return rolloverCount > 0 &&
+        ['late', 'on_hold'].contains('${_task?['status']}');
+  }
 
   String _priorityLabel(Object? value) => const {
     'low': 'منخفضة',
@@ -2727,6 +2734,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ),
             ),
           ],
+          if (_isRolledTaskBlocked) ...[
+            const SizedBox(height: 6),
+            Text(
+              _task?['status'] == 'on_hold'
+                  ? 'المهمة متوقفة من الإدارة.'
+                  : 'تم ترحيل المهمة كمتأخرة؛ يلزم إعادة إصدارها من الإدارة قبل بدء التنفيذ.',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFFB42318),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -2977,7 +2998,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'on_hold',
       'needs_revision',
       'returned',
-    ].contains('${_task?['status']}');
+    ].contains('${_task?['status']}') &&
+        !_isRolledTaskBlocked;
     final savedValues = Map<String, dynamic>.from(
       (form?['values'] as Map?) ?? {},
     );
@@ -3032,7 +3054,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           IconButton.outlined(
             tooltip: 'حفظ المسودة',
             style: iconStyle,
-            onPressed: _saving
+            onPressed: _saving || _isRolledTaskBlocked
                 ? null
                 : () {
                     FocusManager.instance.primaryFocus?.unfocus();
@@ -3213,8 +3235,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 textAlign: TextAlign.right,
                               ),
                             for (final field in schema)
-                              locked
-                                  ? _snapshotReadOnlyField(
+                                  locked || _isRolledTaskBlocked
+                                      ? _snapshotReadOnlyField(
                                       field,
                                       savedValues[field['key']],
                                     )
@@ -3257,7 +3279,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                         },
                                   icon: const Icon(Icons.picture_as_pdf_outlined),
                                 ),
-                                if (!locked) ...[
+                                if (!locked && !_isRolledTaskBlocked) ...[
                                   IconButton.outlined(
                                     tooltip: 'حفظ المسودة',
                                     onPressed: _saving
@@ -3319,15 +3341,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 ].contains(field['field_type'])
                                 ? TextInputType.number
                                 : TextInputType.text,
-                            decoration: InputDecoration(
+                          decoration: InputDecoration(
                               labelText:
                                   '${field['label']}${field['is_required'] == true ? ' *' : ''}',
                               hintText: '${field['field_type'] ?? ''}',
                             ),
+                            enabled: !_isRolledTaskBlocked,
                           ),
                         ),
                       FilledButton(
                         onPressed: _saving ||
+                                _isRolledTaskBlocked ||
                                 ![
                                   'in_progress',
                                   'on_hold',
@@ -3347,7 +3371,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  if (['in_progress', 'on_hold'].contains(_task?['status']))
+                  if (['in_progress', 'on_hold'].contains(_task?['status']) &&
+                      !_isRolledTaskBlocked)
                     FilledButton(
                       onPressed: _saving ? null : _submitTaskForReview,
                       child: const Text('تم الإنجاز · إرسال للمراجعة'),
