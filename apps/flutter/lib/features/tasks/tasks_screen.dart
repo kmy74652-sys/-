@@ -1570,13 +1570,6 @@ class _TasksScreenState extends State<TasksScreen>
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 10, height: 1.25),
                           ),
-                          Text(
-                            'عدد الإصدارات: $count',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.muted, fontSize: 9, height: 1.25),
-                          ),
                         ],
                       ),
                     ),
@@ -1607,11 +1600,50 @@ class _TasksScreenState extends State<TasksScreen>
                           icon: Icon(active ? Icons.pause : Icons.play_arrow, size: 30, color: active ? AppColors.navy : AppColors.green),
                         ),
                         IconButton(
-                          tooltip: active ? 'دورة نشطة · $count إصدارات' : 'دورة متوقفة',
+                          tooltip: 'عدد الإصدارات: $count',
                           onPressed: null,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: Icon(Icons.repeat_one, size: 30, color: active ? Colors.green : AppColors.muted),
+                          icon: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Icon(
+                                  Icons.sync,
+                                  size: 32,
+                                  color: active ? Colors.green : AppColors.muted,
+                                ),
+                                Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 17,
+                                    minHeight: 17,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: active ? Colors.green : AppColors.muted,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    count,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      color: active ? Colors.green : AppColors.muted,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
