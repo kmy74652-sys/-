@@ -13,11 +13,13 @@ class UnifiedTaskTableScreen extends StatefulWidget {
   const UnifiedTaskTableScreen({
     super.key,
     this.employeeUserId,
+    this.approvedCycleId,
     this.approvedCycleCustomization = false,
     this.initialReportMode = 'auto',
   });
 
   final String? employeeUserId;
+  final String? approvedCycleId;
   final bool approvedCycleCustomization;
   final String initialReportMode;
 
@@ -53,6 +55,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       _error = null;
     });
     try {
+      if (widget.approvedCycleCustomization &&
+          (widget.approvedCycleId == null || widget.approvedCycleId!.trim().isEmpty)) {
+        throw Exception('معرّف دورة الاعتماد غير متوفر.');
+      }
       final raw = await _db.rpc('mobile_my_profile');
       final employee = raw is Map ? raw['employee'] : null;
       if (employee is! Map) throw Exception('تعذر تحديد الحساب الحالي.');
@@ -182,6 +188,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           .toList();
       Map<String, dynamic>? approvedCycle;
       if (widget.approvedCycleCustomization &&
+          widget.approvedCycleId != null &&
+          widget.approvedCycleId!.trim().isNotEmpty &&
           widget.employeeUserId != null &&
           widget.employeeUserId!.trim().isNotEmpty) {
         try {
@@ -189,6 +197,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           for (final row in (cycles as List).whereType<Map>()) {
             final cycle = Map<String, dynamic>.from(row);
             if (cycle['active'] == true &&
+                _text(cycle['id']) == widget.approvedCycleId &&
                 _text(cycle['employee_user_id']) == widget.employeeUserId) {
               approvedCycle = cycle;
               break;
@@ -196,6 +205,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           }
         } catch (_) {
           approvedCycle = null;
+        }
+        if (approvedCycle == null) {
+          throw Exception('تعذر العثور على دورة الاعتماد المحددة لهذا الموظف.');
         }
       }
       if (!mounted) return;
@@ -237,6 +249,77 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             'تعذر تحميل بيانات الجدول الموحد. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _reloadReportOptions() async {
+    final organization = _organizationId;
+    if (organization == null) return;
+    try {
+      final results = await Future.wait<dynamic>([
+        _db
+            .from('report_form_templates')
+            .select('id,title,role_code')
+            .eq('organization_id', organization)
+            .eq('is_active', true)
+            .order('title')
+            .limit(200),
+        _db
+            .from('report_form_versions')
+            .select('id,template_id,status,version_no,approved_by,approved_at')
+            .eq('status', 'published')
+            .limit(500),
+        _db
+            .from('report_form_version_fields')
+            .select('version_id,is_required')
+            .limit(2000),
+      ]).timeout(const Duration(seconds: 20));
+      final templates = (results[0] as List).whereType<Map>().toList();
+      final versions = (results[1] as List)
+          .whereType<Map>()
+          .where((row) => row['approved_by'] != null && row['approved_at'] != null)
+          .toList();
+      final fieldsByVersion = <String, List<Map<String, dynamic>>>{};
+      for (final row in (results[2] as List).whereType<Map>()) {
+        final id = row['version_id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        fieldsByVersion
+            .putIfAbsent(id, () => <Map<String, dynamic>>[])
+            .add(Map<String, dynamic>.from(row));
+      }
+      final latestByTemplate = <String, Map<String, dynamic>>{};
+      for (final version in versions) {
+        final templateId = version['template_id']?.toString();
+        if (templateId == null) continue;
+        final current = latestByTemplate[templateId];
+        final number = int.tryParse('${version['version_no'] ?? 0}') ?? 0;
+        final currentNumber = int.tryParse('${current?['version_no'] ?? 0}') ?? 0;
+        if (current == null || number > currentNumber) {
+          latestByTemplate[templateId] = Map<String, dynamic>.from(version);
+        }
+      }
+      final reports = latestByTemplate.values
+          .map((version) {
+            final template = templates.where((row) =>
+                row['id']?.toString() == version['template_id']?.toString());
+            if (template.isEmpty) return null;
+            final fields = fieldsByVersion[version['id']?.toString()] ?? const [];
+            return UnifiedReportOption(
+              templateId: version['template_id'].toString(),
+              versionId: version['id'].toString(),
+              title: template.first['title'].toString(),
+              roleCode: (template.first['role_code'] ?? '').toString(),
+              versionNumber: '${version['version_no'] ?? '—'}',
+              fieldCount: fields.length,
+              requiredFieldCount:
+                  fields.where((field) => field['is_required'] == true).length,
+            );
+          })
+          .whereType<UnifiedReportOption>()
+          .toList();
+      if (mounted) setState(() => _reports = reports);
+    } catch (_) {
+      // Keep the editor and its current choices usable if refresh fails.
     }
   }
 
@@ -494,16 +577,27 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final snapshots = cycle['report_snapshots'] is List
         ? (cycle['report_snapshots'] as List).whereType<Map>().toList()
         : const <Map>[];
-    final schema = snapshots.isEmpty || snapshots.first['schema'] is! List
+    final reportSnapshot = snapshots.isEmpty ? const <String, dynamic>{} : snapshots.first;
+    final schema = reportSnapshot['schema'] is! List
         ? const <Map<String, dynamic>>[]
-        : (snapshots.first['schema'] as List)
+        : (reportSnapshot['schema'] as List)
             .whereType<Map>()
             .map((field) => Map<String, dynamic>.from(field))
             .toList();
+    final positionCode = _text(cycle['position_code']).trim();
+    final roleFromCode = const {
+      'owner': 'صاحب المؤسسة',
+      'admin_followup': 'المدير التنفيذي',
+      'accountant': 'المحاسب',
+      'warehouse_keeper': 'أمين مخزن',
+      'warehouse_worker': 'عامل تحميل',
+    }[positionCode];
     return UnifiedTaskTableDraft(
       employee: _text(cycle['employee_name'], 'موظف'),
       employeeUserId: _text(cycle['employee_user_id']),
-      role: _lineValue(description, 'المسمى الوظيفي'),
+      role: _lineValue(description, 'المسمى الوظيفي').isNotEmpty
+          ? _lineValue(description, 'المسمى الوظيفي')
+          : roleFromCode ?? positionCode,
       branch: _text(cycle['branch_name']),
       branchId: _text(cycle['branch_id']).isEmpty ? null : _text(cycle['branch_id']),
       startDate: _lineValue(description, 'تاريخ بدء التطبيق'),
@@ -524,6 +618,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         for (final row in safeRows)
           if (schema.isNotEmpty) unifiedTaskReportKey(row): schema,
       },
+      reportTemplateId: _text(reportSnapshot['template_id']).isEmpty
+          ? null
+          : _text(reportSnapshot['template_id']),
+      reportVersionId: _text(reportSnapshot['version_id']).isEmpty
+          ? null
+          : _text(reportSnapshot['version_id']),
+      reportMode: 'general',
       reportRequired: cycle['report_required'] != false,
       priority: 'normal',
     );
@@ -533,15 +634,21 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final cycle = _approvedCycle;
     final organizationId = _organizationId;
     if (cycle == null || organizationId == null || draft.rows.isEmpty) return;
+    if (draft.reportRequired &&
+        (draft.reportTemplateId == null || draft.reportVersionId == null)) {
+      throw Exception('يجب اختيار قالب منشور من مصمم التقارير للتقرير الموحد.');
+    }
     final row = draft.rows.first;
     final title = 'الجدول الموحد - ${draft.role} · ${row.task}';
-    await _db.rpc('update_approved_task_cycle_next_issue', params: {
+    await _db.rpc('customize_approved_task_cycle_next_issue', params: {
       'p_cycle_id': cycle['id'],
       'p_title': title,
       'p_description': _descriptionForRow(draft, row),
       'p_expected_result': row.output,
       'p_priority': normalizeUnifiedTaskPriority(row.priority),
       'p_task_instructions': draft.instructions.join('، '),
+      'p_report_template_id': draft.reportTemplateId,
+      'p_report_version_id': draft.reportVersionId,
     });
     if (!mounted) return;
     setState(() => _hasUnsavedChanges = false);
@@ -1775,6 +1882,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                             if (!_hasUnsavedChanges && mounted)
                               setState(() => _hasUnsavedChanges = true);
                           },
+                          onRefreshReports: _reloadReportOptions,
                           approvedCycleCustomization: _approvedCycle != null,
                           initialReportMode: widget.initialReportMode,
                           initialEmployeeUserId: widget.employeeUserId,

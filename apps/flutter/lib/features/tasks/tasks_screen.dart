@@ -123,7 +123,6 @@ class _TasksScreenState extends State<TasksScreen>
   String _employeeFilter = 'all';
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
-  List<Map<String, dynamic>> _approvedConsolidatedReports = [];
   bool _cyclesLoading = false;
   bool _approvedCyclesLoaded = false;
   static const Map<String, String> _statusLabels = {
@@ -353,12 +352,6 @@ class _TasksScreenState extends State<TasksScreen>
       } catch (_) {
         // Keep the ledger usable if the optional grouping migration is not applied yet.
       }
-      final linkedReportTaskIds = _consolidatedReportByTask.values.toSet();
-      _approvedConsolidatedReports = rows.where((row) {
-        final reportTaskId = '${row['id'] ?? ''}';
-        return linkedReportTaskIds.contains(reportTaskId) &&
-            '${row['report_status'] ?? ''}' == 'approved';
-      }).toList();
       _showingCachedTasks = false;
       _hasLoadedOnce = true;
       if (mounted) {
@@ -573,15 +566,6 @@ class _TasksScreenState extends State<TasksScreen>
     return '$active|$issuedRank|$approvedAt|${cycle['id'] ?? ''}';
   }
 
-  String _employeeNameForUser(String userId, {String fallback = 'موظف'}) {
-    for (final employee in _employees) {
-      if ('${employee['user_id'] ?? ''}' != userId) continue;
-      final name = '${employee['display_name'] ?? ''}'.trim();
-      if (name.isNotEmpty) return name;
-    }
-    return fallback;
-  }
-
   void _selectSection(String view, {bool loadCycles = true}) {
     if (_view == view) return;
     setState(() => _view = view);
@@ -629,9 +613,10 @@ class _TasksScreenState extends State<TasksScreen>
 
   Future<void> _openApprovedCycleEditor(Map<String, dynamic> cycle) async {
     final employeeUserId = '${cycle['employee_user_id'] ?? ''}'.trim();
-    if (employeeUserId.isEmpty) return;
+    final cycleId = '${cycle['id'] ?? ''}'.trim();
+    if (employeeUserId.isEmpty || cycleId.isEmpty) return;
     await context.push(
-      '/admin/unified-tasks?employee=${Uri.encodeComponent(employeeUserId)}&customize=true',
+      '/admin/unified-tasks?employee=${Uri.encodeComponent(employeeUserId)}&cycle=${Uri.encodeComponent(cycleId)}&customize=true',
     );
     if (mounted) await _loadApprovedCycles(force: true);
   }
@@ -1470,9 +1455,7 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Widget _approvedCyclesCard() {
-    if (_cyclesLoading &&
-        _approvedCycles.isEmpty &&
-        _approvedConsolidatedReports.isEmpty) {
+    if (_cyclesLoading && _approvedCycles.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
@@ -1499,34 +1482,23 @@ class _TasksScreenState extends State<TasksScreen>
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
     }).toList();
-    final reports = _approvedConsolidatedReports.where((report) {
-      final employeeId = '${report['assigned_to'] ?? ''}';
-      final employee = _employeeNameForUser(employeeId, fallback: '');
-      final searchable =
-          '${report['title'] ?? ''} ${report['description'] ?? ''} $employee'
-              .toLowerCase();
-      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
-          (_priorityFilter == 'all' ||
-              _taskPriorityKey(report['priority']) == _priorityFilter) &&
-          (_statusFilter == 'all' || _statusFilter == 'approved') &&
-          (query.isEmpty || searchable.contains(query));
-    }).toList();
-    if (cycles.isEmpty && reports.isEmpty) {
+    if (cycles.isEmpty) {
       return const Card(
         child: Padding(
           padding: EdgeInsets.all(22),
           child: Text(
-            'لا توجد مهام أو تقارير موحدة معتمدة لهذا الموظف حاليًا.',
+            'لا توجد مهام أو تقارير معتمدة ضمن الدورات لهذا الموظف حاليًا.',
             textAlign: TextAlign.right,
           ),
         ),
       );
     }
     return Column(
-      children: [
-        ...cycles.map((cycle) {
+      children: cycles.map((cycle) {
         final active = cycle['active'] == true;
-        final title = '${cycle['title'] ?? 'مهمة'}'.trim();
+        final title = _isUnifiedGroupReportTask(cycle)
+            ? 'التقرير الموحد'
+            : '${cycle['title'] ?? 'مهمة'}'.trim();
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
         final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
         final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
@@ -1649,73 +1621,7 @@ class _TasksScreenState extends State<TasksScreen>
             ),
           ),
         );
-        }),
-        ...reports.map(_approvedConsolidatedReportCard),
-      ],
-    );
-  }
-
-  Widget _approvedConsolidatedReportCard(Map<String, dynamic> report) {
-    final reportTaskId = '${report['id'] ?? ''}';
-    final employeeId = '${report['assigned_to'] ?? ''}';
-    final employee = _employeeNameForUser(employeeId);
-    final coveredTaskCount = _consolidatedReportByTask.values
-        .where((linkedReportTaskId) => linkedReportTaskId == reportTaskId)
-        .length;
-    final approvedAt = _formatLedgerDate(
-      report['report_reviewed_at'] ?? report['updated_at'] ?? report['created_at'],
-    );
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Color(0xFFDCE2E8)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: reportTaskId.isEmpty ? null : () => _openLedgerDetails(reportTaskId),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            textDirection: TextDirection.rtl,
-            children: [
-              const Icon(Icons.description_outlined, color: AppColors.green),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'التقرير الموحد',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
-                      ),
-                    ),
-                    Text(
-                      'معتمد · يغطي $coveredTaskCount مهمة',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 11, color: AppColors.green),
-                    ),
-                    Text(
-                      'الموظف: $employee · آخر اعتماد: $approvedAt',
-                      textAlign: TextAlign.right,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 10, color: AppColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
-            ],
-          ),
-        ),
-      ),
+      }).toList(),
     );
   }
 

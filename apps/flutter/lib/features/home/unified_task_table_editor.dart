@@ -20,7 +20,7 @@ typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
 );
 
 class UnifiedTaskTableEditor extends StatefulWidget {
-  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.reportSchemaBuilder, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
+  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.reportSchemaBuilder, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
   final Future<void> Function(UnifiedTaskTableDraft draft) onSend;
   final Future<void> Function(UnifiedTaskTableDraft draft)? onSave;
   final UnifiedTaskTableDraft? initialDraft;
@@ -29,6 +29,7 @@ class UnifiedTaskTableEditor extends StatefulWidget {
   final List<UnifiedReportOption> reports;
   final List<Map<String, dynamic>> previousTasks;
   final VoidCallback? onChanged;
+  final Future<void> Function()? onRefreshReports;
   final AutomaticReportSchemaBuilder? reportSchemaBuilder;
   final bool approvedCycleCustomization;
   final String initialReportMode;
@@ -184,9 +185,27 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   @override
   void didUpdateWidget(covariant UnifiedTaskTableEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reports != widget.reports && _reportVersionId == null) {
+    if (oldWidget.reports != widget.reports) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _suggestReportForRole(_role.text);
+        if (!mounted) return;
+        final templateId = _reportTemplateId;
+        final matchingVersions = templateId == null
+            ? const <UnifiedReportOption>[]
+            : widget.reports
+                .where((item) => item.templateId == templateId)
+                .toList();
+        if (matchingVersions.isNotEmpty) {
+          final latest = matchingVersions.reduce((current, item) {
+            final currentNumber = int.tryParse(current.versionNumber) ?? 0;
+            final itemNumber = int.tryParse(item.versionNumber) ?? 0;
+            return itemNumber > currentNumber ? item : current;
+          });
+          if (_reportVersionId != latest.versionId) {
+            setState(() => _reportVersionId = latest.versionId);
+          }
+        } else if (_reportVersionId == null) {
+          _suggestReportForRole(_role.text);
+        }
       });
     }
   }
@@ -554,6 +573,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     });
   }
 
+  Future<void> _openReportDesigner() async {
+    await context.push('/admin/report-designer');
+    if (!mounted) return;
+    await widget.onRefreshReports?.call();
+  }
+
   List<UnifiedTaskRowData> _currentTaskRows() {
     final rows = _rows
         .where((row) => row.task.text.trim().isNotEmpty)
@@ -635,7 +660,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ),
               IconButton(
                 tooltip: 'فتح مصمم التقارير',
-                onPressed: () => context.push('/admin/report-designer'),
+                onPressed: _openReportDesigner,
                 icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
               ),
             ],
@@ -768,7 +793,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     spacing: 8,
                     children: [
                       TextButton.icon(onPressed: _previewSelectedReport, icon: const Icon(Icons.preview_outlined), label: const Text('اختبار القالب')),
-                      TextButton.icon(onPressed: () => context.push('/admin/report-designer'), icon: const Icon(Icons.add_circle_outline), label: const Text('تعديل وإضافة حقول')),
+                      TextButton.icon(onPressed: _openReportDesigner, icon: const Icon(Icons.add_circle_outline), label: const Text('تعديل وإضافة حقول')),
                     ],
                   ),
                 ],
