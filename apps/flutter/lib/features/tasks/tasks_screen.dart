@@ -90,6 +90,7 @@ class _TasksScreenState extends State<TasksScreen>
   bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
+  final Map<String, Map<String, dynamic>> _taskById = {};
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
   final Map<String, String> _consolidatedReportByTask = {};
@@ -316,6 +317,13 @@ class _TasksScreenState extends State<TasksScreen>
       // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
       final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
       _tasks = _deduplicateVisibleTasks(visibleRows);
+      _taskById
+        ..clear()
+        ..addEntries(
+          rows
+              .where((row) => '${row['id'] ?? ''}'.isNotEmpty)
+              .map((row) => MapEntry('${row['id']}', row)),
+        );
       _reportByTask
         ..clear()
         ..addEntries(
@@ -3190,6 +3198,8 @@ class _TasksScreenState extends State<TasksScreen>
           linkedTaskCount: entry.value.length,
         ),
     };
+    final taskDisplayBuckets = groupSimilarTaskRowsForDisplay(orderedMembers);
+    final parentTitleKey = taskNameGroupingKey(orderedMembers.first);
     final title = _taskTitlePreview(orderedMembers.first);
     final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
     final hasPending = statusCounts.containsKey('pending');
@@ -3251,33 +3261,22 @@ class _TasksScreenState extends State<TasksScreen>
                 child: Align(alignment: Alignment.centerRight, child: Text('التقرير الموحد', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
               ),
             for (final entry in unifiedReports.entries)
-              Container(
-                margin: const EdgeInsets.fromLTRB(10, 9, 10, 2),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: const Color(0xFFF2F7FA), borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    const Icon(Icons.description_outlined, color: AppColors.navy),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        'التقرير الموحد · يغطي ${unifiedReportCounts[entry.key] ?? entry.value.length} مهمة · الحالة: ${_reportStatusLabel(_reportByTask[entry.key]?['status'])}',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    TextButton(onPressed: () => _openLedgerDetails(entry.key), child: const Text('عرض التقرير الكامل')),
-                  ],
-                ),
+              _unifiedReportCard(
+                entry.key,
+                unifiedReportCounts[entry.key] ?? entry.value.length,
               ),
             if (hasIndependent)
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
                 child: Align(alignment: Alignment.centerRight, child: Text('التقارير المستقلة', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
               ),
-            for (final task in orderedMembers)
-              _ledgerGroupTaskEntry(task, showIndependentReport: hasIndependent),
+            for (final bucket in taskDisplayBuckets)
+              _ledgerGroupTaskBucketEntry(
+                bucket.tasks,
+                showIndependentReport: hasIndependent,
+                showTitle: taskNameGroupingKey(bucket.tasks.first).isEmpty ||
+                    taskNameGroupingKey(bucket.tasks.first) != parentTitleKey,
+              ),
             const SizedBox(height: 6),
           ],
         ],
@@ -3285,55 +3284,157 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Widget _ledgerGroupTaskEntry(
+  Widget _unifiedReportCard(String reportTaskId, int coveredTaskCount) {
+    final reportTask = _taskById[reportTaskId];
+    final report = _reportByTask[reportTaskId];
+    final taskStatus = reportTask == null
+        ? 'غير متاحة'
+        : _ledgerInstanceStatusLabel(reportTask);
+    final reportStatus = report == null
+        ? 'لم يُرسل بعد'
+        : _reportStatusLabel(report['status']);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 9, 10, 2),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F7FA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFD9E5EC)),
+      ),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          const Icon(Icons.description_outlined, color: AppColors.navy),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'التقرير الموحد',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                ),
+                Text('يغطي $coveredTaskCount مهمة', textAlign: TextAlign.right),
+                Text('حالة مهمة التقرير: $taskStatus', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                Text('حالة التقرير: $reportStatus', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => _openLedgerDetails(reportTaskId),
+            child: const Text('عرض التقرير'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ledgerGroupTaskBucketEntry(
+    List<Map<String, dynamic>> tasks, {
+    required bool showIndependentReport,
+    required bool showTitle,
+  }) {
+    final orderedTasks = [...tasks]..sort((a, b) {
+        final left = '${a['assigned_at'] ?? a['created_at'] ?? ''}';
+        final right = '${b['assigned_at'] ?? b['created_at'] ?? ''}';
+        return left.compareTo(right);
+      });
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFE5EAF0)),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showTitle)
+            Text(
+              _taskTitlePreview(orderedTasks.first),
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          if (orderedTasks.length > 1)
+            Text(
+              'عدد السجلات المتشابهة: ${orderedTasks.length}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+          for (final entry in orderedTasks.asMap().entries) ...[
+            if (entry.key > 0) const Divider(height: 12),
+            _ledgerTaskInstanceRow(
+              entry.value,
+              index: entry.key,
+              total: orderedTasks.length,
+              showIndependentReport: showIndependentReport,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ledgerTaskInstanceRow(
     Map<String, dynamic> task, {
+    required int index,
+    required int total,
     required bool showIndependentReport,
   }) {
     final taskId = '${task['id'] ?? ''}';
     final report = _reportByTask[taskId];
     final reportTaskId = _consolidatedReportByTask[taskId];
-    final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
     final status = _normalizedStatus(task);
     final isLate = status == 'late';
-    final eventAt = _formatLedgerDate(
-      isLate
-          ? task['due_at'] ?? task['updated_at']
-          : report?['reviewed_at'] ?? task['updated_at'],
-    );
-    final eventLabel = isLate ? 'موعد الاستحقاق' : 'تاريخ اعتماد المهمة';
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 7, 10, 0),
-      padding: const EdgeInsets.all(9),
-      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE5EAF0)), borderRadius: BorderRadius.circular(9)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(_taskTitlePreview(task), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text('تاريخ الإرسال: $sentAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-          Text('$eventLabel: $eventAt · الحالة: ${_taskStatusDisplayLabel(task)}', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: isLate ? const Color(0xFFB3261E) : AppColors.green)),
-          if (reportTaskId == null)
-            Text('التقرير: ${_reportStatusLabel(report?['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
-          Wrap(
-            alignment: WrapAlignment.start,
-            textDirection: TextDirection.rtl,
-            spacing: 6,
-            children: [
+    final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
+    final updatedAt = _formatLedgerDate(task['updated_at'] ?? task['created_at']);
+    final priority = _priorityLabels['${task['priority'] ?? ''}'] ?? 'عادية';
+    final statusLabel = _ledgerInstanceStatusLabel(task);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'السجل ${index + 1} · الحالة: $statusLabel · الأولوية: $priority',
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: isLate ? const Color(0xFFB3261E) : AppColors.green,
+          ),
+        ),
+        Text('تاريخ الإرسال: $sentAt · آخر تحديث: $updatedAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        Text('موعد المهمة: ${_formatLedgerDate(task['due_at'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        if (reportTaskId == null)
+          Text('التقرير: ${report == null ? 'لم يُرسل بعد' : _reportStatusLabel(report['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
+        Wrap(
+          alignment: WrapAlignment.start,
+          textDirection: TextDirection.rtl,
+          spacing: 6,
+          children: [
+            TextButton.icon(
+              onPressed: () => _openLedgerDetails(taskId),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(total > 1 ? 'عرض السجل ${index + 1}' : 'عرض المهمة'),
+            ),
+            if (showIndependentReport && report != null)
               TextButton.icon(
                 onPressed: () => _openLedgerDetails(taskId),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('عرض المهمة'),
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('عرض التقرير'),
               ),
-              if (showIndependentReport && report != null)
-                TextButton.icon(
-                  onPressed: () => _openLedgerDetails(taskId),
-                  icon: const Icon(Icons.description_outlined, size: 16),
-                  label: const Text('عرض التقرير'),
-                ),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
+  }
+
+  String _ledgerInstanceStatusLabel(Map<String, dynamic> task) {
+    if ('${task['status'] ?? ''}' == 'received' &&
+        _normalizedStatus(task) == 'pending') {
+      return 'مستلمة';
+    }
+    return _taskStatusDisplayLabel(task);
   }
 
   Widget _ledgerEntry(Map<String, dynamic> task) {

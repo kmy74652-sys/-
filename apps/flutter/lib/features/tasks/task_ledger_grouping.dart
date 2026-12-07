@@ -22,6 +22,25 @@ String taskNameGroupingKey(Map<String, dynamic> task) {
   return 'employee-task:$organizationId:$employeeId:$title';
 }
 
+List<TaskLedgerBucket> groupSimilarTaskRowsForDisplay(
+  List<Map<String, dynamic>> orderedTasks,
+) {
+  final fallbackGroupIds = <String, String>{};
+  for (final task in orderedTasks) {
+    final taskId = '${task['id'] ?? ''}';
+    final groupId = taskNameGroupingKey(task);
+    if (taskId.isNotEmpty && groupId.isNotEmpty) {
+      fallbackGroupIds[taskId] = groupId;
+    }
+  }
+  return groupTaskLedgerEntries(
+    orderedTasks,
+    const {},
+    groupSimilarTasks: true,
+    fallbackGroupIdByTask: fallbackGroupIds,
+  );
+}
+
 /// Groups tasks only when explicitly enabled and when they share a stable group
 /// identifier or a caller-provided normalized name key.
 List<TaskLedgerBucket> groupTaskLedgerEntries(

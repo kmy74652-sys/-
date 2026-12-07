@@ -102,6 +102,38 @@ void main() {
     expect(buckets[2].tasks.single['id'], 'different-name');
   });
 
+  test('shows similar task rows in one display bucket without dropping records', () {
+    final duplicateDisplayRows = [
+      {
+        'id': 'high-priority',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'تكليف عمال لترتيب وجرد المجموعة',
+        'status': 'new',
+        'priority': 'high',
+      },
+      {
+        'id': 'normal-priority',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'تكليف عمال لترتيب وجرد المجموعة',
+        'status': 'received',
+        'priority': 'normal',
+      },
+    ];
+
+    final buckets = groupSimilarTaskRowsForDisplay(duplicateDisplayRows);
+
+    expect(buckets, hasLength(1));
+    expect(buckets.single.tasks, hasLength(2));
+    expect(
+      buckets.single.tasks.map((task) => task['id']),
+      ['high-priority', 'normal-priority'],
+    );
+    expect(buckets.single.tasks.map((task) => task['status']), ['new', 'received']);
+    expect(buckets.single.tasks.map((task) => task['priority']), ['high', 'normal']);
+  });
+
   test('normalizes repeated names but keeps different organizations separate', () {
     final first = {
       'id': 'a',
