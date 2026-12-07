@@ -41,6 +41,10 @@ def main() -> None:
     table_editor = read("apps/flutter/lib/features/home/unified_task_table_editor.dart")
     admin_screen = read("apps/flutter/lib/features/admin/task_management_screen.dart")
     tasks_screen = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    employee_report_migration = read(
+        "supabase/migrations/20261207182500_aggregate_approved_employee_report_fields.sql"
+    )
+    employee_report_display = read("apps/flutter/lib/features/tasks/task_report_display.dart")
     router = read("apps/flutter/lib/core/router.dart")
 
     require(detail_migration, r"create or replace function public\.get_visible_task_details", "detail RPC")
@@ -76,21 +80,26 @@ def main() -> None:
     require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
     require(admin_screen, r"admin_delete_task", "legacy admin delete caller")
     require(admin_screen, r"admin_update_task", "legacy admin update caller")
-    require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,600}'عدد التقارير المستقلة: \$\{tasks\.length\}'", "one employee card collects independent reports")
-    require(tasks_screen, r"_openLedgerDetails\(taskId\)[\s\S]{0,80}'عرض التقرير'", "each report opens its original task record")
-    require(tasks_screen, r"get_visible_task_details[\s\S]{0,300}employeeReportFormsFromDetails", "employee cards load the original report snapshots and answers")
-    require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee cards render every independent report form")
-    require(tasks_screen, r"onExpansionChanged: \(expanded\) \{\s*if \(expanded\) _ensureEmployeeReportDetails\(\[task\]\);", "load one employee report only when its own row expands")
-    require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report detail fetch has a bounded timeout")
+    require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
+    employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
+    require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
+    require(tasks_screen, r"get_visible_approved_employee_report_fields[\s\S]{0,250}employeeReportFormsFromApprovedBatch", "employee card loads one approved report-fields bundle")
+    require(tasks_screen, r"employeeReportTaskIdChunks\(taskIds\)", "large employee histories are sent in bounded RPC batches")
+    require(employee_report_display, r"chunkSize = 50", "client batch size matches the RPC limit")
+    require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
+    require(tasks_screen, r"Printing\.sharePdf[\s\S]{0,250}employee-approved-reports", "employee can print the report-only bundle")
+    require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
+    require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
+    if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):
+        raise AssertionError("employee report card must show report fields without task details or task rows")
     require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
     require(tasks_screen, r"\.\.\._employeeReportSlivers\(reportGroups\)", "employee reports are integrated into the main scroll view")
-    require(tasks_screen, r"List<Widget> _employeeReportSlivers[\s\S]{0,900}SliverChildBuilderDelegate[\s\S]{0,900}_employeeReportTaskDetails\(task\)", "employee report rows are lazily built in SliverList")
     require(tasks_screen, r"final Set<String> _expandedEmployeeReportCards", "employee card expansion state is tracked without nested scrolling")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     if "ListView.builder" in employee_card or "shrinkWrap: true" in employee_card:
         raise AssertionError("employee report cards must not nest a shrink-wrapped scroll view")
     if re.search(r"for \(final task in tasks\) _employeeReportTaskDetails\(task\)", tasks_screen):
-        raise AssertionError("employee report rows must not be eagerly created")
+        raise AssertionError("employee report rows must not be recreated as task rows")
     if re.search(r"تقرير واحد لكل المهام|reportMode': 'general'", tasks_screen):
         raise AssertionError("task screen must not offer new unified report creation")
     if re.search(r"_openConsolidatedReportCreator|إنشاء تقرير موحد للمهام", admin_screen):
@@ -121,7 +130,12 @@ def main() -> None:
     if re.search(r"report_task_id[\s\S]{0,180}\.(delete|update)\(", tasks_screen):
         raise AssertionError("hiding unified reports must not mutate or delete their stored records")
     require(group_report_migration, r"(?i)insert into public\.task_report_collections", "unified report history and source-task links remain stored")
-    require(tasks_screen, r"_openLedgerDetails\(taskId\)[\s\S]{0,80}'عرض التقرير'", "each independent report still opens its original task record")
+    require(employee_report_migration, r"create or replace function public\.get_visible_approved_employee_report_fields", "approved report-only batch RPC")
+    require(employee_report_migration, r"public\.get_visible_task_details\(v_task_id\)", "batch RPC reuses per-task authorization")
+    require(employee_report_migration, r"report_row\.value ->> 'status' = 'approved'", "batch RPC returns approved reports only")
+    require(employee_report_migration, r"c\.report_task_id = v_task_id", "batch RPC excludes linked unified report tasks")
+    if re.search(r"'task_title'|'task_description'|'due_at'", employee_report_migration):
+        raise AssertionError("report-only RPC must not return task titles or task dates")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.

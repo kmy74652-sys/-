@@ -90,6 +90,97 @@ void main() {
     });
   });
 
+  group('approved employee report aggregation', () {
+    test('excludes a new task with no submitted report', () {
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {'status': 'new', 'report_flow': 'multi_form'},
+          null,
+        ),
+        isFalse,
+      );
+    });
+
+    test('chunks large histories at the RPC limit without dropping IDs', () {
+      final ids = List.generate(51, (index) => 'task-$index');
+      final chunks = employeeReportTaskIdChunks(ids);
+
+      expect(chunks.map((chunk) => chunk.length), [50, 1]);
+      expect(chunks.expand((chunk) => chunk).toList(), ids);
+    });
+
+    test('excludes returned reports even when the task is approved', () {
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {'status': 'completed_approved', 'report_flow': 'multi_form'},
+          {'status': 'returned'},
+        ),
+        isFalse,
+      );
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {'status': 'new', 'report_flow': 'multi_form'},
+          {'status': 'approved'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('includes only independently approved task reports', () {
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {'status': 'completed_approved', 'report_flow': 'multi_form'},
+          {'status': 'approved'},
+        ),
+        isTrue,
+      );
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {'status': 'completed_approved', 'report_flow': 'multi_form'},
+          {'status': 'approved'},
+          isUnifiedReportTask: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('combines report fields without requiring task metadata', () {
+      final forms = employeeReportFormsFromApprovedBatch([
+        {
+          'title': 'تقرير الزيارة',
+          'schema': [
+            {'key': 'result', 'label': 'النتيجة'},
+          ],
+          'values': {'result': 'مكتمل'},
+          'status': 'approved',
+          'submitted_at': '2026-12-07T10:00:00Z',
+        },
+        {
+          'title': 'تقرير الصيانة',
+          'schema': [
+            {'key': 'hours', 'label': 'الساعات'},
+          ],
+          'values': {'hours': 3},
+          'status': 'approved',
+        },
+        {
+          'title': 'لا يعرض',
+          'schema': [],
+          'values': {'secret': 'غير معتمد'},
+          'status': 'returned',
+        },
+      ]);
+
+      expect(forms, hasLength(2));
+      expect(forms[0].title, 'تقرير الزيارة');
+      expect(forms[0].schema.single['label'], 'النتيجة');
+      expect(forms[0].values, {'result': 'مكتمل'});
+      expect(forms[0].isDraft, isFalse);
+      expect(forms[1].title, 'تقرير الصيانة');
+      expect(forms[1].values, {'hours': 3});
+    });
+  });
+
   group('formatEmployeeReportValue', () {
     test('formats booleans and retains numeric values without bool casts', () {
       expect(formatEmployeeReportValue(true), 'نعم');

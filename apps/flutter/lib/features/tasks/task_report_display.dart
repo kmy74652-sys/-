@@ -35,6 +35,63 @@ List<Map<String, dynamic>> _mapList(dynamic value) {
   return value.whereType<Map>().map(_stringKeyedMap).toList();
 }
 
+/// True only when the task and its independent report are both approved.
+/// Unified-report tasks and unsubmitted/returned reports are never included.
+bool isApprovedIndependentEmployeeReportTask(
+  Map<String, dynamic> task,
+  Map<String, dynamic>? report, {
+  bool isUnifiedReportTask = false,
+}) {
+  if (report == null || isUnifiedReportTask) return false;
+  final taskStatus = '${task['status'] ?? ''}'.trim();
+  return '${task['report_flow'] ?? ''}'.trim() == 'multi_form' &&
+      const {'completed_approved', 'completed', 'approved'}
+          .contains(taskStatus) &&
+      '${report['status'] ?? ''}'.trim() == 'approved';
+}
+
+/// Splits large employee histories into batches accepted by the read-only RPC.
+List<List<String>> employeeReportTaskIdChunks(
+  List<String> taskIds, {
+  int chunkSize = 50,
+}) {
+  if (chunkSize <= 0) {
+    throw ArgumentError.value(chunkSize, 'chunkSize', 'must be positive');
+  }
+  final chunks = <List<String>>[];
+  for (var start = 0; start < taskIds.length; start += chunkSize) {
+    final candidateEnd = start + chunkSize;
+    final end = candidateEnd < taskIds.length ? candidateEnd : taskIds.length;
+    chunks.add(taskIds.sublist(start, end));
+  }
+  return chunks;
+}
+
+/// Parses the batch RPC response. Its rows deliberately contain report fields
+/// only; task IDs, titles, and task dates are not returned or displayed.
+List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
+  dynamic raw,
+) {
+  return _mapList(raw)
+      .where((row) => '${row['status'] ?? ''}'.trim() == 'approved')
+      .map((row) {
+    final rawSchema = row['schema'];
+    final schema = rawSchema is List
+        ? rawSchema.whereType<Map>().map(_stringKeyedMap).toList()
+        : <Map<String, dynamic>>[];
+    return EmployeeReportFormDetail(
+      snapshot: <String, dynamic>{'title': row['title']},
+      schema: schema,
+      values: _stringKeyedMap(row['values']),
+      status: 'approved',
+      submittedAt: row['submitted_at'] == null
+          ? null
+          : '${row['submitted_at']}',
+      isDraft: false,
+    );
+  }).toList();
+}
+
 /// Reads the immutable report-form snapshot and its latest submitted answers.
 /// The server response is untrusted JSON, so every shape/type is checked.
 List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {
