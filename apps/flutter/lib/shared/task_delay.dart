@@ -47,8 +47,10 @@ bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   return dueAt.isBefore(now ?? DateTime.now());
 }
 
-/// Workflow label for a task in the ledger. The ledger may opt into displaying
-/// an unrolled overdue task as late, independently of performance metrics.
+/// Workflow label for a task in the ledger. A rolled task's current workflow
+/// state is authoritative: after management reissues it, its historical
+/// rollover marker must not turn the new task back into a late task. The ledger
+/// may still display an unrolled overdue task as late independently of metrics.
 bool taskShouldDisplayAsLate(
   Map<String, dynamic> task, {
   DateTime? now,
@@ -60,7 +62,8 @@ bool taskShouldDisplayAsLate(
       .contains(status)) {
     return false;
   }
-  if (status == 'late' || taskRolloverCount(task) > 0) return true;
+  if (status == 'late') return true;
+  if (taskRolloverCount(task) > 0) return false;
   if (!includeOverdueBeforeRollover) return false;
 
   final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString());

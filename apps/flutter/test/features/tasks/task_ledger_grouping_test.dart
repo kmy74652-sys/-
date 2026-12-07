@@ -41,7 +41,7 @@ void main() {
     expect(buckets.map((bucket) => bucket.tasks.single['id']), ['a', 'b', 'c', 'd']);
   });
 
-  test('groups approved and late tasks with the same name for the same employee', () {
+  test('groups approved, late, and reissued new tasks with the same name', () {
     final repeatedTasks = [
       {
         'id': 'day-1',
@@ -56,6 +56,13 @@ void main() {
         'assigned_to': 'employee-1',
         'title': 'تنظيف   وترتيب المحل',
         'status': 'late',
+      },
+      {
+        'id': 'reissued-day-3',
+        'organization_id': 'org-1',
+        'assigned_to': 'employee-1',
+        'title': 'تنظيف وترتيب المحل',
+        'status': 'pending',
       },
       {
         'id': 'other-employee',
@@ -74,7 +81,7 @@ void main() {
     ];
     final fallbackIds = {
       for (final task in repeatedTasks)
-        if (task['status'] == 'approved' || task['status'] == 'late')
+        if (taskLedgerStatusCanGroup('${task['status']}'))
           '${task['id']}': taskNameGroupingKey(task),
     };
 
@@ -87,7 +94,10 @@ void main() {
 
     expect(buckets, hasLength(3));
     expect(buckets.first.groupId, 'employee-task:org-1:employee-1:تنظيف وترتيب المحل');
-    expect(buckets.first.tasks.map((task) => task['id']), ['day-1', 'day-2']);
+    expect(
+      buckets.first.tasks.map((task) => task['id']),
+      ['day-1', 'day-2', 'reissued-day-3'],
+    );
     expect(buckets[1].tasks.single['id'], 'other-employee');
     expect(buckets[2].tasks.single['id'], 'different-name');
   });

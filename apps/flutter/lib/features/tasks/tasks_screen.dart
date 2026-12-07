@@ -3081,7 +3081,7 @@ class _TasksScreenState extends State<TasksScreen>
     for (final task in ordered) {
       final taskId = '${task['id'] ?? ''}';
       final status = _normalizedStatus(task);
-      if (!{'approved', 'late'}.contains(status)) continue;
+      if (!taskLedgerStatusCanGroup(status)) continue;
 
       final reportTaskId = _consolidatedReportByTask[taskId];
       final cycleId = _cycleByTask[taskId];
@@ -3192,11 +3192,14 @@ class _TasksScreenState extends State<TasksScreen>
     };
     final title = _taskTitlePreview(orderedMembers.first);
     final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
+    final hasPending = statusCounts.containsKey('pending');
     final latestLabel = hasLate && hasApproved
         ? 'آخر تاريخ للمجموعة'
         : hasLate
             ? 'آخر استحقاق'
-            : 'آخر اعتماد';
+            : hasApproved && !hasPending
+                ? 'آخر اعتماد'
+                : 'آخر تحديث';
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

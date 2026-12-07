@@ -5,6 +5,9 @@ class TaskLedgerBucket {
   final String? groupId;
 }
 
+bool taskLedgerStatusCanGroup(String normalizedStatus) =>
+    const {'approved', 'late', 'pending'}.contains(normalizedStatus);
+
 /// Builds a stable display grouping key for repeated tasks belonging to the
 /// same employee and organization. Callers decide which statuses to group.
 String taskNameGroupingKey(Map<String, dynamic> task) {

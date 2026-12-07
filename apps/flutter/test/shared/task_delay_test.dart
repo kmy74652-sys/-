@@ -42,7 +42,7 @@ void main() {
     );
   });
 
-  test('a rollover marker keeps a task delayed after its deadline moves ahead', () {
+  test('rollover history does not override a reopened status', () {
     final task = {
       'id': 'same-task-id',
       'status': 'new',
@@ -51,9 +51,30 @@ void main() {
       'rollover_count': 2,
     };
     expect(taskCountsAsDelayed(task, now: now), isTrue);
-    expect(taskShouldDisplayAsLate(task), isTrue);
+    expect(taskShouldDisplayAsLate(task), isFalse);
+    expect(
+      taskShouldDisplayAsLate(task, includeOverdueBeforeRollover: true),
+      isFalse,
+    );
     // Metric is task-based, not rollover-event-based: this task contributes one.
     expect([task].where((item) => taskCountsAsDelayed(item, now: now)).length, 1);
+  });
+
+  test('reissued rolled task stays new until next rollover', () {
+    final task = {
+      'status': 'new',
+      'due_at': '2026-12-07T10:00:00Z',
+      'rollover_count': 1,
+    };
+    expect(taskCountsAsDelayed(task, now: now), isTrue);
+    expect(
+      taskShouldDisplayAsLate(
+        task,
+        now: now,
+        includeOverdueBeforeRollover: true,
+      ),
+      isFalse,
+    );
   });
 
   test('only rolled unified dispatches are routed to approved tasks', () {
