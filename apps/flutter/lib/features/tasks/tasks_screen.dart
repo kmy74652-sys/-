@@ -966,10 +966,7 @@ class _TasksScreenState extends State<TasksScreen>
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
-                return ListView(
-                  key: PageStorageKey<String>('tasks-$_view'),
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
-                  children: [
+                final headerChildren = <Widget>[
                     if (_refreshing) const LinearProgressIndicator(minHeight: 2),
                     if (_showingCachedTasks)
                       Card(
@@ -1205,10 +1202,60 @@ class _TasksScreenState extends State<TasksScreen>
                         ],
                       ],
                     ),
+];
+                if (_view == 'ledger') {
+                  return CustomScrollView(
+                    key: const PageStorageKey<String>('tasks-ledger'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        sliver: SliverList(
+                          delegate: SliverChildListDelegate(
+                            headerChildren,
+                            addAutomaticKeepAlives: false,
+                          ),
+                        ),
+                      ),
+                      ..._taskLedgerSlivers(visibleTasks),
+                      if (_tasks.isEmpty)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 72),
+                            child: Center(child: Text('لا توجد مهام متاحة حاليًا')),
+                          ),
+                        )
+                      else if (visibleTasks.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 44),
+                            child: Column(
+                              children: [
+                                const Icon(Icons.filter_alt_off, size: 34, color: AppColors.muted),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'لا توجد مهام تطابق البحث والمرشحات',
+                                  textAlign: TextAlign.center,
+                                ),
+                                TextButton(
+                                  onPressed: _resetFilters,
+                                  child: const Text('عرض جميع المهام'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                    ],
+                  );
+                }
+                return ListView(
+                  key: PageStorageKey<String>('tasks-$_view'),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+                  children: [
+                    ...headerChildren,
                     if (_view == 'approved_cycles')
                       _approvedCyclesCard()
-                    else if (_view == 'ledger')
-                      _taskLedger(visibleTasks)
                     else if (visibleTasks.isNotEmpty)
                       _officialTableCard(visibleTasks),
                     if (_view != 'approved_cycles' && _tasks.isEmpty)
@@ -3029,63 +3076,91 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Widget _taskLedger(List<Map<String, dynamic>> tasks) {
+  List<Widget> _taskLedgerSlivers(List<Map<String, dynamic>> tasks) {
     final ordered = [...tasks]
       ..sort((a, b) {
         final left = '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
         final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
         return _ledgerOrder == 'oldest' ? left.compareTo(right) : right.compareTo(left);
       });
-    if (ordered.isEmpty) {
-      return Column(
-        children: [
-          if (_canFilterEmployees) ..._employeeReportCards(),
-          const Padding(
+    final buckets = _ledgerBuckets(ordered);
+    final reportGroups = _canFilterEmployees
+        ? _employeeReportGroups()
+        : <MapEntry<String, List<Map<String, dynamic>>>>[];
+
+    return [
+      if (ordered.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+            child: DropdownButtonFormField<String>(
+              value: _ledgerOrder,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'ترتيب السجل',
+                prefixIcon: const Icon(Icons.sort_rounded, size: 20),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
+                ),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'oldest', child: Text('الأقدم أولًا')),
+                DropdownMenuItem(value: 'latest', child: Text('الأحدث تحديثًا أولًا')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _ledgerOrder = value);
+              },
+            ),
+          ),
+        ),
+      if (buckets.isNotEmpty)
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final bucket = buckets[index];
+              final key = bucket.groupId ?? 'task:${bucket.tasks.single['id'] ?? index}';
+              return KeyedSubtree(
+                key: ValueKey('ledger-entry-$key'),
+                child: bucket.groupId == null
+                    ? _ledgerEntry(bucket.tasks.single)
+                    : _ledgerGroupEntry(bucket.groupId!, bucket.tasks),
+              );
+            },
+            childCount: buckets.length,
+          ),
+        ),
+      if (reportGroups.isNotEmpty)
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final group = reportGroups[index];
+              return KeyedSubtree(
+                key: ValueKey('employee-report-card-${group.key}'),
+                child: _employeeReportCard(group.key, group.value),
+              );
+            },
+            childCount: reportGroups.length,
+          ),
+        ),
+      if (ordered.isEmpty)
+        const SliverToBoxAdapter(
+          child: Padding(
             padding: EdgeInsets.all(28),
             child: Center(
               child: Text('لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.'),
             ),
           ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-          child: DropdownButtonFormField<String>(
-            value: _ledgerOrder,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'ترتيب السجل',
-              prefixIcon: const Icon(Icons.sort_rounded, size: 20),
-              isDense: true,
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'oldest', child: Text('الأقدم أولًا')),
-              DropdownMenuItem(value: 'latest', child: Text('الأحدث تحديثًا أولًا')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _ledgerOrder = value);
-            },
-          ),
         ),
-        ..._ledgerEntries(ordered),
-        if (_canFilterEmployees) ..._employeeReportCards(),
-        const SizedBox(height: 6),
-      ],
-    );
+      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+    ];
   }
 
-  List<Widget> _employeeReportCards() {
+  List<MapEntry<String, List<Map<String, dynamic>>>> _employeeReportGroups() {
     final query = _search.trim().toLowerCase();
     final reportsByEmployee = <String, List<Map<String, dynamic>>>{};
     for (final task in _tasks) {
@@ -3113,7 +3188,7 @@ class _TasksScreenState extends State<TasksScreen>
         final right = '${b['due_at'] ?? b['created_at'] ?? ''}';
         return left.compareTo(right);
       });
-      return _employeeReportCard(employeeId, employeeTasks);
+      return MapEntry(employeeId, employeeTasks);
     }).toList();
   }
 
@@ -3400,13 +3475,24 @@ class _TasksScreenState extends State<TasksScreen>
         ),
         children: [
           const Divider(height: 1),
-          for (final task in tasks) _employeeReportTaskDetails(task),
+          ListView.builder(
+            key: PageStorageKey<String>('employee-report-tasks-$employeeId'),
+            shrinkWrap: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: tasks.length,
+            itemBuilder: (context, index) =>
+                _employeeReportTaskDetails(tasks[index]),
+          ),
         ],
       ),
     );
   }
 
-  List<Widget> _ledgerEntries(List<Map<String, dynamic>> ordered) {
+  List<TaskLedgerBucket> _ledgerBuckets(
+    List<Map<String, dynamic>> ordered,
+  ) {
     final groupingIdByTask = <String, String>{};
     final fallbackGroupIdByTask = <String, String>{};
     for (final task in ordered) {
@@ -3426,18 +3512,12 @@ class _TasksScreenState extends State<TasksScreen>
         fallbackGroupIdByTask[taskId] = titleGroupId;
       }
     }
-    final buckets = groupTaskLedgerEntries(
+    return groupTaskLedgerEntries(
       ordered,
       groupingIdByTask,
       groupSimilarTasks: _view == 'ledger',
       fallbackGroupIdByTask: fallbackGroupIdByTask,
     );
-    return buckets.map((bucket) {
-      final groupId = bucket.groupId;
-      return groupId == null
-          ? _ledgerEntry(bucket.tasks.single)
-          : _ledgerGroupEntry(groupId, bucket.tasks);
-    }).toList();
   }
 
   Future<void> _openLedgerDetails(String taskId) async {

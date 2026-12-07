@@ -82,6 +82,13 @@ def main() -> None:
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee cards render every independent report form")
     require(tasks_screen, r"onExpansionChanged: \(expanded\) \{\s*if \(expanded\) _ensureEmployeeReportDetails\(\[task\]\);", "load one employee report only when its own row expands")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report detail fetch has a bounded timeout")
+    require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
+    require(tasks_screen, r"if \(reportGroups\.isNotEmpty\)\s*SliverList\([\s\S]{0,600}SliverChildBuilderDelegate[\s\S]{0,600}_employeeReportCard\(group\.key, group\.value\)", "employee report cards are built lazily by SliverList")
+    require(tasks_screen, r"ListView\.builder\([\s\S]{0,400}itemCount: tasks\.length[\s\S]{0,200}_employeeReportTaskDetails\(tasks\[index\]\)", "employee report task rows use a lazy ListView.builder")
+    if re.search(r"for \(final task in tasks\) _employeeReportTaskDetails\(task\)", tasks_screen):
+        raise AssertionError("employee report rows must not be eagerly created")
+    if re.search(r"List<Widget> _employeeReportCards\(|List<Widget> _ledgerEntries\(", tasks_screen):
+        raise AssertionError("employee report and ledger entry widget lists must be lazy")
     if re.search(r"تقرير واحد لكل المهام|reportMode': 'general'", tasks_screen):
         raise AssertionError("task screen must not offer new unified report creation")
     if re.search(r"_openConsolidatedReportCreator|إنشاء تقرير موحد للمهام", admin_screen):
