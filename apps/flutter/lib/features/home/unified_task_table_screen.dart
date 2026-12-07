@@ -1551,7 +1551,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           'p_template_id': null,
           'p_assigned_to': userId,
         };
-        final createdTask = await _createUnifiedTask(
+        await _createUnifiedTask(
           commonParams: commonParams,
           dispatchKey: dispatchKey,
           reportRequired: reportRequired,
