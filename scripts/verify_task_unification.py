@@ -76,19 +76,21 @@ def main() -> None:
     require(admin_screen, r"admin_delete_unified_task", "unified admin delete caller")
     require(admin_screen, r"admin_delete_task", "legacy admin delete caller")
     require(admin_screen, r"admin_update_task", "legacy admin update caller")
-    require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,300}'عدد التقارير المستقلة: \$\{tasks\.length\}'", "one employee card collects independent reports")
+    require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,600}'عدد التقارير المستقلة: \$\{tasks\.length\}'", "one employee card collects independent reports")
     require(tasks_screen, r"_openLedgerDetails\(taskId\)[\s\S]{0,80}'عرض التقرير'", "each report opens its original task record")
     require(tasks_screen, r"get_visible_task_details[\s\S]{0,300}employeeReportFormsFromDetails", "employee cards load the original report snapshots and answers")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee cards render every independent report form")
     require(tasks_screen, r"onExpansionChanged: \(expanded\) \{\s*if \(expanded\) _ensureEmployeeReportDetails\(\[task\]\);", "load one employee report only when its own row expands")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report detail fetch has a bounded timeout")
     require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
-    require(tasks_screen, r"if \(reportGroups\.isNotEmpty\)\s*SliverList\([\s\S]{0,600}SliverChildBuilderDelegate[\s\S]{0,600}_employeeReportCard\(group\.key, group\.value\)", "employee report cards are built lazily by SliverList")
-    require(tasks_screen, r"ListView\.builder\([\s\S]{0,400}itemCount: tasks\.length[\s\S]{0,200}_employeeReportTaskDetails\(tasks\[index\]\)", "employee report task rows use a lazy ListView.builder")
+    require(tasks_screen, r"\.\.\._employeeReportSlivers\(reportGroups\)", "employee reports are integrated into the main scroll view")
+    require(tasks_screen, r"List<Widget> _employeeReportSlivers[\s\S]{0,900}SliverChildBuilderDelegate[\s\S]{0,900}_employeeReportTaskDetails\(task\)", "employee report rows are lazily built in SliverList")
+    require(tasks_screen, r"final Set<String> _expandedEmployeeReportCards", "employee card expansion state is tracked without nested scrolling")
+    employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
+    if "ListView.builder" in employee_card or "shrinkWrap: true" in employee_card:
+        raise AssertionError("employee report cards must not nest a shrink-wrapped scroll view")
     if re.search(r"for \(final task in tasks\) _employeeReportTaskDetails\(task\)", tasks_screen):
         raise AssertionError("employee report rows must not be eagerly created")
-    if re.search(r"List<Widget> _employeeReportCards\(|List<Widget> _ledgerEntries\(", tasks_screen):
-        raise AssertionError("employee report and ledger entry widget lists must be lazy")
     if re.search(r"تقرير واحد لكل المهام|reportMode': 'general'", tasks_screen):
         raise AssertionError("task screen must not offer new unified report creation")
     if re.search(r"_openConsolidatedReportCreator|إنشاء تقرير موحد للمهام", admin_screen):

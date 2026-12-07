@@ -97,6 +97,7 @@ class _TasksScreenState extends State<TasksScreen>
   final Map<String, String> _consolidatedReportByTask = {};
   final Map<String, Future<List<EmployeeReportFormDetail>>>
       _employeeReportDetailsByTask = {};
+  final Set<String> _expandedEmployeeReportCards = {};
   final Set<String> _expandedLedgerGroups = {};
   final Set<String> _expandedRolledUnifiedTaskGroups = {};
   bool _showingCachedTasks = false;
@@ -3134,19 +3135,7 @@ class _TasksScreenState extends State<TasksScreen>
             childCount: buckets.length,
           ),
         ),
-      if (reportGroups.isNotEmpty)
-        SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final group = reportGroups[index];
-              return KeyedSubtree(
-                key: ValueKey('employee-report-card-${group.key}'),
-                child: _employeeReportCard(group.key, group.value),
-              );
-            },
-            childCount: reportGroups.length,
-          ),
-        ),
+      ..._employeeReportSlivers(reportGroups),
       if (ordered.isEmpty)
         const SliverToBoxAdapter(
           child: Padding(
@@ -3158,6 +3147,45 @@ class _TasksScreenState extends State<TasksScreen>
         ),
       const SliverToBoxAdapter(child: SizedBox(height: 6)),
     ];
+  }
+
+  List<Widget> _employeeReportSlivers(
+    List<MapEntry<String, List<Map<String, dynamic>>>> reportGroups,
+  ) {
+    return reportGroups.map((group) {
+      final employeeId = group.key;
+      final tasks = group.value;
+      final expanded = _expandedEmployeeReportCards.contains(employeeId);
+      return SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            if (index == 0) {
+              return KeyedSubtree(
+                key: ValueKey('employee-report-card-$employeeId'),
+                child: _employeeReportCard(
+                  employeeId,
+                  tasks,
+                  expanded: expanded,
+                ),
+              );
+            }
+            if (index == 1) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Divider(height: 1),
+              );
+            }
+            final task = tasks[index - 2];
+            final taskId = '${task['id'] ?? index}';
+            return KeyedSubtree(
+              key: ValueKey('employee-report-task-$taskId'),
+              child: _employeeReportTaskDetails(task),
+            );
+          },
+          childCount: expanded ? tasks.length + 2 : 1,
+        ),
+      );
+    }).toList();
   }
 
   List<MapEntry<String, List<Map<String, dynamic>>>> _employeeReportGroups() {
@@ -3452,8 +3480,9 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _employeeReportCard(
     String employeeId,
-    List<Map<String, dynamic>> tasks,
-  ) {
+    List<Map<String, dynamic>> tasks, {
+    required bool expanded,
+  }) {
     final name = _employeeName(employeeId);
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
@@ -3462,30 +3491,51 @@ class _TasksScreenState extends State<TasksScreen>
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: Color(0xFFD9E5EC)),
       ),
-      child: ExpansionTile(
-        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
-        title: Text(
-          'تقارير الموظف: $name',
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-        ),
-        subtitle: Text(
-          'عدد التقارير المستقلة: ${tasks.length}',
-          textAlign: TextAlign.right,
-        ),
-        children: [
-          const Divider(height: 1),
-          ListView.builder(
-            key: PageStorageKey<String>('employee-report-tasks-$employeeId'),
-            shrinkWrap: true,
-            primary: false,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            itemCount: tasks.length,
-            itemBuilder: (context, index) =>
-                _employeeReportTaskDetails(tasks[index]),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          setState(() {
+            if (expanded) {
+              _expandedEmployeeReportCards.remove(employeeId);
+            } else {
+              _expandedEmployeeReportCards.add(employeeId);
+            }
+          });
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              const Icon(Icons.description_outlined, color: AppColors.navy),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'تقارير الموظف: $name',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'عدد التقارير المستقلة: ${tasks.length}',
+                      textAlign: TextAlign.right,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                color: AppColors.navy,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
