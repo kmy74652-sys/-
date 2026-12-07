@@ -88,7 +88,7 @@ class _AdminScreenState extends State<AdminScreen> {
           'لا تملك صلاحية الوصول إلى لوحة الإدارة (tasks.manage).',
         );
       // The task list and counters use the canonical server-side task source.
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         db.rpc(
           'list_visible_tasks',
           params: {
