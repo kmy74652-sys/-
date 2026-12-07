@@ -173,6 +173,7 @@ class ReportPdfTheme {
     String? department,
     String? period,
     String? createdAt,
+    List<List<String>>? metadataOverride,
   }) => officialHeader(
     title,
     employee: employee,
@@ -182,6 +183,7 @@ class ReportPdfTheme {
     department: department,
     period: period,
     createdAt: createdAt,
+    metadataOverride: metadataOverride,
   );
 
   pw.Widget officialHeader(
@@ -195,17 +197,18 @@ class ReportPdfTheme {
     String? createdAt,
     String? arabicOrganization,
     String? englishOrganization,
+    List<List<String>>? metadataOverride,
   }) {
     final organization = reportPdfSafeText(arabicOrganization ?? settings.reportCompanyName);
     final englishName = reportPdfSafeText(englishOrganization ?? settings.reportEnglishCompanyName);
-    final metadata = <List<String>>[
+    final metadata = (metadataOverride ?? <List<String>>[
       ['القسم', department ?? settings.reportBranchName],
       ['الموظف', employee ?? ''],
       ['الفرع', branch ?? ''],
       ['الحالة', status ?? ''],
       ['التاريخ', createdAt ?? (settings.reportShowExportDate ? DateTime.now().toLocal().toString().split('.').first : '')],
       ['الفترة', period ?? ''],
-    ].where((item) => item[1].trim().isNotEmpty).toList();
+    ]).where((item) => item.length >= 2 && item[1].trim().isNotEmpty).toList();
     final metadataRows = <pw.TableRow>[];
     for (var index = 0; index < metadata.length; index += 2) {
       final right = metadata[index];

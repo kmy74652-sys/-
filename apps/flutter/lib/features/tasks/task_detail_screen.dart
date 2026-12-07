@@ -1697,8 +1697,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             final normalFields = <pw.Widget>[];
             final reportDate = DateTime.tryParse(dateValue ?? '')?.toLocal() ??
                 DateTime.now();
+            final employeeName = '${_task?['employee_name'] ?? ''}'.trim();
             final widgets = <pw.Widget>[
-              reportTheme.header('التقرير الموحد', status: status),
+              reportTheme.header(
+                'التقرير الموحد',
+                metadataOverride: [
+                  ['التاريخ', formatArabicDateTime(reportDate)],
+                  ['اسم الموظف', employeeName],
+                ],
+              ),
               pw.SizedBox(height: 8),
               pw.Container(
                 padding: const pw.EdgeInsets.fromLTRB(11, 9, 11, 8),
@@ -1748,6 +1755,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   ],
                 ),
               ),
+              pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(
+                    color: ReportPdfTheme.officialBorder,
+                    width: .45,
+                  ),
+                ),
+                child: _pdfSnapshotMetaCell('المهمة', title),
+              ),
               pw.Table(
                 border: pw.TableBorder.all(
                   color: ReportPdfTheme.officialBorder,
@@ -1758,13 +1774,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   1: pw.FlexColumnWidth(1),
                 },
                 children: [
-                  pw.TableRow(children: [
-                    _pdfSnapshotMetaCell(
-                      'التاريخ',
-                      formatArabicDateTime(reportDate),
-                    ),
-                    _pdfSnapshotMetaCell('المهمة', title),
-                  ]),
                   pw.TableRow(children: [
                     _pdfSnapshotMetaCell('الحالة', status),
                     _pdfSnapshotMetaCell('النموذج', reportTitle),
