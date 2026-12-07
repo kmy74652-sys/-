@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../home/unified_task_table_editor.dart';
+import '../tasks/task_report_display.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
@@ -65,7 +66,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       v == null ? fallback : v.toString();
 
   bool _isConsolidatedReportTask(Map<String, dynamic> task) =>
-      _consolidatedReportTaskIds.contains(_s(task['id']));
+      isConsolidatedReportTaskRecord(
+        task,
+        linkedReportTaskIds: _consolidatedReportTaskIds,
+      );
 
   bool _isUnifiedTask(Map<String, dynamic> task) {
     if (_isConsolidatedReportTask(task)) return false;
@@ -284,24 +288,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
             .limit(500),
       ]);
       if (!mounted) return;
-      final taskRows = _rows(results[0]);
-      final taskIds = taskRows.map((task) => _s(task['id'])).where((id) => id.isNotEmpty).toList();
-      final reportRows = taskIds.isEmpty
-          ? <Map<String, dynamic>>[]
-          : _rows(await _db
-                .from('task_reports')
-                .select('id,task_id,report_form_snapshot_id,status,submitted_at,reviewed_at,review_note,updated_at')
-                .inFilter('task_id', taskIds)
-                .order('updated_at', ascending: false)
-                .limit(500));
-      final draftRows = taskIds.isEmpty
-          ? <Map<String, dynamic>>[]
-          : _rows(await _db
-                .from('task_report_drafts')
-                .select('task_id,updated_at')
-                .inFilter('task_id', taskIds)
-                .order('updated_at', ascending: false)
-                .limit(500));
+      final rawTaskRows = _rows(results[0]);
       final consolidatedTaskIds = <String>{};
       final consolidatedReportTaskIds = <String>{};
       try {
@@ -323,6 +310,34 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       } catch (_) {
         // Preserve basic task management if the optional consolidation migration is unavailable.
       }
+      final taskRows = rawTaskRows
+          .where(
+            (task) => !isConsolidatedReportTaskRecord(
+              task,
+              linkedReportTaskIds: consolidatedReportTaskIds,
+            ),
+          )
+          .toList();
+      final taskIds = taskRows
+          .map((task) => _s(task['id']))
+          .where((id) => id.isNotEmpty)
+          .toList();
+      final reportRows = taskIds.isEmpty
+          ? <Map<String, dynamic>>[]
+          : _rows(await _db
+                .from('task_reports')
+                .select('id,task_id,report_form_snapshot_id,status,submitted_at,reviewed_at,review_note,updated_at')
+                .inFilter('task_id', taskIds)
+                .order('updated_at', ascending: false)
+                .limit(500));
+      final draftRows = taskIds.isEmpty
+          ? <Map<String, dynamic>>[]
+          : _rows(await _db
+                .from('task_report_drafts')
+                .select('task_id,updated_at')
+                .inFilter('task_id', taskIds)
+                .order('updated_at', ascending: false)
+                .limit(500));
       final reports = <String, Map<String, dynamic>>{};
       for (final report in reportRows) {
         final taskId = _s(report['task_id']);
@@ -448,10 +463,15 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _s(task['assigned_to']) == _employeeFilter;
     final priorityMatches = _priorityFilter == 'all' ||
         _s(task['priority'], 'normal') == _priorityFilter;
-    return taskMatches && reportMatches && employeeMatches && priorityMatches;
+    return !_isConsolidatedReportTask(task) &&
+        taskMatches &&
+        reportMatches &&
+        employeeMatches &&
+        priorityMatches;
   }).toList();
 
-  List<Map<String, dynamic>> get _managedTasks => _tasks;
+  List<Map<String, dynamic>> get _managedTasks =>
+      _tasks.where((task) => !_isConsolidatedReportTask(task)).toList();
 
   Widget _compactFilterDropdown({
     required String label,
@@ -1180,7 +1200,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                               .toList(),
                         ),
                 ),
-                if (_tasks.isNotEmpty)
+                if (_managedTasks.isNotEmpty)
                   SectionCard(
                     title: 'مراجعة واعتماد التقارير',
                     child: Wrap(

@@ -91,6 +91,31 @@ void main() {
   });
 
   group('approved employee report aggregation', () {
+    test('identifies consolidated report rows without hiding ordinary tasks', () {
+      expect(
+        isConsolidatedReportTaskRecord({
+          'id': 'report-1',
+          'title': 'أي عنوان',
+        }, linkedReportTaskIds: {'report-1'}),
+        isTrue,
+      );
+      expect(
+        isConsolidatedReportTaskRecord({
+          'id': 'report-2',
+          'title': 'التقرير الموحد لمهام عامل تحميل',
+        }),
+        isTrue,
+      );
+      expect(
+        isConsolidatedReportTaskRecord({
+          'id': 'task-1',
+          'title': 'الجدول الموحد - تحميل',
+          'description': 'الجدول الموحد الرسمي: تحميل',
+        }),
+        isFalse,
+      );
+    });
+
     test('excludes a new task with no submitted report', () {
       expect(
         isApprovedIndependentEmployeeReportTask(

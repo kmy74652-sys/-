@@ -35,6 +35,20 @@ List<Map<String, dynamic>> _mapList(dynamic value) {
   return value.whereType<Map>().map(_stringKeyedMap).toList();
 }
 
+/// Identifies a consolidated report record so task UIs can hide it without
+/// deleting or mutating its historical database row.
+bool isConsolidatedReportTaskRecord(
+  Map<String, dynamic> task, {
+  Set<String> linkedReportTaskIds = const <String>{},
+}) {
+  final taskId = '${task['id'] ?? ''}'.trim();
+  final title = '${task['title'] ?? ''}'.trim();
+  final description = '${task['description'] ?? ''}'.trim();
+  return (taskId.isNotEmpty && linkedReportTaskIds.contains(taskId)) ||
+      title.startsWith('التقرير الموحد لمهام') ||
+      description.contains('تقرير واحد موحد يغطي جميع مهام الجدول للموظف.');
+}
+
 /// True only when the task and its independent report are both approved.
 /// Unified-report tasks and unsubmitted/returned reports are never included.
 bool isApprovedIndependentEmployeeReportTask(
