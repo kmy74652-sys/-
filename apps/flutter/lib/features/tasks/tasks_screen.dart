@@ -13,7 +13,6 @@ import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
 import '../../shared/task_delay.dart';
 import 'task_ledger_grouping.dart';
-import 'task_report_coverage.dart';
 import 'task_report_display.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
