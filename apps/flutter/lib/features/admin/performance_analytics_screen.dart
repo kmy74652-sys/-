@@ -626,6 +626,7 @@ class _PerformanceAnalyticsScreenState
   String _dateOnly(DateTime value) =>
       '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
 
+  // ignore: unused_element
   Widget _reportStatusCard() {
     final items = <(String, String, Color)>[
       ('submitted', 'بانتظار المراجعة', Colors.orange),
@@ -923,6 +924,7 @@ class _PerformanceAnalyticsScreenState
     ),
   );
 
+  // ignore: unused_element
   Widget _branchCards() => SectionCard(
     title: 'الفروع',
     child: _branches.isEmpty
@@ -964,6 +966,7 @@ class _PerformanceAnalyticsScreenState
           ),
   );
 
+  // ignore: unused_element
   Widget _employeeSection() => SectionCard(
     title: 'الموظفون',
     child: Column(
