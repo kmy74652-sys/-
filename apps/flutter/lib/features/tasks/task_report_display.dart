@@ -99,6 +99,9 @@ String formatEmployeeReportValue(dynamic value) {
 }
 
 dynamic _stripBinaryPayload(dynamic value) {
+  if (value is String && _looksLikeBinaryPayload(value)) {
+    return 'مرفق محفوظ (تم إخفاء البيانات الثنائية)';
+  }
   if (value is Map) {
     const hiddenPayloadKeys = <String>{
       'base64',
@@ -128,5 +131,16 @@ bool _isHiddenPayload(
   if (normalizedKey != 'data' || value is! String || value.length < 256) {
     return false;
   }
-  return RegExp(r'^[A-Za-z0-9+/=\s]+$').hasMatch(value);
+  return _looksLikeBinaryPayload(value);
+}
+
+bool _looksLikeBinaryPayload(String value) {
+  final normalized = value.trim();
+  if (normalized.length < 256) return false;
+  if (normalized.toLowerCase().startsWith('data:') &&
+      normalized.toLowerCase().contains(';base64,')) {
+    return true;
+  }
+  return normalized.length >= 4096 &&
+      RegExp(r'^[A-Za-z0-9+/=\s]+$').hasMatch(normalized);
 }

@@ -112,11 +112,15 @@ void main() {
       final display = formatEmployeeReportValue({
         'file_name': 'صورة.jpg',
         'path': 'reports/photo.jpg',
-        'data': List.filled(100, 'QUJD').join(),
+        'data': List.filled(2000, 'QUJD').join(),
       });
       expect(display, contains('صورة.jpg'));
       expect(display, contains('reports/photo.jpg'));
       expect(display, isNot(contains('QUJD')));
+      final inlineImage = formatEmployeeReportValue(
+        'data:image/png;base64,${List.filled(100, 'QUJD').join()}',
+      );
+      expect(inlineImage, contains('مرفق محفوظ'));
     });
   });
 }

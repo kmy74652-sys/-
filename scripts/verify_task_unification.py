@@ -80,6 +80,8 @@ def main() -> None:
     require(tasks_screen, r"_openLedgerDetails\(taskId\)[\s\S]{0,80}'عرض التقرير'", "each report opens its original task record")
     require(tasks_screen, r"get_visible_task_details[\s\S]{0,300}employeeReportFormsFromDetails", "employee cards load the original report snapshots and answers")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee cards render every independent report form")
+    require(tasks_screen, r"onExpansionChanged: \(expanded\) \{\s*if \(expanded\) _ensureEmployeeReportDetails\(\[task\]\);", "load one employee report only when its own row expands")
+    require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report detail fetch has a bounded timeout")
     if re.search(r"تقرير واحد لكل المهام|reportMode': 'general'", tasks_screen):
         raise AssertionError("task screen must not offer new unified report creation")
     if re.search(r"_openConsolidatedReportCreator|إنشاء تقرير موحد للمهام", admin_screen):

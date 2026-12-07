@@ -3146,10 +3146,12 @@ class _TasksScreenState extends State<TasksScreen>
   Future<List<EmployeeReportFormDetail>> _loadEmployeeReportDetails(
     String taskId,
   ) async {
-    final raw = await Supabase.instance.client.rpc(
-      'get_visible_task_details',
-      params: {'p_task_id': taskId},
-    );
+    final raw = await Supabase.instance.client
+        .rpc(
+          'get_visible_task_details',
+          params: {'p_task_id': taskId},
+        )
+        .timeout(const Duration(seconds: 25));
     if (raw is! Map || raw['task'] is! Map) {
       throw StateError('تعذرت قراءة تفاصيل التقرير للمهمة $taskId');
     }
@@ -3268,16 +3270,19 @@ class _TasksScreenState extends State<TasksScreen>
         : _reportStatusLabel(report['status']);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FBFA),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE0E8E5)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
+      child: ExpansionTile(
+        key: ValueKey('employee-report-$taskId'),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+        onExpansionChanged: (expanded) {
+          if (expanded) _ensureEmployeeReportDetails([task]);
+        },
+        title: Text(
             _taskTitlePreview(task),
             textAlign: TextAlign.right,
             style: const TextStyle(
@@ -3285,15 +3290,15 @@ class _TasksScreenState extends State<TasksScreen>
               color: AppColors.navy,
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
+        subtitle: Text(
             'موعد المهمة: ${_formatLedgerDate(task['due_at'])} · حالة التقرير: $status${report?['submitted_at'] == null ? '' : ' · الإرسال: ${_formatLedgerDate(report?['submitted_at'])}'}',
             textAlign: TextAlign.right,
             style: const TextStyle(fontSize: 11, color: AppColors.muted),
           ),
+        children: [
           if (future == null)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
+              padding: EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 'جارٍ تحميل حقول التقرير وإجاباته…',
                 textAlign: TextAlign.right,
@@ -3383,9 +3388,6 @@ class _TasksScreenState extends State<TasksScreen>
         side: const BorderSide(color: Color(0xFFD9E5EC)),
       ),
       child: ExpansionTile(
-        onExpansionChanged: (expanded) {
-          if (expanded) _ensureEmployeeReportDetails(tasks);
-        },
         leading: const Icon(Icons.description_outlined, color: AppColors.navy),
         title: Text(
           'تقارير الموظف: $name',
