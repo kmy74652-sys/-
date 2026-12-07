@@ -91,10 +91,8 @@ class _TasksScreenState extends State<TasksScreen>
   bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
-  final Map<String, Map<String, dynamic>> _taskById = {};
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
-  final Map<String, String> _consolidatedReportByTask = {};
   final Map<String, Future<List<EmployeeReportFormDetail>>>
       _employeeReportDetailsByTask = {};
   final Set<String> _expandedEmployeeReportCards = {};
@@ -316,23 +314,21 @@ class _TasksScreenState extends State<TasksScreen>
         rows.addAll(pageRows);
         if (pageRows.length < 500) break;
       }
-      // التقارير القديمة التي أُنشئت قبل فصل مصمم التقارير كانت تُحفظ
-      // كسجلات داخل tasks. لا نعرضها كمهمات، مع إبقاء السجلات في القاعدة
-      // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
-      final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
+      // تقارير المهام المخزنة كسجلات داخل tasks لا تُعرض هنا؛ تبقى سجلاتها
+      // وروابطها وتقاريرها التاريخية محفوظة في قاعدة البيانات دون تعديل.
+      final visibleRows = rows
+          .where((task) =>
+              !_isStandaloneReportTask(task) &&
+              !_isUnifiedGroupReportTask(task))
+          .toList();
       _tasks = _deduplicateVisibleTasks(visibleRows);
-      _taskById
-        ..clear()
-        ..addEntries(
-          rows
-              .where((row) => '${row['id'] ?? ''}'.isNotEmpty)
-              .map((row) => MapEntry('${row['id']}', row)),
-        );
       _reportByTask
         ..clear()
         ..addEntries(
           rows
-              .where((row) => row['report_id'] != null)
+              .where((row) =>
+                  row['report_id'] != null &&
+                  !_isUnifiedGroupReportTask(row))
               .map(
                 (row) => MapEntry(
                   '${row['id'] ?? ''}',
@@ -349,7 +345,6 @@ class _TasksScreenState extends State<TasksScreen>
               .where((entry) => entry.key.isNotEmpty),
         );
       _cycleByTask.clear();
-      _consolidatedReportByTask.clear();
       try {
         final links = await client.rpc(
           'list_visible_task_ledger_groups',
@@ -358,10 +353,8 @@ class _TasksScreenState extends State<TasksScreen>
         for (final row in (links as List).whereType<Map>()) {
           final taskId = '${row['task_id'] ?? ''}';
           final cycleId = '${row['cycle_id'] ?? ''}';
-          final reportTaskId = '${row['consolidated_report_task_id'] ?? ''}';
           if (taskId.isEmpty) continue;
           if (cycleId.isNotEmpty) _cycleByTask[taskId] = cycleId;
-          if (reportTaskId.isNotEmpty) _consolidatedReportByTask[taskId] = reportTaskId;
         }
       } catch (_) {
         // Keep the ledger usable if the optional grouping migration is not applied yet.
@@ -532,7 +525,11 @@ class _TasksScreenState extends State<TasksScreen>
       final raw = await Supabase.instance.client.rpc('list_approved_task_cycles');
       final rows = raw is List
           ? _deduplicateApprovedCycles(
-              raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(),
+              raw
+                  .whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .where((row) => !_isUnifiedGroupReportTask(row))
+                  .toList(),
             )
           : <Map<String, dynamic>>[];
       if (mounted) {
@@ -721,6 +718,7 @@ class _TasksScreenState extends State<TasksScreen>
     final query = _search.trim().toLowerCase();
     final now = DateTime.now();
     return _tasks.where((task) {
+      if (_isUnifiedGroupReportTask(task)) return false;
       // المهمة المعتمدة أصبحت سجلًا تاريخيًا بعد إنشاء دورة الإعادة؛
       // تُعرض في تبويب الدورات/السجل ولا تُكرر داخل المهام الحالية.
       if (_view == 'tasks' && _normalizedStatus(task) == 'approved') {
@@ -2122,6 +2120,7 @@ class _TasksScreenState extends State<TasksScreen>
   Widget _approvedCyclesCard() {
     final query = _search.trim().toLowerCase();
     final rolledTasks = _tasks.where((task) {
+      if (_isUnifiedGroupReportTask(task)) return false;
       if (!taskIsOpenRolledUnifiedScheduleDispatch(task)) return false;
       final employeeId = '${task['assigned_to'] ?? ''}';
       final employee = _employeeNameForTask(task);
@@ -2155,6 +2154,7 @@ class _TasksScreenState extends State<TasksScreen>
       );
     }
     final cycles = _approvedCycles.where((cycle) {
+      if (_isUnifiedGroupReportTask(cycle)) return false;
       final employeeId = '${cycle['employee_user_id'] ?? ''}';
       final title = '${cycle['title'] ?? ''}';
       final description = '${cycle['description'] ?? ''}';
@@ -2202,9 +2202,7 @@ class _TasksScreenState extends State<TasksScreen>
         ],
         ...cycles.map((cycle) {
         final active = cycle['active'] == true;
-        final title = _isUnifiedGroupReportTask(cycle)
-            ? 'التقرير الموحد'
-            : '${cycle['title'] ?? 'مهمة'}'.trim();
+        final title = '${cycle['title'] ?? 'مهمة'}'.trim();
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
         final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
         final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
@@ -2890,16 +2888,8 @@ class _TasksScreenState extends State<TasksScreen>
         }
       }
     }
-    final unifiedReportIds = tasks
-        .map((task) => _consolidatedReportByTask['${task['id'] ?? ''}'])
-        .whereType<String>()
-        .toSet();
-    final unifiedReportTaskCount = _consolidatedReportByTask.values
-        .where(unifiedReportIds.contains)
-        .length;
-    final reportSummary = unifiedReportIds.isEmpty
-        ? 'التقرير اليومي: ${tasks.any((task) => task['report_required'] == true) ? 'نموذج جاهز مطلوب' : 'غير محدد'}'
-        : 'التقرير الموحد: يغطي $unifiedReportTaskCount مهمة · عدد التقارير: ${unifiedReportIds.length}';
+    final reportSummary =
+        'التقارير المستقلة: ${tasks.where((task) => task['report_required'] == true).length}';
     return Card(
       color: const Color(0xFFF8FBFA),
       margin: const EdgeInsets.only(bottom: 10),
@@ -3193,7 +3183,7 @@ class _TasksScreenState extends State<TasksScreen>
     final reportsByEmployee = <String, List<Map<String, dynamic>>>{};
     for (final task in _tasks) {
       final taskId = '${task['id'] ?? ''}';
-      if (taskId.isEmpty || _consolidatedReportByTask[taskId] != null) continue;
+      if (taskId.isEmpty || _isUnifiedGroupReportTask(task)) continue;
       if (task['report_required'] != true && _reportByTask[taskId] == null) {
         continue;
       }
@@ -3550,11 +3540,8 @@ class _TasksScreenState extends State<TasksScreen>
       final status = _normalizedStatus(task);
       if (!taskLedgerStatusCanGroup(status)) continue;
 
-      final reportTaskId = _consolidatedReportByTask[taskId];
       final cycleId = _cycleByTask[taskId];
-      if (reportTaskId != null) {
-        groupingIdByTask[taskId] = 'report:$reportTaskId';
-      } else if (cycleId != null) {
+      if (cycleId != null) {
         groupingIdByTask[taskId] = 'cycle:$cycleId';
       }
       final titleGroupId = taskNameGroupingKey(task);
@@ -3602,19 +3589,6 @@ class _TasksScreenState extends State<TasksScreen>
       final status = _normalizedStatus(task);
       return '${report?['reviewed_at'] ?? (status == 'late' ? task['due_at'] : null) ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'] ?? ''}';
     }).toList()..sort();
-    final unifiedReports = <String, Set<String>>{};
-    for (final task in members) {
-      final taskId = '${task['id'] ?? ''}';
-      final reportTaskId = _consolidatedReportByTask[taskId];
-      if (reportTaskId != null) {
-        unifiedReports.putIfAbsent(reportTaskId, () => <String>{}).add(taskId);
-      }
-    }
-    final hasUnified = unifiedReports.isNotEmpty;
-    final reportDescriptionsById = {
-      for (final task in _tasks)
-        '${task['id'] ?? ''}': '${task['description'] ?? ''}',
-    };
     final employeeIds = members
         .map((task) => '${task['assigned_to'] ?? ''}'.trim())
         .where((id) => id.isNotEmpty)
@@ -3631,13 +3605,6 @@ class _TasksScreenState extends State<TasksScreen>
                 );
                 return '${employee?['display_name'] ?? employee?['employee_no'] ?? 'موظف'}';
               })();
-    final unifiedReportCounts = {
-      for (final entry in unifiedReports.entries)
-        entry.key: consolidatedReportCoveredTaskCount(
-          description: reportDescriptionsById[entry.key] ?? '',
-          linkedTaskCount: entry.value.length,
-        ),
-    };
     final taskDisplayBuckets = groupSimilarTaskRowsForDisplay(orderedMembers);
     final parentTitleKey = taskNameGroupingKey(orderedMembers.first);
     final title = _taskTitlePreview(orderedMembers.first);
@@ -3709,59 +3676,7 @@ class _TasksScreenState extends State<TasksScreen>
             ],
           ),
         ),
-        if (hasUnified)
-          for (final entry in unifiedReports.entries)
-            _unifiedReportCard(
-              entry.key,
-              unifiedReportCounts[entry.key] ?? entry.value.length,
-            ),
       ],
-    );
-  }
-
-  Widget _unifiedReportCard(String reportTaskId, int coveredTaskCount) {
-    final reportTask = _taskById[reportTaskId];
-    final report = _reportByTask[reportTaskId];
-    final taskStatus = reportTask == null
-        ? 'غير متاحة'
-        : _ledgerInstanceStatusLabel(reportTask);
-    final reportStatus = report == null
-        ? 'لم يُرسل بعد'
-        : _reportStatusLabel(report['status']);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 9, 10, 2),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2F7FA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFD9E5EC)),
-      ),
-      child: Row(
-        textDirection: TextDirection.rtl,
-        children: [
-          const Icon(Icons.description_outlined, color: AppColors.navy),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'التقرير الموحد',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-                Text('يغطي $coveredTaskCount مهمة', textAlign: TextAlign.right),
-                Text('حالة مهمة التقرير: $taskStatus', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                Text('حالة التقرير: $reportStatus', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => _openLedgerDetails(reportTaskId),
-            child: const Text('عرض التقرير'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -3861,15 +3776,6 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _ledgerEntry(Map<String, dynamic> task) {
     final report = _reportByTask['${task['id']}'];
-    final isUnifiedReport = _isUnifiedGroupReportTask(task);
-    final reportTaskId = '${task['id'] ?? ''}';
-    final linkedTaskCount = _consolidatedReportByTask.values
-        .where((linkedReportTaskId) => linkedReportTaskId == reportTaskId)
-        .length;
-    final coveredTaskCount = consolidatedReportCoveredTaskCount(
-      description: '${task['description'] ?? ''}',
-      linkedTaskCount: linkedTaskCount,
-    );
     final dueAt = task['due_at'];
     final createdAt = task['created_at'];
     final updatedAt = task['updated_at'];
@@ -3880,9 +3786,7 @@ class _TasksScreenState extends State<TasksScreen>
         (parsedCreatedAt == null ||
             !parsedUpdatedAt.isAtSameMomentAs(parsedCreatedAt)) &&
         (parsedDueAt == null || !parsedUpdatedAt.isAtSameMomentAs(parsedDueAt));
-    final dateLabel = parsedDueAt != null
-        ? (isUnifiedReport ? 'موعد استحقاق التقرير' : 'موعد الاستحقاق')
-        : 'تاريخ الإنشاء';
+    final dateLabel = parsedDueAt != null ? 'موعد الاستحقاق' : 'تاريخ الإنشاء';
     final dateValue = _formatLedgerDate(parsedDueAt != null ? dueAt : createdAt);
     return InkWell(
       onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
@@ -3898,7 +3802,7 @@ class _TasksScreenState extends State<TasksScreen>
           textDirection: TextDirection.rtl,
           children: [
             Icon(
-              isUnifiedReport ? Icons.description_outlined : Icons.receipt_long_outlined,
+              Icons.receipt_long_outlined,
               color: AppColors.green,
             ),
             const SizedBox(width: 8),
@@ -3907,7 +3811,7 @@ class _TasksScreenState extends State<TasksScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isUnifiedReport ? 'التقرير الموحد' : _taskTitlePreview(task),
+                    _taskTitlePreview(task),
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
                   ),
@@ -3924,9 +3828,7 @@ class _TasksScreenState extends State<TasksScreen>
                       style: const TextStyle(fontSize: 11, color: AppColors.muted),
                     ),
                   Text(
-                    isUnifiedReport
-                        ? 'يغطي $coveredTaskCount مهمة · حالة التقرير: ${_reportStatusLabel(report?['status'])}'
-                        : 'المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}',
+                    'المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}',
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontSize: 12),
                   ),

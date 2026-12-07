@@ -97,9 +97,6 @@ def main() -> None:
         raise AssertionError("task management must not offer new unified report creation")
     require(table_editor, r"widget\.initialEmployeeUserId != null[\s\S]*?matches\.first\.name", "task creation preselects employee from originating task screen")
     require(tasks_screen, r"bool _isUnifiedGroupReportTask\([\s\S]{0,300}تقرير واحد موحد يغطي جميع مهام الجدول للموظف", "unified group report identification")
-    require(tasks_screen, r"isUnifiedReport \? 'التقرير الموحد'", "ledger labels unified report distinctly")
-    require(tasks_screen, r"يغطي \$coveredTaskCount مهمة · حالة التقرير:", "ledger shows unified report coverage and status")
-    require(tasks_screen, r"final reportSummary = unifiedReportIds\.isEmpty[\s\S]{0,300}التقرير الموحد:", "task table describes linked group report instead of daily report")
     require(table_screen, r"context\.push\('/admin/tasks\?status=all'\)", "task management button opens the unified task list")
     require(admin_screen, r"List<Map<String, dynamic>> get _visibleTasks => _tasks\.where", "single task list includes general and unified tasks")
     require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks => _tasks", "single task summary includes every task")
@@ -114,6 +111,17 @@ def main() -> None:
     require(router, r"path: '/admin/tasks',[\s\S]{0,500}initialTaskFilter: state\.uri\.queryParameters\['status'\] \?\? 'all'", "canonical task route includes every status and type")
     require(router, r"path: '/admin/task-management',[\s\S]{0,250}redirect:[\s\S]{0,250}Uri\(path: '/admin/tasks'", "legacy management route redirects to canonical task page")
     require(router, r"path: '/admin/unified-task-management',[\s\S]{0,180}redirect:[\s\S]{0,100}'/admin/tasks\?status=all'", "unified management route redirects to the same task page")
+
+    require(tasks_screen, r"final visibleRows = rows[\s\S]{0,250}!_isUnifiedGroupReportTask\(task\)", "unified report task records are excluded from task screen data")
+    require(tasks_screen, r"\.where\(\(row\) => !_isUnifiedGroupReportTask\(row\)\)[\s\S]{0,200}_approvedCycles = rows;", "approved task cycles exclude report records without deleting source cycles")
+    require(tasks_screen, r"if \(_isUnifiedGroupReportTask\(task\)\) return false", "cached unified report records are filtered from all task tabs")
+    require(tasks_screen, r"if \(_isUnifiedGroupReportTask\(cycle\)\) return false", "unified report cycles are filtered from approved tasks")
+    if re.search(r"['\"]التقرير الموحد['\"]|_unifiedReportCard|يغطي \$coveredTaskCount|_consolidatedReportByTask|consolidated_report_task_id", tasks_screen):
+        raise AssertionError("unified report labels, cards, and link data must not appear in TasksScreen")
+    if re.search(r"report_task_id[\s\S]{0,180}\.(delete|update)\(", tasks_screen):
+        raise AssertionError("hiding unified reports must not mutate or delete their stored records")
+    require(group_report_migration, r"(?i)insert into public\.task_report_collections", "unified report history and source-task links remain stored")
+    require(tasks_screen, r"_openLedgerDetails\(taskId\)[\s\S]{0,80}'عرض التقرير'", "each independent report still opens its original task record")
 
     # The migrated task screens may retain compatibility reads for duplicate
     # detection, but must not directly mutate the tasks source table.
