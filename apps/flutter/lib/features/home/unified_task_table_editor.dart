@@ -74,7 +74,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     AppCustomizer.instance.load();
     _startDate.text = _formatDate(DateTime.now());
     _applyInitialDraft(widget.initialDraft);
-    if (widget.initialReportMode == 'general') _reportMode = 'general';
+    if (widget.initialReportMode == 'general') {
+      _reportMode = _reportTemplateId != null && _reportVersionId != null
+          ? 'ready'
+          : 'auto';
+    }
     if (_employee.text.trim().isEmpty && widget.initialEmployeeUserId != null) {
       final matches = widget.employees
           .where((item) => item.userId == widget.initialEmployeeUserId);
@@ -98,13 +102,17 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     _secondPeriod.text = draft.secondPeriod;
     _reportTemplateId = draft.reportTemplateId;
     _reportVersionId = draft.reportVersionId;
-    _reportMode = draft.reportMode != 'auto'
-        ? draft.reportMode
-        : !draft.reportRequired
-            ? 'none'
-            : draft.reportVersionId != null
-                ? 'ready'
-                : 'auto';
+    _reportMode = draft.reportMode == 'general'
+        ? (draft.reportTemplateId != null && draft.reportVersionId != null
+            ? 'ready'
+            : 'auto')
+        : draft.reportMode != 'auto'
+            ? draft.reportMode
+            : !draft.reportRequired
+                ? 'none'
+                : draft.reportVersionId != null
+                    ? 'ready'
+                    : 'auto';
     _customReportSchemas
       ..clear()
       ..addAll(draft.reportSchemasByTask.map(
@@ -670,11 +678,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
                 : _reportMode,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'تقرير المهمة', isDense: true),
+            decoration: const InputDecoration(labelText: 'التقرير المستقل لكل مهمة', isDense: true),
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
-              const DropdownMenuItem(value: 'general', child: Text('تقرير موحّد واحد لكل مهام الموظف')),
               if (widget.reports.isEmpty)
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
@@ -688,8 +695,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 setState(() { _reportMode = 'none'; _reportVersionId = null; _reportTemplateId = null; });
               } else if (value == 'auto') {
                 setState(() { _reportMode = 'auto'; _reportVersionId = null; _reportTemplateId = null; });
-              } else if (value == 'general') {
-                setState(() { _reportMode = 'general'; _reportVersionId = null; _reportTemplateId = null; });
               } else if (value.startsWith('ready:')) {
                 final versionId = value.substring('ready:'.length);
                 final item = widget.reports.firstWhere((item) => item.versionId == versionId);
@@ -701,10 +706,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           Text(
             _reportMode == 'none'
                 ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
-                : _reportMode == 'general'
-                    ? 'سيُنشئ النظام تقريرًا موحّدًا واحدًا لجميع مهام الجدول باستخدام القالب الذي تختاره أدناه.'
                 : _reportMode == 'ready'
-                    ? 'هذا القالب مستقل لكل مهمة. لإرسال تقرير واحد يغطي كل المهام، اختر «تقرير موحّد واحد لكل مهام الموظف» ثم حدّد قالبه أدناه.'
+                    ? 'سيُنشأ نموذج مستقل لهذه المهمة، وتبقى كل إجابة مرتبطة بسجل المهمة نفسه.'
                     : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
             textAlign: TextAlign.right,
             style: const TextStyle(color: Colors.black54),
@@ -1634,9 +1637,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       }
       if (mounted) setState(() => _sent = true);
       if (mounted) {
-        final successMessage = _reportMode == 'general'
-            ? 'تم إرسال المهام المرتبطة بتقرير موحد واحد للموظف.'
-            : 'تم حفظ الجدول الموحد وإرساله للموظف بنجاح.';
+        const successMessage = 'تم حفظ الجدول الموحد وإرساله للموظف بنجاح.';
         messenger.showSnackBar(SnackBar(content: Text(successMessage, textAlign: TextAlign.right)));
       }
     } catch (error) {

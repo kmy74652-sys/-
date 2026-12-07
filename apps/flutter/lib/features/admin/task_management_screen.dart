@@ -780,22 +780,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     }
   }
 
-  Future<void> _openConsolidatedReportCreator() async {
-    if (_busy) return;
-    final queryParameters = <String, String>{'reportMode': 'general'};
-    if (_employeeFilter != 'all' &&
-        _employees.any((employee) => _s(employee['user_id']) == _employeeFilter)) {
-      queryParameters['employee'] = _employeeFilter;
-    }
-    await context.push(
-      Uri(
-        path: '/admin/unified-tasks',
-        queryParameters: queryParameters,
-      ).toString(),
-    );
-    if (mounted) await _load();
-  }
-
   Future<void> _deleteTask(Map<String, dynamic> task) async {
     final taskId = _s(task['id']);
     if (taskId.isEmpty || _orgId == null || _busy) return;
@@ -1086,12 +1070,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 ),
                 SectionCard(
                   title: 'المهام المرسلة (${_visibleTasks.length} من ${_managedTasks.length})',
-                  trailing: IconButton(
-                    tooltip: 'إنشاء تقرير موحد للمهام',
-                    onPressed: _busy ? null : _openConsolidatedReportCreator,
-                    icon: const Icon(Icons.library_add_outlined),
-                    visualDensity: VisualDensity.compact,
-                  ),
                   child: _visibleTasks.isEmpty
                       ? const Text('لا توجد مهام مطابقة للفلاتر المحددة.', textAlign: TextAlign.right)
                       : Column(

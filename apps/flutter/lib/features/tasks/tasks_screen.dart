@@ -2654,12 +2654,6 @@ class _TasksScreenState extends State<TasksScreen>
                 subtitle: const Text('إنشاء مهمة مستقلة للموظف', textAlign: TextAlign.right),
                 onTap: () => Navigator.of(sheetContext).pop('task'),
               ),
-              ListTile(
-                leading: const Icon(Icons.library_books_outlined),
-                title: const Text('تقرير واحد لكل المهام', textAlign: TextAlign.right),
-                subtitle: const Text('تجميع عدة مهام في تقرير واحد يعبئه الموظف مرة واحدة', textAlign: TextAlign.right),
-                onTap: () => Navigator.of(sheetContext).pop('consolidated'),
-              ),
               const SizedBox(height: 8),
             ],
           ),
@@ -2669,10 +2663,7 @@ class _TasksScreenState extends State<TasksScreen>
     if (!mounted || action == null) return;
     final route = Uri(
       path: '/admin/unified-tasks',
-      queryParameters: {
-        'employee': _employeeFilter,
-        if (action == 'consolidated') 'reportMode': 'general',
-      },
+      queryParameters: {'employee': _employeeFilter},
     ).toString();
     await context.push(route);
     if (mounted) await _load();
@@ -3043,9 +3034,16 @@ class _TasksScreenState extends State<TasksScreen>
         return _ledgerOrder == 'oldest' ? left.compareTo(right) : right.compareTo(left);
       });
     if (ordered.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(28),
-        child: Center(child: Text('لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.')),
+      return Column(
+        children: [
+          if (_canFilterEmployees) ..._employeeReportCards(),
+          const Padding(
+            padding: EdgeInsets.all(28),
+            child: Center(
+              child: Text('لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.'),
+            ),
+          ),
+        ],
       );
     }
     return Column(
@@ -3078,8 +3076,113 @@ class _TasksScreenState extends State<TasksScreen>
           ),
         ),
         ..._ledgerEntries(ordered),
+        if (_canFilterEmployees) ..._employeeReportCards(),
         const SizedBox(height: 6),
       ],
+    );
+  }
+
+  List<Widget> _employeeReportCards() {
+    final query = _search.trim().toLowerCase();
+    final reportsByEmployee = <String, List<Map<String, dynamic>>>{};
+    for (final task in _tasks) {
+      final taskId = '${task['id'] ?? ''}';
+      if (taskId.isEmpty || _consolidatedReportByTask[taskId] != null) continue;
+      if (task['report_required'] != true && _reportByTask[taskId] == null) {
+        continue;
+      }
+      final employeeId = '${task['assigned_to'] ?? ''}'.trim();
+      if (employeeId.isEmpty ||
+          (_employeeFilter != 'all' && employeeId != _employeeFilter)) {
+        continue;
+      }
+      final searchable = '${task['title'] ?? ''} ${task['description'] ?? ''}'
+          .toLowerCase();
+      if (query.isNotEmpty && !searchable.contains(query)) continue;
+      reportsByEmployee.putIfAbsent(employeeId, () => []).add(task);
+    }
+    final employeeIds = reportsByEmployee.keys.toList()
+      ..sort((a, b) => _employeeName(a).compareTo(_employeeName(b)));
+    return employeeIds.map((employeeId) {
+      final employeeTasks = reportsByEmployee[employeeId]!;
+      employeeTasks.sort((a, b) {
+        final left = '${a['due_at'] ?? a['created_at'] ?? ''}';
+        final right = '${b['due_at'] ?? b['created_at'] ?? ''}';
+        return left.compareTo(right);
+      });
+      return _employeeReportCard(employeeId, employeeTasks);
+    }).toList();
+  }
+
+  String _employeeName(String employeeId) {
+    final employee = _employees.cast<Map<String, dynamic>?>().firstWhere(
+      (row) => '${row?['user_id'] ?? ''}' == employeeId,
+      orElse: () => null,
+    );
+    final task = _tasks.cast<Map<String, dynamic>?>().firstWhere(
+      (row) => '${row?['assigned_to'] ?? ''}' == employeeId,
+      orElse: () => null,
+    );
+    return '${employee?['display_name'] ?? employee?['employee_no'] ?? task?['employee_name'] ?? task?['display_name'] ?? 'موظف'}';
+  }
+
+  Widget _employeeReportCard(
+    String employeeId,
+    List<Map<String, dynamic>> tasks,
+  ) {
+    final name = _employeeName(employeeId);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+      color: const Color(0xFFF2F7FA),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFFD9E5EC)),
+      ),
+      child: ExpansionTile(
+        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+        title: Text(
+          'تقارير الموظف: $name',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+        ),
+        subtitle: Text(
+          'عدد التقارير المستقلة: ${tasks.length}',
+          textAlign: TextAlign.right,
+        ),
+        children: [
+          const Divider(height: 1),
+          for (final task in tasks)
+            Builder(
+              builder: (context) {
+                final taskId = '${task['id'] ?? ''}';
+                final report = _reportByTask[taskId];
+                final status = report == null
+                    ? 'لم يُرسل بعد'
+                    : _reportStatusLabel(report['status']);
+                final sentAt = report?['submitted_at'];
+                return ListTile(
+                  dense: true,
+                  title: Text(
+                    _taskTitlePreview(task),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    'موعد المهمة: ${_formatLedgerDate(task['due_at'])} · الحالة: $status${sentAt == null ? '' : ' · الإرسال: ${_formatLedgerDate(sentAt)}'}',
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _openLedgerDetails(taskId),
+                    child: Text(report == null ? 'فتح المهمة' : 'عرض التقرير'),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -3157,20 +3260,7 @@ class _TasksScreenState extends State<TasksScreen>
         unifiedReports.putIfAbsent(reportTaskId, () => <String>{}).add(taskId);
       }
     }
-    final independentTasks = members.where((task) {
-      final taskId = '${task['id'] ?? ''}';
-      return _reportByTask[taskId] != null;
-    }).toList();
-    final reportCount = unifiedReports.length + independentTasks.length;
     final hasUnified = unifiedReports.isNotEmpty;
-    final hasIndependent = independentTasks.isNotEmpty;
-    final reportType = hasUnified && hasIndependent
-        ? 'موحد ومستقل'
-        : hasUnified
-            ? 'موحد'
-            : hasIndependent
-                ? 'مستقل'
-                : 'لا توجد تقارير';
     final reportDescriptionsById = {
       for (final task in _tasks)
         '${task['id'] ?? ''}': '${task['description'] ?? ''}',
@@ -3246,7 +3336,7 @@ class _TasksScreenState extends State<TasksScreen>
                             if (employeeLabel.isNotEmpty)
                               Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                             const SizedBox(height: 4),
-                            Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                            Text('عدد المهام: ${members.length}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                             Text('الحالة: $statusSummary · $latestLabel: $latestApproval', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hasLate ? const Color(0xFFB3261E) : AppColors.green)),
                           ],
                         ),
@@ -3258,15 +3348,9 @@ class _TasksScreenState extends State<TasksScreen>
               ),
               if (expanded) ...[
                 const Divider(height: 1),
-                if (hasIndependent)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
-                    child: Align(alignment: Alignment.centerRight, child: Text('التقارير المستقلة', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
-                  ),
                 for (final bucket in taskDisplayBuckets)
                   _ledgerGroupTaskBucketEntry(
                     bucket.tasks,
-                    showIndependentReport: hasIndependent,
                     showTitle: taskNameGroupingKey(bucket.tasks.first).isEmpty ||
                         taskNameGroupingKey(bucket.tasks.first) != parentTitleKey,
                   ),
@@ -3333,7 +3417,6 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _ledgerGroupTaskBucketEntry(
     List<Map<String, dynamic>> tasks, {
-    required bool showIndependentReport,
     required bool showTitle,
   }) {
     final orderedTasks = [...tasks]..sort((a, b) {
@@ -3369,7 +3452,6 @@ class _TasksScreenState extends State<TasksScreen>
               entry.value,
               index: entry.key,
               total: orderedTasks.length,
-              showIndependentReport: showIndependentReport,
             ),
           ],
         ],
@@ -3381,11 +3463,8 @@ class _TasksScreenState extends State<TasksScreen>
     Map<String, dynamic> task, {
     required int index,
     required int total,
-    required bool showIndependentReport,
   }) {
     final taskId = '${task['id'] ?? ''}';
-    final report = _reportByTask[taskId];
-    final reportTaskId = _consolidatedReportByTask[taskId];
     final status = _normalizedStatus(task);
     final isLate = status == 'late';
     final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
@@ -3406,8 +3485,6 @@ class _TasksScreenState extends State<TasksScreen>
         ),
         Text('تاريخ الإرسال: $sentAt · آخر تحديث: $updatedAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
         Text('موعد المهمة: ${_formatLedgerDate(task['due_at'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-        if (reportTaskId == null)
-          Text('التقرير: ${report == null ? 'لم يُرسل بعد' : _reportStatusLabel(report['status'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
         Wrap(
           alignment: WrapAlignment.start,
           textDirection: TextDirection.rtl,
@@ -3418,12 +3495,6 @@ class _TasksScreenState extends State<TasksScreen>
               icon: const Icon(Icons.open_in_new, size: 16),
               label: Text(total > 1 ? 'عرض السجل ${index + 1}' : 'عرض المهمة'),
             ),
-            if (showIndependentReport && report != null)
-              TextButton.icon(
-                onPressed: () => _openLedgerDetails(taskId),
-                icon: const Icon(Icons.description_outlined, size: 16),
-                label: const Text('عرض التقرير'),
-              ),
           ],
         ),
       ],
