@@ -33,6 +33,10 @@ const dailyIssueFixPath = new URL(
   '../supabase/migrations/20261207080000_fix_approved_cycle_issue_snapshot_guard.sql',
   import.meta.url,
 );
+const autoReissuePath = new URL(
+  '../supabase/migrations/20261207090000_auto_reissue_rolled_unified_tasks.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
@@ -41,6 +45,7 @@ const scopeFix = readFileSync(scopeFixPath, 'utf8').toLowerCase();
 const taskActions = readFileSync(taskActionsPath, 'utf8').toLowerCase();
 const lockFix = readFileSync(lockFixPath, 'utf8').toLowerCase();
 const dailyIssueFix = readFileSync(dailyIssueFixPath, 'utf8').toLowerCase();
+const autoReissue = readFileSync(autoReissuePath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -137,5 +142,34 @@ assert.match(dailyIssueFix, /set_config\('alshaari\.approved_cycle_issue', 'on',
 assert.match(dailyIssueFix, /update public\.tasks set report_form_snapshot_id = v_snapshot_id[\s\S]*set_config\('alshaari\.approved_cycle_issue', 'off', true\)/, 'snapshot guard is disabled immediately after its single-column update');
 assert.match(dailyIssueFix, /cron\.schedule\([\s\S]*'0 23 \* \* \*'/, 'daily issue is scheduled at 02:00 Asia/Aden while cron uses GMT');
 assert.match(dailyIssueFix, /issue_daily_approved_task_cycles\(\)/, 'the scheduled job calls the daily dispatcher');
+
+const autoReissueStart = autoReissue.indexOf(
+  'create or replace function public.reissue_rolled_unified_tasks(',
+);
+const autoReissueEnd = autoReissue.indexOf('\n$$;', autoReissueStart);
+assert(autoReissueStart >= 0 && autoReissueEnd > autoReissueStart, 'same-row auto-reissue function exists');
+const autoReissueFunction = autoReissue.slice(autoReissueStart, autoReissueEnd);
+assert.match(autoReissueFunction, /t\.idempotency_key like 'unified:%'/, 'auto-reissue is limited to unified dispatches');
+assert.match(autoReissueFunction, /t\.rollover_count > 0/, 'only already rolled tasks are reissued');
+assert.match(autoReissueFunction, /t\.status::text = 'late'/, 'only late tasks are reissued; paused tasks remain paused');
+assert.match(autoReissueFunction, /due_at = v_next_due_at/, 'manual bulk reissue sets the requested due date');
+assert.match(autoReissueFunction, /status = 'new'::public\.task_status/, 'reissue restores the executable new status');
+assert.match(autoReissueFunction, /rollover_count', v_task\.rollover_count/, 'reissue preserves the rollover counter');
+assert.match(autoReissueFunction, /task_id_preserved', true/, 'reissue audit preserves the task identity');
+assert.match(autoReissueFunction, /issuance_record_created', false/, 'reissue creates no issuance record');
+assert.doesNotMatch(autoReissueFunction, /insert\s+into\s+public\.tasks\s*\(/, 'reissue creates no task copy');
+assert.doesNotMatch(autoReissueFunction, /insert\s+into\s+public\.approved_task_cycle_issues/, 'reissue creates no cycle issue row');
+assert.match(autoReissueFunction, /set_config\('alshaari\.approved_cycle_rollover', 'on', true\)/, 'auto-reissue uses the guarded internal update');
+assert.match(autoReissueFunction, /set_config\('alshaari\.approved_cycle_rollover', 'off', true\)/, 'auto-reissue disables the guard exception');
+
+const dailyAutoStart = autoReissue.indexOf(
+  'create or replace function public.issue_daily_approved_task_cycles_with_auto_reissue()',
+);
+const dailyAutoEnd = autoReissue.indexOf('\n$$;', dailyAutoStart);
+assert(dailyAutoStart >= 0 && dailyAutoEnd > dailyAutoStart, 'daily auto-reissue wrapper exists');
+const dailyAutoFunction = autoReissue.slice(dailyAutoStart, dailyAutoEnd);
+assert.match(dailyAutoFunction, /issue_daily_approved_task_cycles\(\)/, 'daily cycles run before auto-reissue');
+assert.match(dailyAutoFunction, /reissue_rolled_unified_tasks\(null\)/, 'daily auto-reissue preserves the rolled due date');
+assert.match(autoReissue, /cron\.schedule\([\s\S]*'0 23 \* \* \*'[\s\S]*issue_daily_approved_task_cycles_with_auto_reissue/, 'daily auto-reissue remains scheduled at 02:00 Asia/Aden');
 
 console.log('Approved and unified task rollover SQL contract: PASS');
