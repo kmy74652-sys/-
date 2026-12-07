@@ -3368,7 +3368,7 @@ class _TasksScreenState extends State<TasksScreen>
         border: Border.all(color: const Color(0xFFE0E8E5)),
       ),
       child: ExpansionTile(
-        key: ValueKey('employee-report-$taskId'),
+        key: PageStorageKey<String>('employee-report-$taskId'),
         tilePadding: const EdgeInsets.symmetric(horizontal: 10),
         childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
         onExpansionChanged: (expanded) {
