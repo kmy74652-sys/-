@@ -314,8 +314,9 @@ class _TasksScreenState extends State<TasksScreen>
         rows.addAll(pageRows);
         if (pageRows.length < 500) break;
       }
-      // تقارير المهام المخزنة كسجلات داخل tasks لا تُعرض هنا؛ تبقى سجلاتها
-      // وروابطها وتقاريرها التاريخية محفوظة في قاعدة البيانات دون تعديل.
+      // يستبعد RPC الخادمي سجلات report_task_id والعلامات القديمة قبل إرجاع
+      // القائمة. هذا الحارس الإضافي يمنع ظهور استجابة قديمة محفوظة مؤقتًا؛
+      // ولا يحذف السجلات أو الروابط أو التقارير التاريخية.
       final visibleRows = rows
           .where((task) =>
               !_isStandaloneReportTask(task) &&

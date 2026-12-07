@@ -87,16 +87,18 @@ class _AdminScreenState extends State<AdminScreen> {
         throw Exception(
           'لا تملك صلاحية الوصول إلى لوحة الإدارة (tasks.manage).',
         );
-      // These select shapes and table names mirror the existing mobile admin data layer.
+      // The task list and counters use the canonical server-side task source.
       final results = await Future.wait([
-        db
-            .from('tasks')
-            .select(
-              'id,title,description,branch_id,assigned_to,due_at,priority,status',
-            )
-            .isFilter('deleted_at', null)
-            .order('due_at')
-            .limit(200),
+        db.rpc(
+          'list_visible_tasks',
+          params: {
+            'p_organization_id': organizationId,
+            'p_status': null,
+            'p_assigned_to': null,
+            'p_limit': 200,
+            'p_offset': 0,
+          },
+        ),
         db
             .from('branches')
             .select('id,code,name,is_active,branch_level')

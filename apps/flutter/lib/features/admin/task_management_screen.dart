@@ -62,6 +62,30 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   List<Map<String, dynamic>> _rows(dynamic value) => value is List
       ? value.map((e) => Map<String, dynamic>.from(e as Map)).toList()
       : <Map<String, dynamic>>[];
+
+  Future<List<Map<String, dynamic>>> _loadVisibleTaskRows(
+    String organizationId,
+  ) async {
+    const pageSize = 500;
+    final rows = <Map<String, dynamic>>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final page = await _db.rpc(
+        'list_visible_tasks',
+        params: {
+          'p_organization_id': organizationId,
+          'p_status': null,
+          'p_assigned_to': null,
+          'p_limit': pageSize,
+          'p_offset': offset,
+        },
+      );
+      final pageRows = _rows(page);
+      rows.addAll(pageRows);
+      if (pageRows.length < pageSize) break;
+    }
+    return rows;
+  }
+
   String _s(dynamic v, [String fallback = '']) =>
       v == null ? fallback : v.toString();
 
@@ -248,15 +272,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         return;
       }
       final results = await Future.wait<dynamic>([
-        _db
-            .from('tasks')
-            .select(
-              'id,title,description,branch_id,assigned_to,assigned_at,created_at,due_at,priority,status,report_required,report_flow,report_form_snapshot_id,updated_at,deleted_at',
-            )
-            .eq('organization_id', org)
-            .isFilter('deleted_at', null)
-            .order('due_at')
-            .limit(1000),
+        _loadVisibleTaskRows(org),
         _db
             .from('branches')
             .select('id,name,code')
@@ -310,14 +326,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
       } catch (_) {
         // Preserve basic task management if the optional consolidation migration is unavailable.
       }
-      final taskRows = rawTaskRows
-          .where(
-            (task) => !isConsolidatedReportTaskRecord(
-              task,
-              linkedReportTaskIds: consolidatedReportTaskIds,
-            ),
-          )
-          .toList();
+      // The RPC is the canonical source and excludes report_task_id rows on
+      // the server. Keep source_task_id rows visible as operational tasks.
+      final taskRows = rawTaskRows;
       final taskIds = taskRows
           .map((task) => _s(task['id']))
           .where((id) => id.isNotEmpty)
@@ -463,15 +474,13 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _s(task['assigned_to']) == _employeeFilter;
     final priorityMatches = _priorityFilter == 'all' ||
         _s(task['priority'], 'normal') == _priorityFilter;
-    return !_isConsolidatedReportTask(task) &&
-        taskMatches &&
+    return taskMatches &&
         reportMatches &&
         employeeMatches &&
         priorityMatches;
   }).toList();
 
-  List<Map<String, dynamic>> get _managedTasks =>
-      _tasks.where((task) => !_isConsolidatedReportTask(task)).toList();
+  List<Map<String, dynamic>> get _managedTasks => _tasks;
 
   Widget _compactFilterDropdown({
     required String label,

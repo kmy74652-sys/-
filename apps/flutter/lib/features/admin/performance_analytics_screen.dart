@@ -91,6 +91,29 @@ class _PerformanceAnalyticsScreenState
             .toList()
       : <Map<String, dynamic>>[];
 
+  Future<List<Map<String, dynamic>>> _loadVisibleTasks(
+    SupabaseClient db,
+  ) async {
+    const pageSize = 500;
+    final rows = <Map<String, dynamic>>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final page = await db.rpc(
+        'list_visible_tasks',
+        params: {
+          'p_organization_id': null,
+          'p_status': null,
+          'p_assigned_to': null,
+          'p_limit': pageSize,
+          'p_offset': offset,
+        },
+      );
+      final pageRows = _rows(page);
+      rows.addAll(pageRows);
+      if (pageRows.length < pageSize) break;
+    }
+    return rows;
+  }
+
   String _str(dynamic value, [String fallback = '']) =>
       value == null ? fallback : value.toString();
 
@@ -126,14 +149,7 @@ class _PerformanceAnalyticsScreenState
       final db = Supabase.instance.client;
       // Each query is independently subject to the user's PostgREST RLS policies.
       final results = await Future.wait<dynamic>([
-        db
-            .from('tasks')
-            .select(
-              'id,title,description,assigned_to,position_code,branch_id,priority,status,due_at,first_missed_due_at,rollover_count,last_rollover_at,updated_at,assigned_at,received_at,opened_at,report_required,report_form_snapshot_id',
-            )
-            .isFilter('deleted_at', null)
-            .order('due_at')
-            .limit(2000),
+        _loadVisibleTasks(db),
         db
             .from('organization_memberships')
             .select('id,user_id,display_name,is_active')

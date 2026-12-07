@@ -377,20 +377,26 @@ class _HomeScreenState extends State<HomeScreen> {
     const pageSize = 500;
     final tasks = <Map<String, dynamic>>[];
     for (var offset = 0; ; offset += pageSize) {
-      var query = client
-          .from('tasks')
-          .select('id,status,due_at,updated_at,created_at,title,description,assigned_to,report_required,report_form_snapshot_id')
-          .eq('organization_id', organization);
-      query = query.isFilter('deleted_at', null);
-      if (!manages) query = query.eq('assigned_to', user.id);
-      if (branch != null) query = query.eq('branch_id', branch);
-      final page = await query.order('id').range(offset, offset + pageSize - 1);
+      final page = await client.rpc(
+        'list_visible_tasks',
+        params: {
+          'p_organization_id': organization,
+          'p_status': null,
+          'p_assigned_to': manages ? null : user.id,
+          'p_limit': pageSize,
+          'p_offset': offset,
+        },
+      );
+      final pageRows = (page as List)
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
       tasks.addAll(
-        (page as List).whereType<Map>().map(
-          (row) => Map<String, dynamic>.from(row),
+        pageRows.where(
+          (row) => branch == null || row['branch_id']?.toString() == branch,
         ),
       );
-      if ((page as List).length < pageSize) break;
+      if (pageRows.length < pageSize) break;
     }
     // السجلات القديمة وتقارير مصمم التقارير تبقى محفوظة للتاريخ، لكنها لا
     // تدخل في إجمالي المهام التشغيلية. نستخدم نفس قاعدة شاشة المهام لمنع

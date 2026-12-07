@@ -40,7 +40,13 @@ def main() -> None:
     )
     table_editor = read("apps/flutter/lib/features/home/unified_task_table_editor.dart")
     admin_screen = read("apps/flutter/lib/features/admin/task_management_screen.dart")
+    admin_dashboard = read("apps/flutter/lib/features/admin/admin_screen.dart")
+    home_screen = read("apps/flutter/lib/features/home/home_screen.dart")
+    performance_screen = read("apps/flutter/lib/features/admin/performance_analytics_screen.dart")
     tasks_screen = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    visible_task_migration = read(
+        "supabase/migrations/20261207194700_exclude_consolidated_reports_from_visible_tasks.sql"
+    )
     employee_report_migration = read(
         "supabase/migrations/20261207182500_aggregate_approved_employee_report_fields.sql"
     )
@@ -81,9 +87,26 @@ def main() -> None:
     require(admin_screen, r"admin_delete_task", "legacy admin delete caller")
     require(admin_screen, r"admin_update_task", "legacy admin update caller")
     require(employee_report_display, r"bool isConsolidatedReportTaskRecord", "shared consolidated-report record filter")
-    require(admin_screen, r"rawTaskRows[\s\S]{0,1200}isConsolidatedReportTaskRecord", "management screen filters unified reports before loading report rows")
-    require(admin_screen, r"_managedTasks =>[\s\S]{0,150}_isConsolidatedReportTask", "management counts exclude consolidated-report rows")
-    require(admin_screen, r"return !_isConsolidatedReportTask\(task\)[\s\S]{0,180}taskMatches", "management list excludes consolidated-report rows")
+    require(visible_task_migration, r"(?i)create or replace function public\.list_visible_tasks", "server task-list RPC migration")
+    require(visible_task_migration, r"(?i)NOT EXISTS\s*\([\s\S]{0,180}c\.report_task_id\s*=\s*t\.id", "server excludes linked report_task_id rows")
+    require(visible_task_migration, r"(?i)NOT LIKE 'التقرير الموحد لمهام%'", "server fallback excludes legacy report title")
+    require(visible_task_migration, r"(?i)NOT LIKE '%تقرير واحد موحد يغطي جميع مهام الجدول للموظف.%'", "server fallback excludes legacy report marker")
+    if re.search(r"c\.source_task_id\s*=\s*t\.id", visible_task_migration):
+        raise AssertionError("source_task_id rows must remain visible as operational tasks")
+    if re.search(r"(?im)^\s*(insert\s+into|update|delete\s+from)\s+public\.(tasks|task_reports|task_report_collections)", visible_task_migration):
+        raise AssertionError("server-side exclusion migration must not mutate historical task/report rows")
+    require(admin_screen, r"_loadVisibleTaskRows[\s\S]{0,300}rpc\([\s\S]{0,80}list_visible_tasks", "task-management screen reads the canonical server task list")
+    require(admin_screen, r"final taskRows = rawTaskRows", "task-management rows are not filtered locally")
+    if re.search(r"\.from\(['\"]tasks['\"]\)", admin_screen):
+        raise AssertionError("task-management screen must not bypass the server task-list RPC")
+    if re.search(r"get _managedTasks =>[\s\S]{0,120}_isConsolidatedReportTask", admin_screen):
+        raise AssertionError("task-management counters must use the server-filtered source")
+    summary_loader = home_screen.split("Future<Map<String, int>> _loadSummary(", 1)[1].split("bool _isStandaloneReportTask(", 1)[0]
+    require(summary_loader, r"rpc\([\s\S]{0,100}list_visible_tasks", "home task counters read the canonical server task list")
+    if re.search(r"\.from\(['\"]tasks['\"]\)", summary_loader):
+        raise AssertionError("home task counters must not directly read all task rows")
+    require(admin_dashboard, r"rpc\([\s\S]{0,100}list_visible_tasks", "admin dashboard task counts use the canonical server task list")
+    require(performance_screen, r"_loadVisibleTasks[\s\S]{0,500}rpc\([\s\S]{0,100}list_visible_tasks", "performance analytics use the canonical server task list")
     require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
     employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
@@ -112,7 +135,7 @@ def main() -> None:
     require(tasks_screen, r"bool _isUnifiedGroupReportTask\([\s\S]{0,300}تقرير واحد موحد يغطي جميع مهام الجدول للموظف", "unified group report identification")
     require(table_screen, r"context\.push\('/admin/tasks\?status=all'\)", "task management button opens the unified task list")
     require(admin_screen, r"List<Map<String, dynamic>> get _visibleTasks => _tasks\.where", "single task list includes general and unified tasks")
-    require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks =>[\s\S]{0,150}_isConsolidatedReportTask", "task summary excludes consolidated report records")
+    require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks => _tasks", "task summary consumes server-filtered task records directly")
     require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "task editor recognizes linked unified collection members")
     require(admin_screen, r"bool _isConsolidatedReportTask\(Map<String, dynamic> task\)", "consolidated report task identification")
     require(admin_screen, r"if \(_isConsolidatedReportTask\(task\)\) return false", "group report is not routed through unified table delete RPC")
