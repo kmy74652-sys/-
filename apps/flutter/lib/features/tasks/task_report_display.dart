@@ -1,0 +1,132 @@
+import 'dart:convert';
+
+class EmployeeReportFormDetail {
+  const EmployeeReportFormDetail({
+    required this.snapshot,
+    required this.schema,
+    required this.values,
+    required this.status,
+    required this.submittedAt,
+    required this.isDraft,
+  });
+
+  final Map<String, dynamic> snapshot;
+  final List<Map<String, dynamic>> schema;
+  final Map<String, dynamic> values;
+  final String status;
+  final String? submittedAt;
+  final bool isDraft;
+
+  String get title {
+    final value = '${snapshot['title'] ?? ''}'.trim();
+    return value.isEmpty ? 'نموذج تقرير' : value;
+  }
+}
+
+Map<String, dynamic> _stringKeyedMap(dynamic value) {
+  if (value is! Map) return <String, dynamic>{};
+  return <String, dynamic>{
+    for (final entry in value.entries) '${entry.key}': entry.value,
+  };
+}
+
+List<Map<String, dynamic>> _mapList(dynamic value) {
+  if (value is! List) return <Map<String, dynamic>>[];
+  return value.whereType<Map>().map(_stringKeyedMap).toList();
+}
+
+/// Reads the immutable report-form snapshot and its latest submitted answers.
+/// The server response is untrusted JSON, so every shape/type is checked.
+List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {
+  final details = _stringKeyedMap(raw);
+  final task = _stringKeyedMap(details['task']);
+  if ('${task['report_flow'] ?? ''}' != 'multi_form') {
+    return const <EmployeeReportFormDetail>[];
+  }
+
+  final taskId = '${task['id'] ?? ''}';
+  final snapshots = _mapList(details['snapshots'])
+      .where(
+        (snapshot) =>
+            taskId.isNotEmpty && '${snapshot['task_id'] ?? ''}' == taskId,
+      )
+      .toList();
+  final reports = _mapList(details['reports']);
+  final drafts = _mapList(details['drafts']);
+
+  return snapshots.map((snapshot) {
+    final snapshotId = '${snapshot['id'] ?? ''}';
+    final reportRows = reports.where(
+      (row) => '${row['report_form_snapshot_id'] ?? ''}' == snapshotId,
+    );
+    final draftRows = drafts.where(
+      (row) => '${row['snapshot_id'] ?? ''}' == snapshotId,
+    );
+    final report = reportRows.isEmpty ? null : reportRows.first;
+    final draft = draftRows.isEmpty ? null : draftRows.first;
+    final rawSchema = snapshot['schema'];
+    final schema = rawSchema is List
+        ? rawSchema.whereType<Map>().map(_stringKeyedMap).toList()
+        : <Map<String, dynamic>>[];
+    final reportValues = _stringKeyedMap(report?['values']);
+    final draftValues = _stringKeyedMap(draft?['values']);
+    final values = report != null ? reportValues : draftValues;
+    final timestamp = report?['submitted_at'] ?? draft?['updated_at'];
+
+    return EmployeeReportFormDetail(
+      snapshot: snapshot,
+      schema: schema,
+      values: values,
+      status:
+          '${report?['status'] ?? (draft == null ? 'not_submitted' : 'draft')}',
+      submittedAt: timestamp == null ? null : '$timestamp',
+      isDraft: report == null && draft != null,
+    );
+  }).toList();
+}
+
+String formatEmployeeReportValue(dynamic value) {
+  final visible = _stripBinaryPayload(value);
+  if (visible == null) return '—';
+  if (visible is bool) return visible ? 'نعم' : 'لا';
+  if (visible is String) return visible.trim().isEmpty ? '—' : visible;
+  if (visible is Map && visible.isEmpty) return 'مرفق محفوظ';
+  if (visible is List && visible.isEmpty) return '—';
+  if (visible is Map || visible is List) {
+    return const JsonEncoder.withIndent('  ').convert(visible);
+  }
+  return '$visible';
+}
+
+dynamic _stripBinaryPayload(dynamic value) {
+  if (value is Map) {
+    const hiddenPayloadKeys = <String>{
+      'base64',
+      'base64_data',
+      'bytes',
+      'binary',
+      'content_base64',
+      'file_bytes',
+    };
+    return <String, dynamic>{
+      for (final entry in value.entries)
+        if (!_isHiddenPayload('${entry.key}', entry.value, hiddenPayloadKeys))
+          '${entry.key}': _stripBinaryPayload(entry.value),
+    };
+  }
+  if (value is List) return value.map(_stripBinaryPayload).toList();
+  return value;
+}
+
+bool _isHiddenPayload(
+  String key,
+  dynamic value,
+  Set<String> hiddenPayloadKeys,
+) {
+  final normalizedKey = key.toLowerCase();
+  if (hiddenPayloadKeys.contains(normalizedKey)) return true;
+  if (normalizedKey != 'data' || value is! String || value.length < 256) {
+    return false;
+  }
+  return RegExp(r'^[A-Za-z0-9+/=\s]+$').hasMatch(value);
+}

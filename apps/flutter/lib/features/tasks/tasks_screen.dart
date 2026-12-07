@@ -14,6 +14,7 @@ import '../../core/task_cache.dart';
 import '../../shared/task_delay.dart';
 import 'task_ledger_grouping.dart';
 import 'task_report_coverage.dart';
+import 'task_report_display.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
@@ -94,6 +95,8 @@ class _TasksScreenState extends State<TasksScreen>
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
   final Map<String, String> _consolidatedReportByTask = {};
+  final Map<String, Future<List<EmployeeReportFormDetail>>>
+      _employeeReportDetailsByTask = {};
   final Set<String> _expandedLedgerGroups = {};
   final Set<String> _expandedRolledUnifiedTaskGroups = {};
   bool _showingCachedTasks = false;
@@ -3126,6 +3129,247 @@ class _TasksScreenState extends State<TasksScreen>
     return '${employee?['display_name'] ?? employee?['employee_no'] ?? task?['employee_name'] ?? task?['display_name'] ?? 'موظف'}';
   }
 
+  void _ensureEmployeeReportDetails(List<Map<String, dynamic>> tasks) {
+    final missing = tasks
+        .map((task) => '${task['id'] ?? ''}')
+        .where((taskId) => taskId.isNotEmpty &&
+            !_employeeReportDetailsByTask.containsKey(taskId))
+        .toList();
+    if (missing.isEmpty) return;
+    setState(() {
+      for (final taskId in missing) {
+        _employeeReportDetailsByTask[taskId] = _loadEmployeeReportDetails(taskId);
+      }
+    });
+  }
+
+  Future<List<EmployeeReportFormDetail>> _loadEmployeeReportDetails(
+    String taskId,
+  ) async {
+    final raw = await Supabase.instance.client.rpc(
+      'get_visible_task_details',
+      params: {'p_task_id': taskId},
+    );
+    if (raw is! Map || raw['task'] is! Map) {
+      throw StateError('تعذرت قراءة تفاصيل التقرير للمهمة $taskId');
+    }
+    return employeeReportFormsFromDetails(raw);
+  }
+
+  void _retryEmployeeReportDetails(String taskId) {
+    if (!mounted) return;
+    setState(() {
+      _employeeReportDetailsByTask[taskId] = _loadEmployeeReportDetails(taskId);
+    });
+  }
+
+  Widget _employeeReportAnswer(String label, dynamic value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.navy,
+              ),
+            ),
+            const SizedBox(height: 2),
+            SelectableText(
+              formatEmployeeReportValue(value),
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12, color: AppColors.navy),
+            ),
+          ],
+        ),
+      );
+
+  Widget _employeeReportFormSection(EmployeeReportFormDetail form) {
+    final renderedKeys = <String>{};
+    final children = <Widget>[
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              form.title,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.navy,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            form.isDraft ? 'مسودة' : _reportStatusLabel(form.status),
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+        ],
+      ),
+      if (form.submittedAt != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 3, bottom: 6),
+          child: Text(
+            '${form.isDraft ? 'آخر حفظ' : 'تاريخ الإرسال'}: ${_formatLedgerDate(form.submittedAt)}',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+        ),
+    ];
+    for (var index = 0; index < form.schema.length; index++) {
+      final field = form.schema[index];
+      final key = '${field['key'] ?? ''}'.trim();
+      final label = '${field['label'] ?? (key.isEmpty ? 'حقل ${index + 1}' : key)}';
+      if (key.isNotEmpty) renderedKeys.add(key);
+      children.add(_employeeReportAnswer(
+        label,
+        key.isEmpty ? null : form.values[key],
+      ));
+    }
+    for (final entry in form.values.entries) {
+      if (!renderedKeys.contains(entry.key)) {
+        children.add(_employeeReportAnswer(entry.key, entry.value));
+      }
+    }
+    if (form.schema.isEmpty && form.values.isEmpty) {
+      children.add(const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'لا توجد إجابات محفوظة لهذا النموذج حتى الآن.',
+          textAlign: TextAlign.right,
+          style: TextStyle(color: AppColors.muted),
+        ),
+      ));
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFD8E4E0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  Widget _employeeReportTaskDetails(Map<String, dynamic> task) {
+    final taskId = '${task['id'] ?? ''}';
+    final report = _reportByTask[taskId];
+    final future = _employeeReportDetailsByTask[taskId];
+    final status = report == null
+        ? 'لم يُرسل بعد'
+        : _reportStatusLabel(report['status']);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FBFA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE0E8E5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _taskTitlePreview(task),
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'موعد المهمة: ${_formatLedgerDate(task['due_at'])} · حالة التقرير: $status${report?['submitted_at'] == null ? '' : ' · الإرسال: ${_formatLedgerDate(report?['submitted_at'])}'}',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+          if (future == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'جارٍ تحميل حقول التقرير وإجاباته…',
+                textAlign: TextAlign.right,
+              ),
+            )
+          else
+            FutureBuilder<List<EmployeeReportFormDetail>>(
+              future: future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'تعذر تحميل تفاصيل التقرير: ${snapshot.error}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(color: Color(0xFFB3261E)),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => _retryEmployeeReportDetails(taskId),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('إعادة المحاولة'),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                final forms = snapshot.data ?? const [];
+                if (forms.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'لا توجد لقطة نموذج مستقل محفوظة لهذه المهمة؛ يمكن مراجعة السجل الأصلي.',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final form in forms) _employeeReportFormSection(form),
+                  ],
+                );
+              },
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Tooltip(
+              message: 'فتح السجل الأصلي للمهمة',
+              child: TextButton(
+                onPressed: () => _openLedgerDetails(taskId),
+                child: const Text('عرض التقرير'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _employeeReportCard(
     String employeeId,
     List<Map<String, dynamic>> tasks,
@@ -3139,6 +3383,9 @@ class _TasksScreenState extends State<TasksScreen>
         side: const BorderSide(color: Color(0xFFD9E5EC)),
       ),
       child: ExpansionTile(
+        onExpansionChanged: (expanded) {
+          if (expanded) _ensureEmployeeReportDetails(tasks);
+        },
         leading: const Icon(Icons.description_outlined, color: AppColors.navy),
         title: Text(
           'تقارير الموظف: $name',
@@ -3151,36 +3398,7 @@ class _TasksScreenState extends State<TasksScreen>
         ),
         children: [
           const Divider(height: 1),
-          for (final task in tasks)
-            Builder(
-              builder: (context) {
-                final taskId = '${task['id'] ?? ''}';
-                final report = _reportByTask[taskId];
-                final status = report == null
-                    ? 'لم يُرسل بعد'
-                    : _reportStatusLabel(report['status']);
-                final sentAt = report?['submitted_at'];
-                return ListTile(
-                  dense: true,
-                  title: Text(
-                    _taskTitlePreview(task),
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    'موعد المهمة: ${_formatLedgerDate(task['due_at'])} · الحالة: $status${sentAt == null ? '' : ' · الإرسال: ${_formatLedgerDate(sentAt)}'}',
-                    textAlign: TextAlign.right,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _openLedgerDetails(taskId),
-                    child: Text(report == null ? 'فتح المهمة' : 'عرض التقرير'),
-                  ),
-                );
-              },
-            ),
+          for (final task in tasks) _employeeReportTaskDetails(task),
         ],
       ),
     );
