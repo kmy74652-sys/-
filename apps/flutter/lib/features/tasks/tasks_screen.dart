@@ -3210,77 +3210,78 @@ class _TasksScreenState extends State<TasksScreen>
             : hasApproved && !hasPending
                 ? 'آخر اعتماد'
                 : 'آخر تحديث';
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFD8E4E0)),
-      ),
-      child: Column(
-        children: [
-          InkWell(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() {
-              if (expanded) {
-                _expandedLedgerGroups.remove(cycleId);
-              } else {
-                _expandedLedgerGroups.add(cycleId);
-              }
-            }),
-            child: Padding(
-              padding: const EdgeInsets.all(11),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  const Icon(Icons.folder_copy_outlined, color: AppColors.green),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
-                        if (employeeLabel.isNotEmpty)
-                          Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                        const SizedBox(height: 4),
-                        Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                        Text('الحالة: $statusSummary · $latestLabel: $latestApproval', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hasLate ? const Color(0xFFB3261E) : AppColors.green)),
-                      ],
-                    ),
-                  ),
-                  Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.navy),
-                ],
-              ),
-            ),
+            border: Border.all(color: const Color(0xFFD8E4E0)),
           ),
-          if (expanded) ...[
-            const Divider(height: 1),
-            if (hasUnified)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
-                child: Align(alignment: Alignment.centerRight, child: Text('التقرير الموحد', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+          child: Column(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() {
+                  if (expanded) {
+                    _expandedLedgerGroups.remove(cycleId);
+                  } else {
+                    _expandedLedgerGroups.add(cycleId);
+                  }
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.all(11),
+                  child: Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      const Icon(Icons.folder_copy_outlined, color: AppColors.green),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                            if (employeeLabel.isNotEmpty)
+                              Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                            const SizedBox(height: 4),
+                            Text('عدد المهام: ${members.length} · عدد التقارير: $reportCount · نوع التقرير: $reportType', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                            Text('الحالة: $statusSummary · $latestLabel: $latestApproval', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hasLate ? const Color(0xFFB3261E) : AppColors.green)),
+                          ],
+                        ),
+                      ),
+                      Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.navy),
+                    ],
+                  ),
+                ),
               ),
-            for (final entry in unifiedReports.entries)
-              _unifiedReportCard(
-                entry.key,
-                unifiedReportCounts[entry.key] ?? entry.value.length,
-              ),
-            if (hasIndependent)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
-                child: Align(alignment: Alignment.centerRight, child: Text('التقارير المستقلة', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
-              ),
-            for (final bucket in taskDisplayBuckets)
-              _ledgerGroupTaskBucketEntry(
-                bucket.tasks,
-                showIndependentReport: hasIndependent,
-                showTitle: taskNameGroupingKey(bucket.tasks.first).isEmpty ||
-                    taskNameGroupingKey(bucket.tasks.first) != parentTitleKey,
-              ),
-            const SizedBox(height: 6),
-          ],
-        ],
-      ),
+              if (expanded) ...[
+                const Divider(height: 1),
+                if (hasIndependent)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(12, 10, 12, 2),
+                    child: Align(alignment: Alignment.centerRight, child: Text('التقارير المستقلة', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+                  ),
+                for (final bucket in taskDisplayBuckets)
+                  _ledgerGroupTaskBucketEntry(
+                    bucket.tasks,
+                    showIndependentReport: hasIndependent,
+                    showTitle: taskNameGroupingKey(bucket.tasks.first).isEmpty ||
+                        taskNameGroupingKey(bucket.tasks.first) != parentTitleKey,
+                  ),
+                const SizedBox(height: 6),
+              ],
+            ],
+          ),
+        ),
+        if (hasUnified)
+          for (final entry in unifiedReports.entries)
+            _unifiedReportCard(
+              entry.key,
+              unifiedReportCounts[entry.key] ?? entry.value.length,
+            ),
+      ],
     );
   }
 
