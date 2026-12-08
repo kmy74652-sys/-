@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mime/mime.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +15,7 @@ import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
 import 'independent_signature_capture.dart';
 
@@ -42,6 +45,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   bool _historyLoading = false;
   String? _historyError;
   String? _openingHistoryAttachmentKey;
+  String? _historyPdfBusyKey;
   String? _busy;
   static const int _historyPageSize = 50;
 
@@ -662,14 +666,25 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     final status = row['status']?.toString() ?? '';
     final title = row['title']?.toString().trim();
     final reportDate = row['report_date']?.toString() ?? '—';
-    return Card(
-      margin: const EdgeInsets.only(top: 10),
-      child: ExpansionTile(
-        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
-        title: Text(
-          title == null || title.isEmpty ? 'تقرير' : title,
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+      return Card(
+        margin: const EdgeInsets.only(top: 10),
+        child: ExpansionTile(
+          leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+        title: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: Text(
+                title == null || title.isEmpty ? 'تقرير' : title,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            _historyPdfActionButton(row, preview: true),
+            _historyPdfActionButton(row, preview: false),
+          ],
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
@@ -737,6 +752,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           (field['label'] ?? key).toString(),
           answers[key],
           type: (field['type'] ?? '').toString(),
+          field: field,
           row: row,
           fieldKey: key,
         ),
@@ -785,9 +801,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       );
 
   Widget _historyField(
-    String label,
-    Object? value, {
+  String label,
+  Object? value, {
     String type = '',
+    Map<String, dynamic>? field,
     required Map<String, dynamic> row,
     required String fieldKey,
   }) =>
@@ -804,14 +821,21 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           children: [
             Text(label, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            _historyValue(value, type: type, row: row, fieldKey: fieldKey),
+            _historyValue(
+              value,
+              type: type,
+              field: field,
+              row: row,
+              fieldKey: fieldKey,
+            ),
           ],
         ),
       );
 
   Widget _historyValue(
-    Object? value, {
+  Object? value, {
     String type = '',
+    Map<String, dynamic>? field,
     required Map<String, dynamic> row,
     required String fieldKey,
   }) {
@@ -871,6 +895,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               ),
         ],
       );
+    }
+    if (type == 'table' || _isHistoryTableValue(value)) {
+      return _historyTable(value, field: field);
     }
     if (value is List) {
       return Text(value.map((item) => item.toString()).join('، '), textAlign: TextAlign.right);
@@ -1068,6 +1095,435 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     } finally {
       if (mounted) setState(() => _openingHistoryAttachmentKey = null);
     }
+  }
+
+  Widget _historyPdfActionButton(
+    Map<String, dynamic> row, {
+    required bool preview,
+  }) {
+    final actionKey =
+        '${row['source']}:${row['id']}:${preview ? 'preview' : 'export'}';
+    final isBusy = _historyPdfBusyKey == actionKey;
+    return IconButton(
+      tooltip: preview ? 'معاينة PDF' : 'تصدير PDF',
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      padding: EdgeInsets.zero,
+      onPressed: _historyPdfBusyKey != null
+          ? null
+          : () => _openHistoryPdf(row, preview: preview, actionKey: actionKey),
+      icon: isBusy
+          ? const SizedBox(
+              width: 17,
+              height: 17,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              preview ? Icons.visibility_outlined : Icons.picture_as_pdf_outlined,
+              size: 20,
+              color: AppColors.navy,
+            ),
+    );
+  }
+
+  Future<void> _openHistoryPdf(
+    Map<String, dynamic> row, {
+    required bool preview,
+    required String actionKey,
+  }) async {
+    if (_historyPdfBusyKey != null) return;
+    setState(() => _historyPdfBusyKey = actionKey);
+    try {
+      final bytes = await _buildHistoryPdf(row);
+      if (!mounted) return;
+      final fileName = _historyPdfFileName(row['title']?.toString() ?? 'تقرير');
+      if (preview) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                backgroundColor: Colors.white,
+                appBar: AppBar(
+                  title: const Text('معاينة التقرير قبل التصدير'),
+                  leading: IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+                body: PdfPreview(
+                  canChangeOrientation: false,
+                  canChangePageFormat: false,
+                  allowPrinting: true,
+                  allowSharing: true,
+                  pdfFileName: fileName,
+                  build: (_) async => bytes,
+                ),
+              ),
+            ),
+          ),
+        );
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              preview
+                  ? 'تعذرت معاينة التقرير بصيغة PDF. حاول مرة أخرى.'
+                  : 'تعذر تصدير التقرير بصيغة PDF. حاول مرة أخرى.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _historyPdfBusyKey = null);
+    }
+  }
+
+  String _historyPdfFileName(String title) {
+    var safe = reportPdfSafeText(title).replaceAll(
+      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
+      ' ',
+    );
+    safe = safe.replaceAll(RegExp(r'\s+'), ' ').trim();
+    safe = safe.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+    if (safe.isEmpty) safe = 'تقرير الموظف';
+    return '$safe.pdf';
+  }
+
+  Future<Uint8List> _buildHistoryPdf(Map<String, dynamic> row) async {
+    final rawAnswers = row['answers'];
+    final answers = rawAnswers is Map
+        ? Map<String, dynamic>.from(rawAnswers)
+        : <String, dynamic>{};
+    final rawFields = row['fields'] is List ? row['fields'] as List : const [];
+    final fields = rawFields
+        .whereType<Map>()
+        .map((field) => Map<String, dynamic>.from(field))
+        .toList();
+    final knownKeys = fields.map((field) => '${field['key'] ?? ''}').toSet();
+    for (final key in answers.keys) {
+      if (!knownKeys.contains(key)) {
+        fields.add({'key': key, 'label': key, 'type': ''});
+      }
+    }
+
+    final reportTheme = await ReportPdfTheme.load();
+    final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+    final reportDate = row['report_date']?.toString() ?? '';
+    final submittedAt = _historyTimestamp(row['submitted_at']);
+    final title = (row['title']?.toString() ?? '').trim();
+    final status = UiLabels.reportStatus(row['status']?.toString() ?? '');
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (_) {
+          final widgets = <pw.Widget>[
+            reportTheme.header(
+              title.isEmpty ? 'تقرير الموظف' : title,
+              metadataOverride: [
+                ['الموظف', _employeeName],
+                ['الفرع', '${row['branch_name'] ?? ''}'],
+                ['تاريخ التقرير', reportDate],
+                ['تاريخ الإرسال', submittedAt],
+                ['الحالة', status],
+              ],
+            ),
+            reportTheme.sectionHeader('تفاصيل الحقول'),
+          ];
+          for (var index = 0; index < fields.length; index++) {
+            final field = fields[index];
+            final key = '${field['key'] ?? ''}';
+            if (key.isEmpty) continue;
+            final label = '${field['label'] ?? key}'.trim();
+            final value = answers[key];
+            final type = '${field['type'] ?? ''}';
+            if (type == 'table' || _isHistoryTableValue(value)) {
+              widgets.add(
+                _historyPdfField(
+                  label,
+                  _historyPdfTable(field, value),
+                ),
+              );
+            } else if (type == 'signature' || reportPdfIsSignature(value)) {
+              widgets.add(
+                _historyPdfField(label, reportPdfSignatureWidget(value)),
+              );
+            } else {
+              widgets.add(
+                _historyPdfField(
+                  label,
+                  pw.Text(
+                    reportPdfSafeText(_historyPdfValue(value)),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ),
+              );
+            }
+          }
+          if (fields.isEmpty) {
+            widgets.add(
+              _historyPdfField(
+                'البيانات',
+                pw.Text(
+                  'لا توجد بيانات مدخلة.',
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.right,
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            );
+          }
+          final reviewNote = '${row['review_note'] ?? ''}'.trim();
+          if (reviewNote.isNotEmpty) {
+            widgets.add(reportTheme.sectionHeader('ملاحظة الإدارة'));
+            widgets.add(
+              _historyPdfField(
+                'الملاحظة',
+                pw.Text(
+                  reportPdfSafeText(reviewNote),
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.right,
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            );
+          }
+          return widgets;
+        },
+        footer: (context) => reportTheme.footer(context),
+      ),
+    );
+    return document.save();
+  }
+
+  pw.Widget _historyPdfField(String label, pw.Widget value) => pw.Container(
+    width: double.infinity,
+    margin: const pw.EdgeInsets.only(bottom: 7),
+    padding: const pw.EdgeInsets.all(8),
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
+      borderRadius: pw.BorderRadius.circular(5),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Text(
+          reportPdfSafeText(label),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontSize: 9,
+            fontWeight: pw.FontWeight.bold,
+            color: ReportPdfTheme.officialNavy,
+          ),
+        ),
+        pw.SizedBox(height: 4),
+        value,
+      ],
+    ),
+  );
+
+  pw.Widget _historyPdfTable(
+    Map<String, dynamic> field,
+    Object? value,
+  ) {
+    final rows = _historyTableRows(value);
+    final columns = _historyTableColumns(field, rows);
+    if (columns.isEmpty || rows.isEmpty) {
+      return pw.Text(
+        'لا توجد صفوف قابلة للعرض.',
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        style: const pw.TextStyle(fontSize: 8),
+      );
+    }
+    pw.Widget cell(String text, {bool header = false}) => pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(4),
+      alignment: pw.Alignment.centerRight,
+      child: pw.Text(
+        reportPdfSafeText(text),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        style: pw.TextStyle(
+          fontSize: 8,
+          fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
+        ),
+      ),
+    );
+    return pw.Directionality(
+      textDirection: pw.TextDirection.rtl,
+      child: pw.Table(
+        border: pw.TableBorder.all(
+          color: ReportPdfTheme.officialBorder,
+          width: .5,
+        ),
+        children: [
+          pw.TableRow(
+            decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
+            children: [
+              for (final column in columns.reversed)
+                cell(column['label']!, header: true),
+            ],
+          ),
+          for (final row in rows)
+            pw.TableRow(
+              children: [
+                for (final column in columns.reversed)
+                  cell(_historyPdfValue(row[column['key']!])),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _historyPdfValue(Object? value) {
+    if (value == null) return '—';
+    if (value is bool) return value ? 'نعم' : 'لا';
+    if (reportPdfIsAttachment(value)) return reportPdfAttachmentText(value);
+    if (value is DateTime) return formatArabicDateTime(value.toLocal());
+    if (value is List) return value.map(_historyPdfValue).join('، ');
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${_historyPdfValue(entry.value)}')
+          .join('، ');
+    }
+    final text = value.toString();
+    final parsedDate = DateTime.tryParse(text);
+    return parsedDate == null
+        ? text
+        : formatArabicDateTime(parsedDate.toLocal());
+  }
+
+  bool _isHistoryTableValue(Object? value) {
+    final rows = _historyTableRows(value);
+    return rows.isNotEmpty &&
+        rows.every((row) => !row.values.any((cell) => cell is Map && _isHistoryAttachmentItem(cell)));
+  }
+
+  List<Map<String, dynamic>> _historyTableRows(Object? value) {
+    Object? decoded = value;
+    if (decoded is String) {
+      try {
+        decoded = jsonDecode(decoded);
+      } catch (_) {
+        return const [];
+      }
+    }
+    if (decoded is! List) return const [];
+    return decoded
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  List<Map<String, String>> _historyTableColumns(
+    Map<String, dynamic>? field,
+    List<Map<String, dynamic>> rows,
+  ) {
+    final config = field?['config'];
+    final rawColumns = config is Map ? config['columns'] : null;
+    if (rawColumns is List) {
+      final configured = <Map<String, String>>[];
+      for (var index = 0; index < rawColumns.length; index++) {
+        final raw = rawColumns[index];
+        if (raw is String) {
+          configured.add({'key': raw, 'label': _historyTableColumnLabel(raw)});
+        } else if (raw is Map) {
+          final key = '${raw['key'] ?? 'column_${index + 1}'}';
+          final label = '${raw['label'] ?? raw['name'] ?? key}';
+          configured.add({'key': key, 'label': label});
+        }
+      }
+      if (configured.isNotEmpty) return configured;
+    }
+    final keys = rows
+        .expand((row) => row.keys.map((key) => key.toString()))
+        .toSet()
+        .toList();
+    int columnNumber(String key) {
+      final match = RegExp(r'^(?:column|col)[_-]?(\d+)$', caseSensitive: false)
+          .firstMatch(key);
+      return match == null ? 1 << 30 : int.tryParse(match.group(1)!) ?? 1 << 30;
+    }
+    keys.sort((a, b) {
+      final numberOrder = columnNumber(a).compareTo(columnNumber(b));
+      return numberOrder == 0 ? a.compareTo(b) : numberOrder;
+    });
+    return keys
+        .map((key) => {'key': key, 'label': _historyTableColumnLabel(key)})
+        .toList();
+  }
+
+  String _historyTableColumnLabel(String key) {
+    final match = RegExp(r'^(?:column|col)[_-]?(\d+)$', caseSensitive: false)
+        .firstMatch(key);
+    if (match != null) return 'العمود ${match.group(1)}';
+    return key.replaceAll('_', ' ');
+  }
+
+  Widget _historyTable(Object? value, {Map<String, dynamic>? field}) {
+    final rows = _historyTableRows(value);
+    final columns = _historyTableColumns(field, rows);
+    if (rows.isEmpty || columns.isEmpty) {
+      return const Text('لا توجد صفوف في هذا الجدول.', textAlign: TextAlign.right);
+    }
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          headingRowHeight: 42,
+          dataRowMinHeight: 40,
+          dataRowMaxHeight: 92,
+          columnSpacing: 14,
+          border: TableBorder.all(color: AppColors.navy.withOpacity(.18)),
+          columns: [
+            for (final column in columns)
+              DataColumn(
+                label: Text(
+                  column['label']!,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+          ],
+          rows: [
+            for (final row in rows)
+              DataRow(
+                cells: [
+                  for (final column in columns)
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        child: Text(
+                          _historyPdfValue(row[column['key']!]),
+                          textAlign: TextAlign.right,
+                          softWrap: true,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _historyJson(Object value) {
