@@ -701,7 +701,22 @@ class _BrandHeaderState extends State<_BrandHeader> {
   @override
   void initState() {
     super.initState();
-    _branding = OrganizationBrandingStore.instance.forSession();
+    final store = OrganizationBrandingStore.instance;
+    _branding = store.forSession();
+    store.addListener(_onBrandingChanged);
+  }
+
+  void _onBrandingChanged() {
+    if (!mounted) return;
+    setState(() {
+      _branding = OrganizationBrandingStore.instance.forSession();
+    });
+  }
+
+  @override
+  void dispose() {
+    OrganizationBrandingStore.instance.removeListener(_onBrandingChanged);
+    super.dispose();
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OrganizationBranding {
@@ -25,7 +26,7 @@ class OrganizationBranding {
   );
 }
 
-class OrganizationBrandingStore {
+class OrganizationBrandingStore extends ChangeNotifier {
   OrganizationBrandingStore._();
   static final instance = OrganizationBrandingStore._();
   final _client = Supabase.instance.client;
@@ -95,6 +96,7 @@ class OrganizationBrandingStore {
   void invalidate() {
     _authenticated = null;
     _authenticatedUserId = null;
+    notifyListeners();
   }
 
   String? _clean(dynamic value) {
