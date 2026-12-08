@@ -4,7 +4,9 @@ create table if not exists public.employee_role_reports (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   employee_user_id uuid not null references auth.users(id) on delete cascade,
-  role_code text not null references public.roles(code),
+  -- Staging roles are organization-scoped and only unique by institution/code.
+  -- The SECURITY DEFINER submission RPC validates the employee assignment.
+  role_code text not null,
   branch_id uuid references public.branches(id) on delete set null,
   report_date date not null default current_date,
   report_title text not null check (length(trim(report_title)) between 2 and 200),

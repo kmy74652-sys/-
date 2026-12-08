@@ -1,5 +1,78 @@
 BEGIN;
 
+-- Production exposes this private helper schema. Older Staging baselines use
+-- role_permissions.role_id instead of role_code, so provide the same scoped
+-- permission contract for both schema generations.
+CREATE SCHEMA IF NOT EXISTS alshaari_private;
+GRANT USAGE ON SCHEMA alshaari_private TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION alshaari_private.has_permission(
+  p_organization_id uuid,
+  p_permission_code text,
+  p_branch_id uuid
+) RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'role_permissions'
+      AND column_name = 'role_code'
+  ) THEN
+    RETURN EXISTS (
+      SELECT 1
+      FROM public.organization_memberships m
+      JOIN public.organizations o ON o.id = m.organization_id
+      JOIN public.role_assignments a
+        ON a.organization_id = m.organization_id AND a.membership_id = m.id
+      JOIN public.role_permissions rp ON rp.role_code = a.role_code
+      WHERE m.organization_id = p_organization_id
+        AND m.user_id = auth.uid() AND m.is_active AND o.is_active
+        AND rp.permission_code = p_permission_code
+        AND (a.branch_id IS NULL
+          OR (p_branch_id IS NOT NULL AND a.branch_id = p_branch_id)
+          OR a.role_code = 'admin_followup')
+        AND (p_branch_id IS NULL OR EXISTS (
+          SELECT 1 FROM public.branches b
+          WHERE b.id = p_branch_id AND b.organization_id = p_organization_id AND b.is_active
+        ))
+    );
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.organization_memberships m
+    JOIN public.organizations o ON o.id = m.organization_id
+    JOIN public.role_assignments a
+      ON a.organization_id = m.organization_id AND a.membership_id = m.id
+    JOIN public.roles r ON r.code = a.role_code AND r.institution_id = m.organization_id
+    JOIN public.role_permissions rp
+      ON rp.role_id = r.id AND rp.institution_id = r.institution_id
+    WHERE m.organization_id = p_organization_id
+      AND m.user_id = auth.uid() AND m.is_active AND o.is_active
+      AND rp.permission_code = p_permission_code
+      AND (a.branch_id IS NULL
+        OR (p_branch_id IS NOT NULL AND a.branch_id = p_branch_id)
+        OR a.role_code = 'admin_followup')
+      AND (p_branch_id IS NULL OR EXISTS (
+        SELECT 1 FROM public.branches b
+        WHERE b.id = p_branch_id AND b.organization_id = p_organization_id AND b.is_active
+      ))
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION alshaari_private.has_permission(uuid, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION alshaari_private.has_permission(uuid, text, uuid)
+  TO authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION alshaari_private.guard_task_executor_update()
 RETURNS trigger
 LANGUAGE plpgsql

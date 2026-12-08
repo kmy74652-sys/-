@@ -3,21 +3,36 @@ BEGIN;
 -- Consolidated report tasks use the same immutable form snapshot path as
 -- other designer-based reports. Older creations were left on the legacy path,
 -- which made the employee see only the task card without the report form.
-ALTER TABLE public.tasks DISABLE TRIGGER trg_guard_task_executor_update;
+DO $$
+DECLARE
+  v_guard_exists boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.tasks'::regclass
+      AND tgname = 'trg_guard_task_executor_update'
+      AND NOT tgisinternal
+  ) INTO v_guard_exists;
+  IF v_guard_exists THEN
+    EXECUTE 'ALTER TABLE public.tasks DISABLE TRIGGER trg_guard_task_executor_update';
+  END IF;
 
-UPDATE public.tasks t
-SET report_required = true,
-    report_flow = 'multi_form',
-    updated_at = now()
-WHERE t.deleted_at IS NULL
-  AND EXISTS (
-    SELECT 1
-    FROM public.task_report_collections c
-    WHERE c.report_task_id = t.id
-  )
-  AND t.report_form_snapshot_id IS NOT NULL;
+  UPDATE public.tasks t
+  SET report_required = true,
+      report_flow = 'multi_form',
+      updated_at = now()
+  WHERE t.deleted_at IS NULL
+    AND EXISTS (
+      SELECT 1 FROM public.task_report_collections c
+      WHERE c.report_task_id = t.id
+    )
+    AND t.report_form_snapshot_id IS NOT NULL;
 
-ALTER TABLE public.tasks ENABLE TRIGGER trg_guard_task_executor_update;
+  IF v_guard_exists THEN
+    EXECUTE 'ALTER TABLE public.tasks ENABLE TRIGGER trg_guard_task_executor_update';
+  END IF;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.create_consolidated_task_report(
   p_organization_id uuid,

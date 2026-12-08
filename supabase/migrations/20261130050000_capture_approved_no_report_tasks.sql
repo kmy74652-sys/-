@@ -60,7 +60,7 @@ insert into public.approved_task_cycles (
 select
   t.organization_id, t.id, null, t.assigned_to,
   t.branch_id, t.position_code, t.title, t.description, t.expected_result,
-  t.priority, t.task_instructions, false, coalesce(t.report_flow, 'legacy'),
+  t.priority::public.task_priority, t.task_instructions, false, coalesce(t.report_flow, 'legacy'),
   '[]'::jsonb, '[]'::jsonb, t.created_by,
   coalesce(t.approved_at, t.updated_at, now()),
   ((now() at time zone coalesce(nullif(o.timezone, ''), 'Asia/Aden'))::date + 1)

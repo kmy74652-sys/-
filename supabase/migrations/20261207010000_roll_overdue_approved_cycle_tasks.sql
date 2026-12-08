@@ -3,7 +3,9 @@ begin;
 alter table public.tasks
   add column if not exists first_missed_due_at timestamptz,
   add column if not exists last_rollover_at timestamptz,
-  add column if not exists rollover_count integer not null default 0;
+  add column if not exists rollover_count integer not null default 0,
+  add column if not exists delay_reason text,
+  add column if not exists result_flag text;
 
 do $$
 begin

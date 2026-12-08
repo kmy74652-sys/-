@@ -1,5 +1,10 @@
 begin;
 
+-- Some staging snapshots predate organization branding persistence. Add the
+-- nullable-data JSON settings container without replacing existing values.
+alter table public.organizations
+  add column if not exists settings jsonb not null default '{}'::jsonb;
+
 -- Keep a short-lived work queue for Storage API cleanup. Storage objects must
 -- never be deleted by writing directly to storage.objects.
 create table if not exists public.permanent_deletion_runs (
@@ -25,6 +30,16 @@ create table if not exists public.storage_cleanup_jobs (
   constraint storage_cleanup_jobs_run_bucket_path_key unique (run_id, bucket_id, object_path)
 );
 
+-- A path is tombstoned only after the final reference check succeeds. Keeping
+-- this row prevents a later write from reusing an object already being removed.
+create table if not exists public.permanent_storage_path_tombstones (
+  bucket_id text not null,
+  object_path text not null,
+  run_id uuid references public.permanent_deletion_runs(id) on delete set null,
+  tombstoned_at timestamptz not null default now(),
+  primary key (bucket_id, object_path)
+);
+
 alter table public.storage_cleanup_jobs
   drop constraint if exists storage_cleanup_jobs_bucket_id_object_path_key;
 do $$ begin
@@ -40,8 +55,135 @@ end $$;
 
 alter table public.permanent_deletion_runs enable row level security;
 alter table public.storage_cleanup_jobs enable row level security;
-revoke all on public.permanent_deletion_runs, public.storage_cleanup_jobs from public, anon, authenticated;
-grant select, insert, update, delete on public.permanent_deletion_runs, public.storage_cleanup_jobs to service_role;
+alter table public.permanent_storage_path_tombstones enable row level security;
+revoke all on public.permanent_deletion_runs, public.storage_cleanup_jobs,
+  public.permanent_storage_path_tombstones from public, anon, authenticated;
+grant select, insert, update, delete on public.permanent_deletion_runs,
+  public.storage_cleanup_jobs, public.permanent_storage_path_tombstones to service_role;
+
+-- Coordinate writes that contain a Storage path with the deletion outbox.
+-- The same advisory lock is taken by the enqueue and cleanup-claim RPCs.
+create or replace function public.guard_permanent_storage_path_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_new jsonb := to_jsonb(new);
+  v_old jsonb;
+  v_field text;
+  v_payload text;
+  v_match text[];
+  v_bucket text;
+  v_path text;
+  v_ref record;
+begin
+  v_field := case tg_table_name
+    when 'task_attachments' then 'storage_path'
+    when 'employee_contracts' then 'document_path'
+    when 'task_reports' then 'values'
+    when 'task_report_drafts' then 'values'
+    when 'employee_dynamic_reports' then 'values'
+    when 'employee_role_reports' then 'values'
+    when 'report_submissions' then 'answers'
+    when 'organizations' then 'settings'
+    else null
+  end;
+  if v_field is null then return new; end if;
+  if tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    if v_new -> v_field is not distinct from v_old -> v_field then
+      return new;
+    end if;
+  end if;
+  v_payload := coalesce(v_new -> v_field, 'null'::jsonb)::text;
+
+  if tg_table_name = 'task_attachments' then
+    v_bucket := 'task-attachments';
+    v_path := nullif(btrim(v_new ->> 'storage_path'), '');
+    if v_path is not null then
+      perform pg_advisory_xact_lock(hashtextextended(v_bucket || ':' || v_path, 0));
+      if exists (select 1 from public.storage_cleanup_jobs j where j.bucket_id = v_bucket and j.object_path = v_path)
+         or exists (select 1 from public.permanent_storage_path_tombstones t where t.bucket_id = v_bucket and t.object_path = v_path) then
+        raise exception using errcode = '23514', message = 'storage_path_is_being_permanently_deleted';
+      end if;
+    end if;
+  else
+    -- Report values often store the raw task-attachment path without its
+    -- bucket name. Lock every existing path embedded in the changed payload.
+    for v_ref in
+      select 'task-attachments'::text as bucket_id, a.storage_path as object_path
+      from public.task_attachments a
+      where a.storage_path is not null and position(a.storage_path in v_payload) > 0
+      union
+      select j.bucket_id, j.object_path from public.storage_cleanup_jobs j
+      where position(j.object_path in v_payload) > 0
+      union
+      select t.bucket_id, t.object_path from public.permanent_storage_path_tombstones t
+      where position(t.object_path in v_payload) > 0
+    loop
+      perform pg_advisory_xact_lock(hashtextextended(v_ref.bucket_id || ':' || v_ref.object_path, 0));
+      if exists (select 1 from public.storage_cleanup_jobs j where j.bucket_id = v_ref.bucket_id and j.object_path = v_ref.object_path)
+         or exists (select 1 from public.permanent_storage_path_tombstones t where t.bucket_id = v_ref.bucket_id and t.object_path = v_ref.object_path) then
+        raise exception using errcode = '23514', message = 'storage_path_is_being_permanently_deleted';
+      end if;
+    end loop;
+  end if;
+
+  for v_match in
+    select regexp_matches(v_payload,
+      '/storage/v1/object/(public|sign|authenticated)/(task-attachments|organization-branding)/([^"?#[:space:]]+)', 'g')
+  loop
+    v_bucket := v_match[2];
+    v_path := v_match[3];
+    perform pg_advisory_xact_lock(hashtextextended(v_bucket || ':' || v_path, 0));
+    if exists (select 1 from public.storage_cleanup_jobs j where j.bucket_id = v_bucket and j.object_path = v_path)
+       or exists (select 1 from public.permanent_storage_path_tombstones t where t.bucket_id = v_bucket and t.object_path = v_path) then
+      raise exception using errcode = '23514', message = 'storage_path_is_being_permanently_deleted';
+    end if;
+  end loop;
+
+  for v_match in
+    select regexp_matches(v_payload,
+      '(task-attachments|organization-branding)/([^"?#[:space:]]+)', 'g')
+  loop
+    v_bucket := v_match[1];
+    v_path := v_match[2];
+    perform pg_advisory_xact_lock(hashtextextended(v_bucket || ':' || v_path, 0));
+    if exists (select 1 from public.storage_cleanup_jobs j where j.bucket_id = v_bucket and j.object_path = v_path)
+       or exists (select 1 from public.permanent_storage_path_tombstones t where t.bucket_id = v_bucket and t.object_path = v_path) then
+      raise exception using errcode = '23514', message = 'storage_path_is_being_permanently_deleted';
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_task_attachment_storage_path on public.task_attachments;
+create trigger guard_task_attachment_storage_path before insert or update on public.task_attachments
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_employee_contract_storage_path on public.employee_contracts;
+create trigger guard_employee_contract_storage_path before insert or update on public.employee_contracts
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_task_report_storage_paths on public.task_reports;
+create trigger guard_task_report_storage_paths before insert or update on public.task_reports
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_task_report_draft_storage_paths on public.task_report_drafts;
+create trigger guard_task_report_draft_storage_paths before insert or update on public.task_report_drafts
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_employee_dynamic_report_storage_paths on public.employee_dynamic_reports;
+create trigger guard_employee_dynamic_report_storage_paths before insert or update on public.employee_dynamic_reports
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_employee_role_report_storage_paths on public.employee_role_reports;
+create trigger guard_employee_role_report_storage_paths before insert or update on public.employee_role_reports
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_report_submission_storage_paths on public.report_submissions;
+create trigger guard_report_submission_storage_paths before insert or update on public.report_submissions
+for each row execute function public.guard_permanent_storage_path_write();
+drop trigger if exists guard_organization_logo_storage_paths on public.organizations;
+create trigger guard_organization_logo_storage_paths before insert or update on public.organizations
+for each row execute function public.guard_permanent_storage_path_write();
 
 create or replace function public.enqueue_permanent_storage_cleanup(
   p_bucket_id text,
@@ -64,6 +206,14 @@ begin
      or btrim(p_object_path) = ''
      or p_object_path like '/%'
      or p_object_path ~ '(^|/)\.\.(/|$)' then
+    return;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(p_bucket_id || ':' || p_object_path, 0));
+  if exists (
+    select 1 from public.permanent_storage_path_tombstones t
+    where t.bucket_id = p_bucket_id and t.object_path = p_object_path
+  ) then
     return;
   end if;
 
@@ -1080,6 +1230,39 @@ as $$
 end;
 $$;
 
+-- Atomically verify the final reference set and tombstone the path while
+-- holding the same advisory lock used by writes and deletion enqueueing.
+create or replace function public.claim_permanent_storage_cleanup(
+  p_run_id uuid,
+  p_bucket_id text,
+  p_object_path text
+) returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  if p_bucket_id not in ('task-attachments', 'organization-branding')
+     or p_object_path is null or btrim(p_object_path) = '' then
+    return false;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_bucket_id || ':' || p_object_path, 0));
+  if not exists (
+    select 1 from public.storage_cleanup_jobs j
+    where j.run_id = p_run_id and j.bucket_id = p_bucket_id and j.object_path = p_object_path
+  ) then
+    return false;
+  end if;
+  if public.permanent_storage_path_is_referenced(p_bucket_id, p_object_path) then
+    return false;
+  end if;
+  insert into public.permanent_storage_path_tombstones(bucket_id, object_path, run_id)
+  values (p_bucket_id, p_object_path, p_run_id)
+  on conflict (bucket_id, object_path) do nothing;
+  return true;
+end;
+$$;
+
 create or replace function public.list_pending_permanent_deletion_runs()
 returns table(
   run_id uuid,
@@ -1099,6 +1282,40 @@ as $$
   limit 100;
 $$;
 
+-- Storage uploads and upserts write storage.objects outside the application's
+-- reference tables. Serialize them with the cleanup claim so a path cannot be
+-- recreated after its final reference check and before the Storage API remove.
+create or replace function public.guard_permanent_storage_object_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  if new.bucket_id in ('task-attachments', 'organization-branding') then
+    perform pg_advisory_xact_lock(
+      hashtextextended(new.bucket_id || ':' || new.name, 0)
+    );
+    if exists (
+      select 1 from public.storage_cleanup_jobs j
+      where j.bucket_id = new.bucket_id and j.object_path = new.name
+    ) or exists (
+      select 1 from public.permanent_storage_path_tombstones t
+      where t.bucket_id = new.bucket_id and t.object_path = new.name
+    ) then
+      raise exception using errcode = '23514',
+        message = 'storage_path_is_being_permanently_deleted';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_permanent_storage_object_write on storage.objects;
+create trigger guard_permanent_storage_object_write
+before insert or update on storage.objects
+for each row execute function public.guard_permanent_storage_object_write();
+
 revoke all on function public.enqueue_permanent_storage_cleanup(text,text,text,uuid) from public, anon, authenticated;
 revoke all on function public.queue_task_attachment_storage_cleanup() from public, anon, authenticated;
 revoke all on function public.queue_employee_contract_storage_cleanup() from public, anon, authenticated;
@@ -1112,6 +1329,8 @@ revoke all on function public.admin_delete_report_template(uuid,uuid) from publi
 revoke all on function public.delete_notification(uuid) from public, anon;
 revoke all on function public.delete_task_report_draft_attachment(uuid,uuid,text,uuid) from public, anon;
 revoke all on function public.permanent_storage_path_is_referenced(text,text) from public, anon, authenticated;
+revoke all on function public.claim_permanent_storage_cleanup(uuid,text,text) from public, anon, authenticated;
+revoke all on function public.guard_permanent_storage_object_write() from public, anon, authenticated;
 revoke all on function public.list_pending_permanent_deletion_runs() from public, anon;
 grant execute on function public.admin_delete_task(uuid,uuid) to authenticated;
 grant execute on function public.admin_delete_report(uuid,uuid) to authenticated;
@@ -1121,6 +1340,7 @@ grant execute on function public.admin_delete_report_template(uuid,uuid) to auth
 grant execute on function public.delete_notification(uuid) to authenticated;
 grant execute on function public.delete_task_report_draft_attachment(uuid,uuid,text,uuid) to authenticated;
 grant execute on function public.permanent_storage_path_is_referenced(text,text) to service_role;
+grant execute on function public.claim_permanent_storage_cleanup(uuid,text,text) to service_role;
 grant execute on function public.list_pending_permanent_deletion_runs() to authenticated;
 
 commit;

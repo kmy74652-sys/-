@@ -4,20 +4,69 @@ begin;
 -- Supabase Realtime and renders native local notifications. This migration
 -- removes the Expo Push delivery path without deleting in-app notifications.
 
+-- Some Staging baselines predate remote-device registration. Create an empty
+-- compatible table only when absent; preserve any existing device rows.
+create table if not exists public.notification_devices (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  native_push_token text,
+  platform text not null check (platform in ('android', 'ios')),
+  device_name text,
+  is_enabled boolean not null default true,
+  last_seen_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'notification_devices'
+      and column_name = 'expo_push_token'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'notification_devices'
+      and column_name = 'native_push_token'
+  ) then
+    alter table public.notification_devices
+      rename column expo_push_token to native_push_token;
+  elsif not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'notification_devices'
+      and column_name = 'native_push_token'
+  ) then
+    alter table public.notification_devices add column native_push_token text;
+  end if;
+end;
+$$;
+
+alter table public.notification_devices enable row level security;
+
 drop trigger if exists notifications_dispatch_push on public.notifications;
 drop function if exists public.dispatch_notification_push();
 
 -- Keep registered-device records available for the native provider migration,
 -- but remove the Expo-specific column name and RPC contract.
-alter table public.notification_devices
-  rename column expo_push_token to native_push_token;
+-- The conditional rename above handles both legacy and already-upgraded schemas.
 
 alter table public.notification_devices
   drop constraint if exists notification_devices_user_id_expo_push_token_key;
 
-alter table public.notification_devices
-  add constraint notification_devices_user_id_native_push_token_key
-  unique (user_id, native_push_token);
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.notification_devices'::regclass
+      and conname = 'notification_devices_user_id_native_push_token_key'
+  ) then
+    alter table public.notification_devices
+      add constraint notification_devices_user_id_native_push_token_key
+      unique (user_id, native_push_token);
+  end if;
+end;
+$$;
 
 drop function if exists public.register_push_device(text, text, text);
 

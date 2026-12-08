@@ -8,6 +8,9 @@ alter table public.employee_dynamic_reports
   add constraint employee_dynamic_reports_status_check
   check (status in ('draft','submitted','reviewed','approved','returned'));
 
+-- PostgreSQL cannot replace a function while changing its return type.
+drop function if exists public.review_employee_dynamic_report(uuid, text, text);
+
 create or replace function public.review_employee_dynamic_report(
   p_report_id uuid,
   p_decision text,

@@ -133,22 +133,26 @@ Deno.serve(async (request: Request) => {
           continue;
         }
 
-        const { data: referenced, error: referenceError } = await admin.rpc(
-          "permanent_storage_path_is_referenced",
-          { p_bucket_id: job.bucket_id, p_object_path: job.object_path },
+        const { data: claimed, error: claimError } = await admin.rpc(
+          "claim_permanent_storage_cleanup",
+          {
+            p_run_id: run.id,
+            p_bucket_id: job.bucket_id,
+            p_object_path: job.object_path,
+          },
         );
-        if (referenceError) {
+        if (claimError) {
           const attempt = job.attempt_count + 1;
           const { error: updateError } = await admin.from("storage_cleanup_jobs").update({
             attempt_count: attempt,
-            last_error: `storage_reference_lookup_failed:${referenceError.message}`.slice(0, 1000),
+            last_error: `storage_path_claim_failed:${claimError.message}`.slice(0, 1000),
             next_attempt_at: retryAt(attempt),
           }).eq("id", job.id).eq("run_id", run.id);
           if (updateError) throw new Error(`storage_job_update_failed:${updateError.message}`);
           failedObjects++;
           continue;
         }
-        if (referenced === true) {
+        if (claimed === false) {
           // A remaining database reference proves that this exact path is still
           // owned by another live record; retain the object and clear this job.
           const { error: clearError } = await admin
@@ -159,8 +163,8 @@ Deno.serve(async (request: Request) => {
           if (clearError) throw new Error(`storage_job_reference_cleanup_failed:${clearError.message}`);
           continue;
         }
-        if (referenced !== false) {
-          throw new Error("storage_reference_check_invalid_result");
+        if (claimed !== true) {
+          throw new Error("storage_path_claim_invalid_result");
         }
 
         const { error: removeError } = await admin.storage

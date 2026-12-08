@@ -1,5 +1,13 @@
 begin;
 
+-- The production task-dispatch baseline already has this column/index, while
+-- older Staging baselines do not. Add the same idempotency contract without
+-- changing existing task rows.
+alter table public.tasks add column if not exists idempotency_key text;
+create unique index if not exists tasks_dispatch_idempotency_uq
+  on public.tasks (organization_id, idempotency_key)
+  where idempotency_key is not null;
+
 create or replace function public.set_approved_cycle_issue_schedule()
 returns trigger
 language plpgsql
@@ -44,7 +52,18 @@ $$;
 drop trigger if exists set_approved_cycle_issue_schedule on public.tasks;
 create trigger set_approved_cycle_issue_schedule before insert on public.tasks for each row execute function public.set_approved_cycle_issue_schedule();
 
-alter table public.tasks disable trigger trg_guard_task_executor_update;
+do $$
+begin
+  if exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.tasks'::regclass
+      and tgname = 'trg_guard_task_executor_update'
+      and not tgisinternal
+  ) then
+    execute 'alter table public.tasks disable trigger trg_guard_task_executor_update';
+  end if;
+end;
+$$;
 update public.tasks t
 set due_at = make_timestamptz(
       extract(year from i.issue_date)::integer,
@@ -69,7 +88,18 @@ from public.approved_task_cycle_issues i
 join public.approved_task_cycles c on c.id = i.cycle_id
 join public.tasks source on source.id = c.source_task_id
 join public.organizations o on o.id = c.organization_id
-where t.id = i.issued_task_id and t.idempotency_key like 'approved-cycle:%:%';
-alter table public.tasks enable trigger trg_guard_task_executor_update;
+ where t.id = i.issued_task_id and t.idempotency_key like 'approved-cycle:%:%';
+do $$
+begin
+  if exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.tasks'::regclass
+      and tgname = 'trg_guard_task_executor_update'
+      and not tgisinternal
+  ) then
+    execute 'alter table public.tasks enable trigger trg_guard_task_executor_update';
+  end if;
+end;
+$$;
 
 commit;

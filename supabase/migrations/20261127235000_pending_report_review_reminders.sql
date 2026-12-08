@@ -37,7 +37,8 @@ SET search_path = public, auth
 AS $$
 DECLARE
   v_report record;
-  v_manager record;
+  v_manager_user_id uuid;
+  v_manager_user_ids uuid[];
   v_local_now timestamp;
   v_today date;
   v_age_hours numeric;
@@ -82,8 +83,14 @@ BEGIN
       ELSE 'info'
     END;
 
-    FOR v_manager IN
-      SELECT DISTINCT m.user_id
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'role_permissions'
+        AND column_name = 'role_code'
+    ) THEN
+      SELECT coalesce(array_agg(DISTINCT m.user_id), ARRAY[]::uuid[])
+      INTO v_manager_user_ids
       FROM public.organization_memberships m
       JOIN public.role_assignments ra
         ON ra.organization_id = m.organization_id
@@ -93,13 +100,32 @@ BEGIN
        AND rp.permission_code = 'tasks.review'
       WHERE m.organization_id = v_report.organization_id
         AND m.is_active
-        AND m.user_id <> v_report.assigned_to
-    LOOP
+        AND m.user_id <> v_report.assigned_to;
+    ELSE
+      SELECT coalesce(array_agg(DISTINCT m.user_id), ARRAY[]::uuid[])
+      INTO v_manager_user_ids
+      FROM public.organization_memberships m
+      JOIN public.role_assignments ra
+        ON ra.organization_id = m.organization_id
+       AND ra.membership_id = m.id
+      JOIN public.roles r
+        ON r.code = ra.role_code
+       AND r.institution_id = m.organization_id
+      JOIN public.role_permissions rp
+        ON rp.role_id = r.id
+       AND rp.institution_id = r.institution_id
+       AND rp.permission_code = 'tasks.review'
+      WHERE m.organization_id = v_report.organization_id
+        AND m.is_active
+        AND m.user_id <> v_report.assigned_to;
+    END IF;
+
+    FOREACH v_manager_user_id IN ARRAY v_manager_user_ids LOOP
       IF EXISTS (
         SELECT 1
         FROM public.pending_report_review_reminders pr
         WHERE pr.report_id = v_report.report_id
-          AND pr.recipient_user_id = v_manager.user_id
+          AND pr.recipient_user_id = v_manager_user_id
           AND pr.reminder_date = v_today
       ) THEN
         CONTINUE;
@@ -109,7 +135,7 @@ BEGIN
         organization_id, recipient_user_id, task_id, title, body, severity
       ) VALUES (
         v_report.organization_id,
-        v_manager.user_id,
+        v_manager_user_id,
         v_report.task_id,
         CASE v_level
           WHEN 'escalated' THEN 'تصعيد: تقرير معلق للمراجعة'
@@ -126,7 +152,7 @@ BEGIN
       INSERT INTO public.pending_report_review_reminders (
         report_id, recipient_user_id, reminder_date, reminder_level, notification_id
       ) VALUES (
-        v_report.report_id, v_manager.user_id, v_today, v_level, v_notification_id
+        v_report.report_id, v_manager_user_id, v_today, v_level, v_notification_id
       ) ON CONFLICT (report_id, recipient_user_id, reminder_date) DO NOTHING;
 
       IF FOUND THEN
