@@ -195,7 +195,10 @@ class _TasksScreenState extends State<TasksScreen>
           schema: 'public',
           table: 'tasks',
           callback: (_) {
-            if (mounted) _scheduleTaskReload();
+            if (mounted) {
+              _approvedCyclesLoaded = false;
+              _scheduleTaskReload();
+            }
           },
         )
         .onPostgresChanges(
@@ -203,7 +206,10 @@ class _TasksScreenState extends State<TasksScreen>
           schema: 'public',
           table: 'task_reports',
           callback: (_) {
-            if (mounted) _scheduleTaskReload();
+            if (mounted) {
+              _approvedCyclesLoaded = false;
+              _scheduleTaskReload();
+            }
           },
         )
       ..subscribe();
@@ -361,6 +367,9 @@ class _TasksScreenState extends State<TasksScreen>
         }
       } catch (_) {
         // Keep the ledger usable if the optional grouping migration is not applied yet.
+      }
+      if (_view == 'approved_cycles' && _canFilterEmployees) {
+        await _loadApprovedCycles(force: true);
       }
       _showingCachedTasks = false;
       _hasLoadedOnce = true;
