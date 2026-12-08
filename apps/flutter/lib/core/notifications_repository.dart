@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'permanent_deletion_coordinator.dart';
+
 class AppNotification {
   const AppNotification({
     required this.id,
@@ -149,6 +151,11 @@ class NotificationsRepository {
     );
     final deleted = result == true;
     if (!deleted) return false;
+
+    await PermanentDeletionCoordinator.complete(
+      entityType: 'notification',
+      entityId: notificationId,
+    );
 
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid != null && uid.isNotEmpty) {

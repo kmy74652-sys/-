@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/permanent_deletion_coordinator.dart';
 import '../../shared/app_shell.dart';
 import '../../core/theme.dart';
 import '../../shared/ui_labels.dart';
@@ -659,6 +660,7 @@ class _AdminScreenState extends State<AdminScreen> {
       final generatedBranchCode = _newBranchCode.trim().isEmpty
           ? 'BR${DateTime.now().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}'
           : _newBranchCode.trim().toUpperCase();
+      var deleteCleanupPending = false;
       if (action == 'delete') {
         await db.rpc(
           'admin_delete_branch',
@@ -667,6 +669,11 @@ class _AdminScreenState extends State<AdminScreen> {
             'p_branch_id': branchId,
           },
         );
+        final cleanup = await PermanentDeletionCoordinator.complete(
+          entityType: 'branch',
+          entityId: branchId ?? '',
+        );
+        deleteCleanupPending = !cleanup.localCleanupComplete;
       } else {
         await db.functions.invoke(
           'employee-code-auth',
@@ -685,7 +692,9 @@ class _AdminScreenState extends State<AdminScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _branchNotice = action == 'create'
+        _branchNotice = deleteCleanupPending
+            ? 'حُذف الفرع؛ ما زال تنظيف بعض المرفقات أو البيانات المحلية قيد إعادة المحاولة.'
+            : action == 'create'
             ? 'تمت إضافة الفرع وإنشاء كوده تلقائيًا.'
             : action == 'update'
             ? 'تم تعديل اسم الفرع.'

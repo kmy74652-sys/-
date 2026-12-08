@@ -23,8 +23,15 @@ class OfflineAttachmentStore {
 
   static Future<void> delete(String path) async {
     try {
+      final root = await getApplicationSupportDirectory();
+      final attachmentRoot = Directory('${root.path}/offline-attachments');
+      final expectedRoot = await attachmentRoot.resolveSymbolicLinks();
       final file = File(path);
-      if (await file.exists()) await file.delete();
+      if (!await file.exists()) return;
+      final resolved = await file.resolveSymbolicLinks();
+      final prefix = '$expectedRoot${Platform.pathSeparator}';
+      if (!resolved.startsWith(prefix)) return;
+      await File(resolved).delete();
     } catch (_) {}
   }
 }

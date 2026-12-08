@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alshaeri_mobile/core/task_cache.dart';
 
 void main() {
@@ -33,5 +34,34 @@ void main() {
       }),
       isNull,
     );
+  });
+
+  test('removes only the deleted task from the current user cache', () async {
+    SharedPreferences.setMockInitialValues({});
+    await TaskCache.save('user-1', [
+      {'id': 'task-delete', 'title': 'مهمة محذوفة'},
+      {
+        'id': 'task-keep',
+        'title': 'مهمة أخرى',
+        'metadata': {'priority': 'high'},
+      },
+    ]);
+    await TaskCache.save('user-2', [
+      {'id': 'task-delete', 'title': 'سجل مستخدم آخر'},
+    ]);
+
+    final persisted = await TaskCache.removeTasks('user-1', {'task-delete'});
+    final cached = await TaskCache.load('user-1');
+    final otherUserCache = await TaskCache.load('user-2');
+
+    expect(persisted, isTrue);
+    expect(cached!.tasks, [
+      {
+        'id': 'task-keep',
+        'title': 'مهمة أخرى',
+        'metadata': {'priority': 'high'},
+      },
+    ]);
+    expect(otherUserCache!.tasks.single['id'], 'task-delete');
   });
 }

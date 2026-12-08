@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/permanent_deletion_coordinator.dart';
 import '../home/unified_task_table_editor.dart';
 import '../tasks/task_report_display.dart';
 import '../../shared/app_shell.dart';
@@ -847,9 +848,16 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _isUnifiedTask(task) ? 'admin_delete_unified_task' : 'admin_delete_task',
         params: {'p_organization_id': _orgId, 'p_task_id': taskId},
       );
-      _message(isGroupReport
-          ? 'تم حذف التقرير الموحد، وبقيت مهام المجموعة الأصلية.'
-          : 'تم حذف المهمة من الإدارة ومن حساب الموظف.');
+      final cleanup = await PermanentDeletionCoordinator.complete(
+        entityType: 'task',
+        entityId: taskId,
+        knownDeletedTaskIds: {taskId},
+      );
+      _message(!cleanup.localCleanupComplete
+          ? 'تم الحذف؛ ما زال تنظيف بعض المرفقات أو البيانات المحلية قيد إعادة المحاولة.'
+          : isGroupReport
+              ? 'تم حذف التقرير الموحد، وبقيت مهام المجموعة الأصلية.'
+              : 'تم حذف المهمة من الإدارة ومن حساب الموظف.');
       await _load();
     } catch (e) {
       _message('تعذر حذف المهمة: ${userErrorMessage(e, fallback: 'تحقق من الصلاحية وحالة المهمة ثم حاول مرة أخرى.')}');

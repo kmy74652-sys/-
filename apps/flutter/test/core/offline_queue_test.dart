@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alshaeri_mobile/core/offline_queue.dart';
 
 void main() {
@@ -167,5 +170,76 @@ void main() {
         isTrue,
       );
     });
+  });
+
+  test('removes only the selected attachment from this user task queue', () async {
+    SharedPreferences.setMockInitialValues({
+      OfflineQueue.storageKey: jsonEncode([
+        {
+          'id': 'report:task-1:one',
+          'ownerUid': 'user-1',
+          'kind': 'report',
+          'payload': {
+            'taskId': 'task-1',
+            'idempotencyKey': 'one',
+            'values': {
+              'note': 'keep this value',
+              'photos': [
+                {'id': 'attachment-remove', 'path': 'task-1/a.jpg'},
+                {'id': 'attachment-keep', 'path': 'task-1/b.jpg'},
+              ],
+            },
+          },
+          'attempts': 0,
+          'createdAt': '2026-11-22T10:30:00.000Z',
+          'nextAttemptAt': '2026-11-22T10:30:00.000Z',
+        },
+        {
+          'id': 'report:task-1:other-user',
+          'ownerUid': 'user-2',
+          'kind': 'report',
+          'payload': {
+            'taskId': 'task-1',
+            'values': {'proof': [{'id': 'other-user-file'}]},
+          },
+          'attempts': 0,
+          'createdAt': '2026-11-22T10:30:00.000Z',
+          'nextAttemptAt': '2026-11-22T10:30:00.000Z',
+        },
+        {
+          'id': 'report:task-2:other-task',
+          'ownerUid': 'user-1',
+          'kind': 'report',
+          'payload': {
+            'taskId': 'task-2',
+            'values': {'proof': [{'id': 'other-task-file'}]},
+          },
+          'attempts': 0,
+          'createdAt': '2026-11-22T10:30:00.000Z',
+          'nextAttemptAt': '2026-11-22T10:30:00.000Z',
+        },
+      ]),
+    });
+
+    await OfflineQueue.removeAttachment(
+      ownerUid: 'user-1',
+      taskId: 'task-1',
+      attachmentId: 'attachment-remove',
+      storagePath: 'task-1/a.jpg',
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    final rows = (jsonDecode(prefs.getString(OfflineQueue.storageKey)!) as List)
+        .cast<Map<String, dynamic>>();
+    final ownReport = rows.firstWhere((row) => row['id'] == 'report:task-1:one');
+    final values = Map<String, dynamic>.from(
+      (ownReport['payload'] as Map)['values'] as Map,
+    );
+    expect(values['note'], 'keep this value');
+    expect(values['photos'], [
+      {'id': 'attachment-keep', 'path': 'task-1/b.jpg'},
+    ]);
+    expect(rows.any((row) => row['ownerUid'] == 'user-2'), isTrue);
+    expect(rows.any((row) => (row['payload'] as Map)['taskId'] == 'task-2'), isTrue);
   });
 }

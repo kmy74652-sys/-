@@ -76,10 +76,15 @@ class OfflineQueueItem {
   }
 }
 
+class _AttachmentDropMarker {
+  const _AttachmentDropMarker();
+}
+
 class OfflineQueue {
   OfflineQueue._();
   static const storageKey = '@alshaeri/mobile-offline-queue/v1';
   static const maxAttempts = 8;
+  static const _dropAttachment = _AttachmentDropMarker();
   static bool _flushing = false;
 
   static String itemId(OfflineQueueKind kind, Map<String, dynamic> payload) =>
@@ -119,6 +124,187 @@ class OfflineQueue {
     )) {
       throw StateError('Offline queue could not be persisted');
     }
+  }
+
+  static Iterable<String> _localPaths(dynamic value) sync* {
+    if (value is Map) {
+      final localPath = value['localPath'];
+      if (localPath is String && localPath.isNotEmpty) yield localPath;
+      for (final child in value.values) {
+        yield* _localPaths(child);
+      }
+    } else if (value is List) {
+      for (final child in value) {
+        yield* _localPaths(child);
+      }
+    }
+  }
+
+  static Future<void> removeTasks(Set<String> taskIds) async {
+    final ids = taskIds.where((id) => id.isNotEmpty).toSet();
+    if (ids.isEmpty) return;
+    final items = await _read();
+    final removed = items
+        .where((item) => ids.contains('${item.payload['taskId'] ?? ''}'))
+        .toList();
+    if (removed.isEmpty) return;
+    await _write(
+      items
+          .where((item) => !ids.contains('${item.payload['taskId'] ?? ''}'))
+          .toList(),
+    );
+    for (final item in removed) {
+      for (final path in _localPaths(item.payload).toSet()) {
+        await OfflineAttachmentStore.delete(path);
+      }
+    }
+  }
+
+  static bool _matchesAttachment(
+    Map value, {
+    required String? attachmentId,
+    required String? localPath,
+    required String? storagePath,
+  }) =>
+      (attachmentId != null && '${value['id'] ?? ''}' == attachmentId) ||
+      (localPath != null && '${value['localPath'] ?? ''}' == localPath) ||
+      (storagePath != null &&
+          '${value['path'] ?? value['storagePath'] ?? ''}' == storagePath);
+
+  static dynamic _removeAttachmentValue(
+    dynamic value, {
+    required String? attachmentId,
+    required String? localPath,
+    required String? storagePath,
+  }) {
+    if (value is Map) {
+      if (_matchesAttachment(
+        value,
+        attachmentId: attachmentId,
+        localPath: localPath,
+        storagePath: storagePath,
+      )) {
+        return _dropAttachment;
+      }
+      final result = <String, dynamic>{};
+      for (final entry in value.entries) {
+        final child = _removeAttachmentValue(
+          entry.value,
+          attachmentId: attachmentId,
+          localPath: localPath,
+          storagePath: storagePath,
+        );
+        if (!identical(child, _dropAttachment)) result['${entry.key}'] = child;
+      }
+      return result;
+    }
+    if (value is List) {
+      final result = <dynamic>[];
+      for (final valueItem in value) {
+        final child = _removeAttachmentValue(
+          valueItem,
+          attachmentId: attachmentId,
+          localPath: localPath,
+          storagePath: storagePath,
+        );
+        if (!identical(child, _dropAttachment)) result.add(child);
+      }
+      return result;
+    }
+    return value;
+  }
+
+  /// Removes one report attachment from this user's pending work only.
+  /// Other fields, tasks, queue kinds, and signed-in users are retained.
+  static Future<void> removeAttachment({
+    required String ownerUid,
+    required String taskId,
+    String? attachmentId,
+    String? localPath,
+    String? storagePath,
+  }) async {
+    if (ownerUid.isEmpty || taskId.isEmpty) return;
+    final items = await _read();
+    final retained = <OfflineQueueItem>[];
+    final localPathsToDelete = <String>{};
+    var changed = false;
+    for (final item in items) {
+      if (item.ownerUid != ownerUid ||
+          '${item.payload['taskId'] ?? ''}' != taskId) {
+        retained.add(item);
+        continue;
+      }
+      if (item.kind == OfflineQueueKind.attachment &&
+          ((localPath != null && item.payload['localPath'] == localPath) ||
+              (storagePath != null &&
+                  item.payload['storagePath'] == storagePath))) {
+        localPathsToDelete.addAll(_localPaths(item.payload));
+        changed = true;
+        continue;
+      }
+      if (item.kind != OfflineQueueKind.report) {
+        retained.add(item);
+        continue;
+      }
+      final payload = Map<String, dynamic>.from(item.payload);
+      final before = payload['values'];
+      final after = _removeAttachmentValue(
+        before,
+        attachmentId: attachmentId,
+        localPath: localPath,
+        storagePath: storagePath,
+      );
+      if (identical(after, _dropAttachment)) {
+        payload.remove('values');
+      } else {
+        payload['values'] = after;
+      }
+      if (jsonEncode(before) != jsonEncode(payload['values'])) {
+        final remainingPaths = _localPaths(payload['values']).toSet();
+        final removedPaths = _localPaths(before).toSet()
+          ..removeAll(remainingPaths);
+        localPathsToDelete.addAll(removedPaths);
+        retained.add(OfflineQueueItem(
+          id: item.id,
+          ownerUid: item.ownerUid,
+          kind: item.kind,
+          payload: payload,
+          attempts: item.attempts,
+          createdAt: item.createdAt,
+          nextAttemptAt: item.nextAttemptAt,
+          lastError: item.lastError,
+          blocked: item.blocked,
+        ));
+        changed = true;
+      } else {
+        retained.add(item);
+      }
+    }
+    if (changed) {
+      await _write(retained);
+      for (final path in localPathsToDelete) {
+        await OfflineAttachmentStore.delete(path);
+      }
+    }
+  }
+
+  static Future<void> _discardDeletedTaskItem(OfflineQueueItem item) async {
+    final items = await _read();
+    await _write(
+      items
+          .where((candidate) =>
+              candidate.id != item.id || candidate.ownerUid != item.ownerUid)
+          .toList(),
+    );
+    for (final path in _localPaths(item.payload).toSet()) {
+      await OfflineAttachmentStore.delete(path);
+    }
+  }
+
+  static bool _isDeletedTaskError(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('task_not_found') ||
+        message.contains('task_deleted');
   }
 
   static Future<void> enqueue(
@@ -386,6 +572,10 @@ class OfflineQueue {
                 .toList(),
           );
         } catch (error) {
+          if (_isDeletedTaskError(error)) {
+            await _discardDeletedTaskItem(item);
+            continue;
+          }
           final items = await _read();
           final network = await isNetworkError(error);
           final delay = (1 << item.attempts.clamp(0, 8)) * 1000;

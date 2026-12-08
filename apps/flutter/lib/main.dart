@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/app_config.dart';
 import 'core/deep_link_controller.dart';
+import 'core/permanent_deletion_coordinator.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 
@@ -104,9 +107,20 @@ class AlshaeriApp extends StatefulWidget {
 }
 
 class _AlshaeriAppState extends State<AlshaeriApp> {
+  late final StreamSubscription<AuthState> _authStateSubscription;
+
   @override
   void initState() {
     super.initState();
+    final auth = Supabase.instance.client.auth;
+    if (auth.currentSession != null) {
+      unawaited(PermanentDeletionCoordinator.retryPending());
+    }
+    _authStateSubscription = auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.signedIn && state.session != null) {
+        unawaited(PermanentDeletionCoordinator.retryPending());
+      }
+    });
     if (widget.initial != null &&
         Supabase.instance.client.auth.currentSession != null) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -125,6 +139,7 @@ class _AlshaeriAppState extends State<AlshaeriApp> {
 
   @override
   void dispose() {
+    _authStateSubscription.cancel();
     widget.deepLinks.dispose();
     super.dispose();
   }

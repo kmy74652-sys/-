@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,15 @@ class TaskCache {
   TaskCache._();
 
   static const _keyPrefix = '@alshaeri/tasks-cache/v1/';
+  static final StreamController<Set<String>> _deletedTaskIdsController =
+      StreamController<Set<String>>.broadcast();
+  static final StreamController<Set<String>> _invalidatedTaskIdsController =
+      StreamController<Set<String>>.broadcast();
+
+  static Stream<Set<String>> get deletedTaskIds =>
+      _deletedTaskIdsController.stream;
+  static Stream<Set<String>> get invalidatedTaskIds =>
+      _invalidatedTaskIdsController.stream;
 
   static String _key(String uid) => '$_keyPrefix$uid';
 
@@ -60,5 +70,41 @@ class TaskCache {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<bool> removeTasks(String uid, Set<String> taskIds) async {
+    final ids = taskIds.where((id) => id.isNotEmpty).toSet();
+    if (ids.isEmpty) return true;
+    var persisted = true;
+    try {
+      final cached = await load(uid);
+      if (cached != null) {
+        final remaining = cached.tasks
+            .where((task) => !ids.contains('${task['id'] ?? ''}'))
+            .toList();
+        final prefs = await SharedPreferences.getInstance();
+        persisted = await prefs.setString(
+          _key(uid),
+          jsonEncode(
+            CachedTasks(tasks: remaining, savedAt: DateTime.now().toUtc())
+                .toJson(),
+          ),
+        );
+      }
+    } catch (_) {
+      persisted = false;
+    }
+    _deletedTaskIdsController.add(Set.unmodifiable(ids));
+    return persisted;
+  }
+
+  /// Clears the persisted snapshot and asks open screens to reload from Supabase.
+  /// An empty taskIds set means all visible task data may have changed.
+  static Future<void> invalidate(String uid, Set<String> taskIds) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_key(uid));
+    } catch (_) {}
+    _invalidatedTaskIdsController.add(Set.unmodifiable(taskIds));
   }
 }

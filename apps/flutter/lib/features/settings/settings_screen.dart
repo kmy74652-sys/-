@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
+import '../../core/permanent_deletion_coordinator.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/app_customizer.dart';
@@ -524,13 +525,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'p_membership_id': person['id'],
         },
       );
+      final cleanup = await PermanentDeletionCoordinator.complete(
+        entityType: 'employee',
+        entityId: id,
+      );
       _loginCodes.remove(id)?.dispose();
       _audit.remove(id);
       await _load();
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('تم حذف حساب $name نهائيًا.')));
+        ).showSnackBar(SnackBar(
+          content: Text(cleanup.localCleanupComplete
+              ? 'تم حذف حساب $name نهائيًا.'
+              : 'حُذف حساب $name؛ ما زال تنظيف بعض المرفقات أو البيانات المحلية قيد إعادة المحاولة.'),
+        ));
     } on PostgrestException catch (error) {
       final details = '${error.message} ${error.details ?? ''}';
       final message = switch (details) {
@@ -558,11 +567,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _saveBrand() async {
-    if (!_owner || _organizationId.isEmpty || _brandBusy) return;
+  Future<bool> _saveBrand() async {
+    if (!_owner || _organizationId.isEmpty || _brandBusy) return false;
     if (_brandName.text.trim().length < 2) {
       setState(() => _error = 'أدخل اسم المؤسسة قبل حفظ الهوية.');
-      return;
+      return false;
     }
     setState(() {
       _brandBusy = true;
@@ -603,7 +612,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             .getPublicUrl(path);
         logoUrl = '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
       }
-      if (!mounted) return;
+      if (!mounted) return false;
       await _db.rpc(
         'save_organization_branding',
         params: {
@@ -627,6 +636,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           context,
         ).showSnackBar(const SnackBar(content: Text('تم حفظ بيانات الهوية.')));
       }
+      return true;
     } catch (_) {
       if (mounted)
         setState(
@@ -634,6 +644,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? 'تعذر رفع الشعار. تحقق من الاتصال وصلاحية التخزين ثم أعد المحاولة.'
               : 'تعذر حفظ الهوية؛ تأكد من تطبيق تحديث قاعدة البيانات.',
         );
+      return false;
     } finally {
       if (mounted) setState(() => _brandBusy = false);
     }
@@ -681,12 +692,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _removeLogo() async {
     if (!_owner || _brandBusy) return;
+    final previousLogoUrl = _logoUrl;
     setState(() {
       _pendingLogoBytes = null;
       _pendingLogoMime = null;
       _logoUrl = null;
     });
-    await _saveBrand();
+    final saved = await _saveBrand();
+    if (!saved) {
+      if (mounted) setState(() => _logoUrl = previousLogoUrl);
+      return;
+    }
+    final cleanup = await PermanentDeletionCoordinator.complete(
+      entityType: 'organization_branding',
+      entityId: _organizationId,
+    );
+    if (!cleanup.localCleanupComplete && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أزيل الشعار؛ ما زال حذف الملف من التخزين قيد إعادة المحاولة.'),
+        ),
+      );
+    }
   }
 
   Future<void> _savePdfTextSettings() async {

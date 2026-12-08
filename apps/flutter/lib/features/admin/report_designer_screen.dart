@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/permanent_deletion_coordinator.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
@@ -237,6 +238,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
 
   String _deleteError(Object error) {
     final message = _message(error);
+    if (message.contains('report_template_has_cross_organization_dependents')) {
+      return 'تعذر الحذف لأن هناك مرجعًا من مؤسسة أخرى. لم تُحذف أي بيانات؛ راجع ارتباط القالب قبل المحاولة.';
+    }
     if (message.contains('report_template_has_submissions')) {
       return 'لا يمكن حذف القالب لأنه مرتبط بتقارير مرسلة محفوظة. أبقيناه للحفاظ على السجل التاريخي.';
     }
@@ -292,8 +296,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'p_template_id': template['id'],
         },
       );
+      final cleanup = await PermanentDeletionCoordinator.complete(
+        entityType: 'report_template',
+        entityId: '${template['id'] ?? ''}',
+      );
       if (mounted) {
-        setState(() => _notice = 'تم حذف القالب وجميع سجلاته المرتبطة نهائيًا.');
+        setState(() => _notice = cleanup.localCleanupComplete
+            ? 'تم حذف القالب وجميع سجلاته المرتبطة نهائيًا.'
+            : 'حُذف القالب؛ ما زال تنظيف بعض المرفقات أو البيانات المحلية قيد إعادة المحاولة.');
         await _loadTemplates();
       }
     } catch (e) {

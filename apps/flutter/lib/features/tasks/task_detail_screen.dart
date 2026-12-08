@@ -15,6 +15,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/offline_attachment_store.dart';
 import '../../core/offline_queue.dart';
+import '../../core/permanent_deletion_coordinator.dart';
 import '../../core/task_attachment_storage_path.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
@@ -1923,6 +1924,111 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
+  Future<void> _removeSnapshotAttachment({
+    required Map<String, dynamic> field,
+    required String snapshotId,
+    required Map<String, dynamic> item,
+    required TextEditingController? controller,
+  }) async {
+    if (_saving) return;
+    final attachmentId = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
+    final localPath = '${item['localPath'] ?? ''}'.trim();
+    final storagePath = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
+    final isLocalOnly = item['pendingUpload'] == true && localPath.isNotEmpty;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إزالة المرفق؟'),
+        content: Text(
+          isLocalOnly
+              ? 'سيُزال هذا المرفق المحلي من مسودة التقرير والطابور لهذا المستخدم فقط.'
+              : 'سيُحذف ملف هذا المرفق نهائيًا من المهمة ومسودتها بعد التأكيد.',
+          textAlign: TextAlign.right,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('إزالة'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    final userId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    setState(() => _saving = true);
+    var cleanupComplete = true;
+    try {
+      if (isLocalOnly) {
+        await OfflineQueue.removeAttachment(
+          ownerUid: userId,
+          taskId: widget.taskId,
+          attachmentId: attachmentId.isEmpty ? null : attachmentId,
+          localPath: localPath,
+          storagePath: storagePath.isEmpty ? null : storagePath,
+        );
+        await OfflineAttachmentStore.delete(localPath);
+      } else {
+        if (attachmentId.isEmpty) {
+          throw StateError('report_attachment_id_missing');
+        }
+        await Supabase.instance.client.rpc(
+          'delete_task_report_draft_attachment',
+          params: {
+            'p_task_id': widget.taskId,
+            'p_snapshot_id': snapshotId,
+            'p_field_key': '${field['key'] ?? ''}',
+            'p_attachment_id': attachmentId,
+          },
+        );
+        try {
+          await OfflineQueue.removeAttachment(
+            ownerUid: userId,
+            taskId: widget.taskId,
+            attachmentId: attachmentId,
+            localPath: localPath.isEmpty ? null : localPath,
+            storagePath: storagePath.isEmpty ? null : storagePath,
+          );
+        } catch (_) {
+          cleanupComplete = false;
+        }
+        final cleanup = await PermanentDeletionCoordinator.complete(
+          entityType: 'task_attachment',
+          entityId: attachmentId,
+          knownDeletedTaskIds: const {},
+        );
+        cleanupComplete = cleanup.localCleanupComplete && cleanupComplete;
+      }
+      final items = _attachmentList(controller);
+      items.removeWhere((candidate) =>
+          (attachmentId.isNotEmpty && '${candidate['id'] ?? candidate['attachment_id'] ?? ''}' == attachmentId) ||
+          (localPath.isNotEmpty && '${candidate['localPath'] ?? ''}' == localPath) ||
+          (storagePath.isNotEmpty && '${candidate['storagePath'] ?? candidate['storage_path'] ?? candidate['path'] ?? ''}' == storagePath));
+      controller?.text = jsonEncode(items);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(cleanupComplete
+                ? 'تمت إزالة المرفق.'
+                : 'أزيل المرفق؛ ما زال تنظيف بعض البيانات المحلية قيد إعادة المحاولة.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_operationError(error, 'تعذر إزالة المرفق. لم يتغير محتوى المسودة.'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   bool _isExpiredSessionError(Object error) {
     final text = error.toString().toLowerCase();
     return text.contains('jwt expired') ||
@@ -2147,11 +2253,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               trailing: IconButton(
                 onPressed: _saving
                     ? null
-                    : () {
-                        items.removeAt(i);
-                        controller?.text = jsonEncode(items);
-                        setState(() {});
-                      },
+                    : () => _removeSnapshotAttachment(
+                          field: field,
+                          snapshotId: snapshotId,
+                          item: items[i],
+                          controller: controller,
+                        ),
                 icon: const Icon(Icons.remove_circle_outline),
               ),
             ),

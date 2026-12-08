@@ -109,6 +109,8 @@ class _TasksScreenState extends State<TasksScreen>
   String get _statusFilter => _statusFilterByView[_view] ?? 'all';
   String _priorityFilter = 'all';
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  StreamSubscription<Set<String>>? _deletedTasksSubscription;
+  StreamSubscription<Set<String>>? _invalidatedTasksSubscription;
   RealtimeChannel? _tasksChannel;
   Timer? _taskReloadDebounce;
   Future<void>? _loadFuture;
@@ -186,6 +188,12 @@ class _TasksScreenState extends State<TasksScreen>
       _statusFilterByView['tasks'] = widget.initialStatus!;
     }
     WidgetsBinding.instance.addObserver(this);
+    _deletedTasksSubscription = TaskCache.deletedTaskIds.listen(
+      _handleDeletedTaskIds,
+    );
+    _invalidatedTasksSubscription = TaskCache.invalidatedTaskIds.listen(
+      _handleInvalidatedTaskIds,
+    );
     _load();
     _loadTaskEditIdentity();
     _tasksChannel = Supabase.instance.client
@@ -231,6 +239,8 @@ class _TasksScreenState extends State<TasksScreen>
     }
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
+    _deletedTasksSubscription?.cancel();
+    _invalidatedTasksSubscription?.cancel();
     _taskReloadDebounce?.cancel();
     if (_tasksChannel != null) {
       Supabase.instance.client.removeChannel(_tasksChannel!);
@@ -250,6 +260,73 @@ class _TasksScreenState extends State<TasksScreen>
       _taskReloadDebounce = null;
       if (mounted) _load();
     });
+  }
+
+  void _handleDeletedTaskIds(Set<String> ids) {
+    if (ids.isEmpty) return;
+    _tasks.removeWhere((task) => ids.contains('${task['id'] ?? ''}'));
+    _reportByTask.removeWhere((taskId, _) => ids.contains(taskId));
+    _cycleByTask.removeWhere((taskId, _) => ids.contains(taskId));
+    _approvedCycles.removeWhere(
+      (cycle) => ids.contains('${cycle['source_task_id'] ?? ''}'),
+    );
+    _employeeReportDetailsByEmployee.clear();
+    _employeeApprovedFormCounts.clear();
+    _expandedEmployeeReportCards.clear();
+    _expandedLedgerGroups.clear();
+    _expandedRolledUnifiedTaskGroups.clear();
+    for (final entry in _rememberedScreens.entries.toList()) {
+      final snapshot = entry.value;
+      final tasks = snapshot.tasks
+          .where((task) => !ids.contains('${task['id'] ?? ''}'))
+          .toList();
+      if (tasks.length == snapshot.tasks.length) continue;
+      _rememberedScreens[entry.key] = _TasksScreenSnapshot(
+        tasks: tasks,
+        view: snapshot.view,
+        statusFilters: Map<String, String>.from(snapshot.statusFilters),
+        priorityFilter: snapshot.priorityFilter,
+        employeeFilter: snapshot.employeeFilter,
+        search: snapshot.search,
+        hasLoadedOnce: snapshot.hasLoadedOnce,
+      );
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _handleInvalidatedTaskIds(Set<String> ids) {
+    if (ids.isEmpty) {
+      _tasks.clear();
+      _rememberedScreens.clear();
+    } else {
+      _tasks.removeWhere((task) => ids.contains('${task['id'] ?? ''}'));
+      for (final entry in _rememberedScreens.entries.toList()) {
+        final snapshot = entry.value;
+        final tasks = snapshot.tasks
+            .where((task) => !ids.contains('${task['id'] ?? ''}'))
+            .toList();
+        if (tasks.length == snapshot.tasks.length) continue;
+        _rememberedScreens[entry.key] = _TasksScreenSnapshot(
+          tasks: tasks,
+          view: snapshot.view,
+          statusFilters: Map<String, String>.from(snapshot.statusFilters),
+          priorityFilter: snapshot.priorityFilter,
+          employeeFilter: snapshot.employeeFilter,
+          search: snapshot.search,
+          hasLoadedOnce: snapshot.hasLoadedOnce,
+        );
+      }
+    }
+    _reportByTask.clear();
+    _cycleByTask.clear();
+    _approvedCycles.clear();
+    _approvedCyclesLoaded = false;
+    _employeeReportDetailsByEmployee.clear();
+    _employeeApprovedFormCounts.clear();
+    if (mounted) {
+      setState(() {});
+      _scheduleTaskReload();
+    }
   }
 
   Future<void> _load() {
