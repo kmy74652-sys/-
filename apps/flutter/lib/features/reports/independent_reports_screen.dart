@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mime/mime.dart';
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
@@ -32,7 +36,14 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   bool _loading = true;
   String? _error;
   String? _notice;
+  List<Map<String, dynamic>> _historyRows = [];
+  int _historyCount = 0;
+  int _approvedHistoryCount = 0;
+  bool _historyLoading = false;
+  String? _historyError;
+  String? _openingHistoryAttachmentKey;
   String? _busy;
+  static const int _historyPageSize = 50;
 
   @override
   void initState() {
@@ -160,11 +171,85 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               _raw(value);
         }
       }
+      unawaited(_loadHistory(reset: true));
     } catch (error) {
       _error = userErrorMessage(error, fallback: 'تعذر تحميل التقارير اليومية. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _loadHistory({bool reset = true}) async {
+    if (_historyLoading) return;
+    final offset = reset ? 0 : _historyRows.length;
+    if (mounted) {
+      setState(() {
+        _historyLoading = true;
+        _historyError = null;
+      });
+    }
+    try {
+      final raw = await _client.rpc(
+        'mobile_list_my_report_history',
+        params: {'p_limit': _historyPageSize, 'p_offset': offset},
+      );
+      final payload = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+      final reports = (payload['reports'] is List
+              ? payload['reports'] as List
+              : const [])
+          .whereType<Map>()
+          .map((row) {
+            final report = Map<String, dynamic>.from(row);
+            report['answers'] = _withoutHistoryAttachmentPayload(report['answers']);
+            return report;
+          })
+          .toList();
+      if (mounted) {
+        setState(() {
+          _historyRows = reset ? reports : [..._historyRows, ...reports];
+          _historyCount = _asInt(payload['total_count']);
+          _approvedHistoryCount = _asInt(payload['approved_count']);
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _historyError = userErrorMessage(
+            error,
+            fallback: 'تعذر تحميل سجل التقارير المرسلة. حاول مرة أخرى.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _historyLoading = false);
+    }
+  }
+
+  int _asInt(Object? value) =>
+      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+  Object? _withoutHistoryAttachmentPayload(Object? value) {
+    if (value is Map) {
+      final result = <String, dynamic>{};
+      var removedPayload = false;
+      for (final entry in value.entries) {
+        final key = entry.key.toString();
+        if (const {'contentbase64', 'content_base64', 'base64', 'base64_data'}
+            .contains(key.toLowerCase())) {
+          removedPayload = true;
+          continue;
+        }
+        result[key] = _withoutHistoryAttachmentPayload(entry.value);
+      }
+      if (removedPayload) result['_history_attachment_payload_removed'] = true;
+      return result;
+    }
+    if (value is List) {
+      return value.map(_withoutHistoryAttachmentPayload).toList();
+    }
+    return value;
   }
 
   String? _defaultBranch(Map<String, dynamic> profile) {
@@ -415,46 +500,605 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   Widget build(BuildContext context) => AppShell(
     title: 'التقارير',
     subtitle: 'التقارير اليومية المبنية على النماذج المعتمدة',
-    child: RefreshIndicator(
-      onRefresh: _load,
-      child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                8,
-                12,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
+    child: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : DefaultTabController(
+            length: 2,
+            child: Column(
               children: [
-                const Text(
-                  'التقارير اليومية',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
+                Material(
+                  color: Colors.transparent,
+                  child: TabBar(
+                    labelColor: AppColors.navy,
+                    indicatorColor: AppColors.navy,
+                    tabs: const [
+                      Tab(text: 'إرسال التقارير'),
+                      Tab(text: 'تقاريري المرسلة'),
+                    ],
                   ),
                 ),
-                const Text(
-                  'رحّل التقرير غير نهائيًا أثناء الإكمال، ثم رحّله نهائيًا عند الجاهزية للمراجعة.',
-                  textAlign: TextAlign.right,
-                ),
-                if (_error != null) _message(_error!, warning: true),
-                if (_notice != null) _message(_notice!),
-                if (_forms.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Text(
-                      'لا توجد نماذج تقارير معتمدة لدورك اليوم.',
-                      textAlign: TextAlign.center,
-                    ),
+                Expanded(
+                  child: TabBarView(
+                    children: [_dailyReportsTab(), _historyTab()],
                   ),
-                for (final form in _forms) _formCard(form),
+                ),
               ],
             ),
+          ),
+  );
+
+  Widget _dailyReportsTab() => RefreshIndicator(
+    onRefresh: _load,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        8,
+        12,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      children: [
+        const Text(
+          'التقارير اليومية',
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            color: AppColors.navy,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const Text(
+          'رحّل التقرير غير نهائيًا أثناء الإكمال، ثم رحّله نهائيًا عند الجاهزية للمراجعة.',
+          textAlign: TextAlign.right,
+        ),
+        if (_error != null) _message(_error!, warning: true),
+        if (_notice != null) _message(_notice!),
+        if (_forms.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(28),
+            child: Text(
+              'لا توجد نماذج تقارير معتمدة لدورك اليوم.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        for (final form in _forms) _formCard(form),
+      ],
     ),
   );
+
+  Widget _historyTab() {
+    final hasMore = _historyRows.length < _historyCount;
+    final showEmpty =
+        _historyRows.isEmpty && !_historyLoading && _historyError == null;
+    final errorOffset = _historyError == null ? 0 : 1;
+    final emptyOffset = showEmpty ? 1 : 0;
+    final rowsStart = 1 + errorOffset + emptyOffset;
+    final footerIndex = rowsStart + _historyRows.length;
+    return RefreshIndicator(
+      onRefresh: () => _loadHistory(reset: true),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        itemCount: footerIndex + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) return _historySummaryCard();
+          if (_historyError != null && index == 1) {
+            return _message(_historyError!, warning: true);
+          }
+          if (showEmpty && index == 1 + errorOffset) {
+            return const Padding(
+              padding: EdgeInsets.all(28),
+              child: Text(
+                'لا توجد تقارير أُرسلت للإدارة حتى الآن. المسودات غير النهائية لا تظهر في هذا السجل.',
+                textAlign: TextAlign.center,
+              ),
+            );
+          }
+          if (index >= rowsStart && index < footerIndex) {
+            return _historyCard(_historyRows[index - rowsStart]);
+          }
+          if (_historyLoading) {
+            return const Padding(
+              padding: EdgeInsets.all(18),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (hasMore) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: OutlinedButton.icon(
+                onPressed: () => _loadHistory(reset: false),
+                icon: const Icon(Icons.expand_more),
+                label: Text('عرض المزيد (${_historyRows.length} من $_historyCount)'),
+              ),
+            );
+          }
+          return const SizedBox(height: 12);
+        },
+      ),
+    );
+  }
+
+  Widget _historySummaryCard() => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(
+            child: _historyMetric('إجمالي التقارير المرسلة', _historyCount),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _historyMetric('التقارير المعتمدة', _approvedHistoryCount),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _historyMetric(String label, int value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    decoration: BoxDecoration(
+      color: AppColors.canvas,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      children: [
+        Text(
+          '$value',
+          style: const TextStyle(
+            color: AppColors.navy,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+      ],
+    ),
+  );
+
+  Widget _historyCard(Map<String, dynamic> row) {
+    final status = row['status']?.toString() ?? '';
+    final title = row['title']?.toString().trim();
+    final reportDate = row['report_date']?.toString() ?? '—';
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ExpansionTile(
+        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+        title: Text(
+          title == null || title.isEmpty ? 'تقرير' : title,
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Text('التاريخ: $reportDate'),
+              Chip(
+                visualDensity: VisualDensity.compact,
+                label: Text(UiLabels.reportStatus(status)),
+                backgroundColor: _historyStatusColor(status).withOpacity(.12),
+                side: BorderSide(color: _historyStatusColor(status).withOpacity(.35)),
+                labelStyle: TextStyle(color: _historyStatusColor(status), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [_historyDetails(row)],
+      ),
+    );
+  }
+
+  Widget _historyDetails(Map<String, dynamic> row) {
+    final rawAnswers = row['answers'];
+    final answers = rawAnswers is Map
+        ? Map<String, dynamic>.from(rawAnswers)
+        : <String, dynamic>{};
+    final fields = (row['fields'] is List ? row['fields'] as List : const [])
+        .whereType<Map>()
+        .map((field) => Map<String, dynamic>.from(field))
+        .toList();
+    final knownKeys = <String>{};
+    final children = <Widget>[
+      _historyInfoLine('نوع التقرير', _historySourceLabel(row['source']?.toString() ?? '')),
+      _historyInfoLine('تاريخ الإرسال', _historyTimestamp(row['submitted_at'])),
+      if ((row['reviewed_at'] ?? row['approved_at']) != null)
+        _historyInfoLine(
+          'تاريخ المراجعة / الاعتماد',
+          _historyTimestamp(row['approved_at'] ?? row['reviewed_at']),
+        ),
+      if ((row['branch_name'] ?? '').toString().trim().isNotEmpty)
+        _historyInfoLine('الفرع', row['branch_name'].toString()),
+      if ((row['review_note'] ?? '').toString().trim().isNotEmpty)
+        _historyInfoLine('ملاحظة الإدارة', row['review_note'].toString(), warning: true),
+      if (row['field_schema_exact'] == false)
+        _historyInfoLine(
+          'ملاحظة الحقول',
+          'لا تحفظ قاعدة البيانات نسخة تسميات الحقول لهذا السجل؛ تُعرض الإجابات بمفاتيحها الأصلية دون إسناد تسميات أحدث إليها.',
+        ),
+      const Divider(height: 18),
+      const Align(
+        alignment: Alignment.centerRight,
+        child: Text('تفاصيل الحقول', style: TextStyle(fontWeight: FontWeight.bold)),
+      ),
+    ];
+    for (final field in fields) {
+      final key = (field['key'] ?? '').toString();
+      if (key.isEmpty) continue;
+      knownKeys.add(key);
+      children.add(
+        _historyField(
+          (field['label'] ?? key).toString(),
+          answers[key],
+          type: (field['type'] ?? '').toString(),
+          row: row,
+          fieldKey: key,
+        ),
+      );
+    }
+    for (final entry in answers.entries) {
+      final key = entry.key.toString();
+      if (!knownKeys.contains(key)) {
+        children.add(_historyField(key, entry.value, row: row, fieldKey: key));
+      }
+    }
+    if (answers.isEmpty) {
+      children.add(
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('لا توجد إجابات مسجلة لهذا التقرير.', textAlign: TextAlign.right),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+
+  Widget _historyInfoLine(String label, String value, {bool warning = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          textDirection: TextDirection.rtl,
+          children: [
+            SizedBox(
+              width: 132,
+              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: TextStyle(color: warning ? Colors.deepOrange : null),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _historyField(
+    String label,
+    Object? value, {
+    String type = '',
+    required Map<String, dynamic> row,
+    required String fieldKey,
+  }) =>
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.navy.withOpacity(.14)),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(label, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            _historyValue(value, type: type, row: row, fieldKey: fieldKey),
+          ],
+        ),
+      );
+
+  Widget _historyValue(
+    Object? value, {
+    String type = '',
+    required Map<String, dynamic> row,
+    required String fieldKey,
+  }) {
+    if (value == null || (value is String && value.trim().isEmpty)) {
+      return const Text('—', textAlign: TextAlign.right);
+    }
+    if (value is bool) {
+      return Text(value ? 'نعم' : 'لا', textAlign: TextAlign.right);
+    }
+    if (type == 'signature' && value is Map && value['strokes'] is List) {
+      final strokes = (value['strokes'] as List).whereType<String>().toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('التوقيع الإلكتروني المحفوظ', textAlign: TextAlign.right),
+          if (strokes.isNotEmpty)
+            SizedBox(
+              height: 130,
+              child: IndependentSignatureCapture(
+                strokes: strokes,
+                enabled: false,
+                onChanged: (_) {},
+              ),
+            ),
+          Text(
+            value['acknowledged'] == true ? 'تم تأكيد الإقرار' : 'لم يتم تأكيد الإقرار',
+            textAlign: TextAlign.right,
+          ),
+        ],
+      );
+    }
+    if (value is Map && _isHistoryAttachmentItem(value)) {
+      return _historyAttachment(
+        Map<String, dynamic>.from(value),
+        row: row,
+        fieldKey: fieldKey,
+      );
+    }
+    if (value is List &&
+        value.any((item) => item is Map && _isHistoryAttachmentItem(item))) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < value.length; index++)
+            if (value[index] is Map &&
+                _isHistoryAttachmentItem(value[index] as Map))
+              _historyAttachment(
+                Map<String, dynamic>.from(value[index] as Map),
+                row: row,
+                fieldKey: fieldKey,
+                index: index,
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: SelectableText(_historyJson(value[index]), textAlign: TextAlign.right),
+              ),
+        ],
+      );
+    }
+    if (value is List) {
+      return Text(value.map((item) => item.toString()).join('، '), textAlign: TextAlign.right);
+    }
+    if (value is Map) {
+      return SelectableText(_historyJson(value), textAlign: TextAlign.right);
+    }
+    if (value.toString() == 'true' || value.toString() == 'false') {
+      return Text(value.toString() == 'true' ? 'نعم' : 'لا', textAlign: TextAlign.right);
+    }
+    return SelectableText(value.toString(), textAlign: TextAlign.right);
+  }
+
+  bool _isHistoryAttachmentItem(Map item) => const {
+    'mimeType',
+    '_history_attachment_payload_removed',
+    'contentBase64',
+    'content_base64',
+    'url',
+    'publicUrl',
+    'public_url',
+    'file_name',
+    'mime_type',
+  }.any(item.containsKey);
+
+  String _historyAttachmentName(Map<String, dynamic> item) =>
+      _firstText(item, const ['name', 'file_name', 'filename'], fallback: 'مرفق');
+
+  String _historyAttachmentMime(Map<String, dynamic> item, String name) =>
+      _firstText(
+        item,
+        const ['mimeType', 'mime_type', 'contentType', 'content_type'],
+        fallback: lookupMimeType(name) ?? 'application/octet-stream',
+      ).toLowerCase();
+
+  bool _isHistoryImage(String mime, String name) =>
+      mime.startsWith('image/') || RegExp(r'\.(png|jpe?g|webp|gif|bmp)$', caseSensitive: false).hasMatch(name);
+
+  bool _isHistoryPdf(String mime, String name) =>
+      mime == 'application/pdf' || name.toLowerCase().endsWith('.pdf');
+
+  String _historyAttachmentUrl(Map<String, dynamic> item) =>
+      _firstText(item, const ['url', 'publicUrl', 'public_url']);
+
+  Widget _historyAttachment(
+    Map<String, dynamic> item, {
+    required Map<String, dynamic> row,
+    required String fieldKey,
+    int index = 0,
+  }) {
+    final name = _historyAttachmentName(item);
+    final mime = _historyAttachmentMime(item, name);
+    final rawSize = item['size'] ?? item['size_bytes'] ?? item['sizeBytes'];
+    final size = rawSize == null ? null : '$rawSize';
+    final attachmentKey = '${row['source']}:${row['id']}:$fieldKey:$index';
+    final opening = _openingHistoryAttachmentKey == attachmentKey;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(_isHistoryImage(mime, name) ? Icons.image_outlined : Icons.attach_file),
+      title: Text(name, textAlign: TextAlign.right),
+      subtitle: Text([mime, if (size != null) '$size بايت'].join(' · '), textAlign: TextAlign.right),
+      trailing: IconButton(
+        tooltip: _isHistoryImage(mime, name) ? 'معاينة الصورة' : 'فتح المرفق',
+        onPressed: opening
+            ? null
+            : () => _openHistoryAttachment(
+                  row: row,
+                  fieldKey: fieldKey,
+                  index: index,
+                  item: item,
+                  cacheKey: attachmentKey,
+                ),
+        icon: opening
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.visibility_outlined),
+      ),
+    );
+  }
+
+  Future<void> _openHistoryAttachment({
+    required Map<String, dynamic> row,
+    required String fieldKey,
+    required int index,
+    required Map<String, dynamic> item,
+    required String cacheKey,
+  }) async {
+    if (_openingHistoryAttachmentKey != null) return;
+    setState(() => _openingHistoryAttachmentKey = cacheKey);
+    try {
+      var attachment = item;
+      var encoded = '';
+      var url = _historyAttachmentUrl(item);
+      final uri = Uri.tryParse(url);
+      if (uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http')) {
+        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('attachment_url_open_failed');
+        return;
+      }
+      final source = row['source']?.toString() ?? '';
+      final reportId = row['id']?.toString() ?? '';
+      if (source.isEmpty || reportId.isEmpty) throw Exception('attachment_reference_missing');
+      final result = await _client.rpc(
+        'mobile_get_my_report_attachment',
+        params: {
+          'p_source': source,
+          'p_report_id': reportId,
+          'p_field_key': fieldKey,
+          'p_index': index,
+        },
+      );
+      if (result is! Map) throw Exception('attachment_not_found');
+      attachment = Map<String, dynamic>.from(result);
+      encoded = _firstText(attachment, const ['contentBase64', 'content_base64']);
+      url = _historyAttachmentUrl(attachment);
+      final fetchedUri = Uri.tryParse(url);
+      if (encoded.isEmpty && fetchedUri != null &&
+          (fetchedUri.scheme == 'https' || fetchedUri.scheme == 'http')) {
+        final opened = await launchUrl(fetchedUri, mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('attachment_url_open_failed');
+        return;
+      }
+      if (encoded.isEmpty) throw Exception('attachment_content_missing');
+      final clean = encoded.contains(',')
+          ? encoded.substring(encoded.indexOf(',') + 1)
+          : encoded;
+      final bytes = Uint8List.fromList(base64Decode(clean));
+      if (!mounted) return;
+      final name = _historyAttachmentName(attachment);
+      final mime = _historyAttachmentMime(attachment, name);
+      if (_isHistoryImage(mime, name)) {
+        await showDialog<void>(
+          context: context,
+          useSafeArea: true,
+          builder: (dialogContext) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: Center(
+                child: InteractiveViewer(
+                  child: Image.memory(bytes, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+          ),
+        );
+      } else if (_isHistoryPdf(mime, name)) {
+        await showDialog<void>(
+          context: context,
+          useSafeArea: true,
+          builder: (dialogContext) => Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              body: PdfPreview(
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                allowPrinting: true,
+                allowSharing: true,
+                pdfFileName: name,
+                build: (_) async => bytes,
+              ),
+            ),
+          ),
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('المرفق محفوظ'),
+            content: Text('تم جلب «$name» بأمان، لكن لا تتوفر معاينة داخل التطبيق لهذا النوع من الملفات.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('إغلاق')),
+            ],
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح المرفق. تحقق من الاتصال ثم حاول مجددًا.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingHistoryAttachmentKey = null);
+    }
+  }
+
+  String _historyJson(Object value) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      return value.toString();
+    }
+  }
+
+  String _historyTimestamp(Object? raw) {
+    final text = raw?.toString() ?? '';
+    if (text.isEmpty) return 'غير متوفر';
+    final parsed = DateTime.tryParse(text);
+    return parsed == null
+        ? text
+        : formatArabicDateTime(parsed.toLocal(), separator: ' - ');
+  }
+
+  String _historySourceLabel(String source) => const {
+    'dynamic': 'نموذج تقارير معتمد',
+    'submission': 'نموذج تقرير سابق',
+    'role': 'تقرير الدور الوظيفي',
+  }[source] ?? 'تقرير';
+
+  Color _historyStatusColor(String status) => switch (status) {
+    'approved' => Colors.green.shade700,
+    'returned' => Colors.deepOrange.shade700,
+    'reviewed' => Colors.blue.shade700,
+    _ => AppColors.navy,
+  };
 
   Widget _reportHeader(_ReportForm form, String status) {
     final employeeLabel = _employeeNo.isEmpty
