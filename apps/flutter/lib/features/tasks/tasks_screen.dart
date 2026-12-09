@@ -979,7 +979,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         textDirection: TextDirection.rtl,
         children: [
           dateCard(isStartDate: true, date: _employeeReportStartDate),
-          const SizedBox(width: 10),
+          const SizedBox(width: 20),
           dateCard(isStartDate: false, date: _employeeReportEndDate),
         ],
       ),
@@ -4321,7 +4321,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<Uint8List> _buildApprovedEmployeeReportsPdf(
     Map<String, List<EmployeeReportFormDetail>> reportsByEmployee,
-    {required String periodLabel},
+    {required String periodLabel}
   ) async {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
