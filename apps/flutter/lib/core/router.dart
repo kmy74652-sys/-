@@ -21,6 +21,7 @@ import '../features/hr/hr_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/agreements/agreements_screen.dart';
 import '../shared/app_shell.dart';
+import 'shell_title.dart';
 
 class _AuthRefreshNotifier extends ChangeNotifier {
   _AuthRefreshNotifier() {
@@ -38,18 +39,6 @@ class _AuthRefreshNotifier extends ChangeNotifier {
 }
 
 late final GoRouter appRouter;
-
-String _shellTitle(Uri uri) {
-  final path = uri.path;
-  if (path == '/') return 'الرئيسية';
-  if (path == '/tasks' || path.startsWith('/tasks/')) return 'المهام';
-  if (path == '/admin/unified-tasks') return 'المهام';
-  if (path == '/attachments') return 'مكتبة المرفقات';
-  if (path == '/settings') return 'إعدادات التطبيق والحساب';
-  if (path.startsWith('/reports')) return 'التقارير';
-  if (path == '/hr') return 'الموارد البشرية';
-  return 'الرئيسية';
-}
 
 class _PermissionGate extends StatefulWidget {
   const _PermissionGate({required this.permissions, required this.child});
@@ -140,7 +129,7 @@ void initializeRouter() {
         builder: (context, state, child) {
           final controller = AppShellRouteController();
           return AppShell(
-            title: _shellTitle(state.uri),
+            title: shellTitleForUri(state.uri),
             routeController: controller,
             child: AppShellRouteScope(controller: controller, child: child),
           );
