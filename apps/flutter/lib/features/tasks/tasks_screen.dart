@@ -4378,20 +4378,35 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
+              pw.Expanded(flex: 2, child: pw.SizedBox()),
+              pw.Container(
+                width: 2.5,
+                height: 54,
+                color: ReportPdfTheme.officialNavy,
+              ),
+              pw.SizedBox(width: 10),
+              pw.SizedBox(
+                width: 56,
+                height: 56,
+                child: logo == null
+                    ? null
+                    : pw.Image(logo, fit: pw.BoxFit.contain),
+              ),
+              pw.SizedBox(width: 12),
               pw.Expanded(
-                flex: 1,
+                flex: 5,
                 child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
                       companyName,
                       textDirection: pw.TextDirection.rtl,
-                      textAlign: pw.TextAlign.center,
+                      textAlign: pw.TextAlign.right,
                       style: pw.TextStyle(
                         font: naskhFont,
-                        fontSize: 11,
+                        fontSize: 13.5,
                         fontWeight: pw.FontWeight.bold,
-                        color: ReportPdfTheme.officialNavy,
+                        color: PdfColor.fromHex('#003B67'),
                       ),
                     ),
                     if (englishCompanyName.isNotEmpty) ...[
@@ -4399,32 +4414,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       pw.Text(
                         englishCompanyName,
                         textDirection: pw.TextDirection.ltr,
-                        textAlign: pw.TextAlign.center,
+                        textAlign: pw.TextAlign.right,
                         style: pw.TextStyle(
                           font: reportTheme.latinRegular,
-                          fontSize: 6,
-                          color: PdfColor.fromHex('#5C6E7C'),
+                          fontSize: 7.5,
+                          color: PdfColor.fromHex('#435363'),
                         ),
                       ),
                     ],
                   ],
                 ),
               ),
-              pw.SizedBox(width: 12),
-              pw.SizedBox(
-                width: 48,
-                height: 48,
-                child: logo == null
-                    ? null
-                    : pw.Image(logo, fit: pw.BoxFit.contain),
-              ),
-              pw.SizedBox(width: 4),
-              pw.Container(
-                width: 3,
-                height: 48,
-                color: ReportPdfTheme.officialBorder,
-              ),
-              pw.Expanded(flex: 1, child: pw.SizedBox()),
             ],
           ),
           pw.SizedBox(height: 8),
