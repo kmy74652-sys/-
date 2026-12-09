@@ -4320,9 +4320,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   Future<Uint8List> _buildApprovedEmployeeReportsPdf(
-    Map<String, List<EmployeeReportFormDetail>> reportsByEmployee,
-    {required String periodLabel}
-  ) async {
+    Map<String, List<EmployeeReportFormDetail>> reportsByEmployee, {
+    required String startDateLabel,
+    required String endDateLabel,
+  }) async {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final naskhFont = await ReportPdfTheme.naskhFont();
@@ -4453,7 +4454,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               pw.TableRow(
                 children: [
                   metadataCell('الموظف', employeeName),
-                  metadataCell('الفترة', periodLabel),
+                  metadataCell('من', startDateLabel),
+                  metadataCell('إلى', endDateLabel),
                 ],
               ),
             ],
@@ -4723,17 +4725,18 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         );
         return;
       }
-      final dateLocalizations = MaterialLocalizations.of(context);
-      final startLabel = _employeeReportStartDate == null
-          ? 'غير محدد'
-          : dateLocalizations.formatCompactDate(_employeeReportStartDate!);
-      final endLabel = dateLocalizations.formatCompactDate(
-        _employeeReportEndDate,
-      );
-      final periodLabel = 'من $startLabel إلى $endLabel';
+      String formatIsoDate(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+      final startDateLabel = _employeeReportStartDate == null
+          ? '—'
+          : formatIsoDate(_employeeReportStartDate!);
+      final endDateLabel = formatIsoDate(_employeeReportEndDate);
       final bytes = await _buildApprovedEmployeeReportsPdf(
         reportsByEmployee,
-        periodLabel: periodLabel,
+        startDateLabel: startDateLabel,
+        endDateLabel: endDateLabel,
       );
       final filename = groups.length == 1
           ? _employeeReportsPdfFileName(groups.single.key)
