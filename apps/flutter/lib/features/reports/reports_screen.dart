@@ -16,6 +16,7 @@ import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/report_pdf_theme.dart';
+import 'report_date_filter.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, this.initialFilter});
@@ -51,6 +52,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _filter = 'all';
   String _stream = 'tasks';
   bool _filtersExpanded = false;
+  DateTimeRange? _dateRange;
   final _searchController = TextEditingController();
   String _search = '';
   final Map<String, TextEditingController> _submissionNotes = {};
@@ -82,12 +84,40 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   void _resetFilters() {
+    final hadDateRange = _dateRange != null;
     setState(() {
       _filter = 'all';
       _employeeFilter = 'all';
+      _dateRange = null;
       _search = '';
       _searchController.clear();
     });
+    if (hadDateRange) _load();
+  }
+
+  Future<void> _selectDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      initialDateRange: _dateRange,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'اختر الفترة الزمنية للتقارير',
+      cancelText: 'إلغاء',
+      confirmText: 'تطبيق',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dateRange = DateTimeRange(
+        start: DateTime(picked.start.year, picked.start.month, picked.start.day),
+        end: DateTime(picked.end.year, picked.end.month, picked.end.day),
+      );
+    });
+    _load();
+  }
+
+  void _clearDateRange() {
+    setState(() => _dateRange = null);
+    _load();
   }
 
   List<Map<String, dynamic>> _maps(Object? value) => value is List
@@ -142,11 +172,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
         _rows = [];
         _submissionRows = [];
       } else {
-        final data = await _client
+        var taskReportsQuery = _client
             .from('task_reports')
             .select(
               'id,task_id,submitted_by,report_form_snapshot_id,status,submitted_at,review_note,values',
-            )
+            );
+        final selectedRange = _dateRange;
+        if (selectedRange != null) {
+          final start = DateTime(
+            selectedRange.start.year,
+            selectedRange.start.month,
+            selectedRange.start.day,
+          );
+          final endExclusive = DateTime(
+            selectedRange.end.year,
+            selectedRange.end.month,
+            selectedRange.end.day + 1,
+          );
+          taskReportsQuery = taskReportsQuery
+              .gte('submitted_at', start.toUtc().toIso8601String())
+              .lt('submitted_at', endExclusive.toUtc().toIso8601String());
+        }
+        final data = await taskReportsQuery
             .order('submitted_at', ascending: false)
             .limit(100);
         _rows = _maps(data);
@@ -208,11 +255,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _snapshotsById = {};
         }
         try {
-          final submissions = await _client
+          var submissionsQuery = _client
               .from('report_submissions')
               .select(
                 'id,form_id,employee_id,employee_name,branch_name,report_date,answers,status,review_note,reviewed_by_name,approved_by_name,created_at,submitted_at,form:report_form_templates(title)',
-              )
+              );
+          if (_dateRange != null) {
+            submissionsQuery = submissionsQuery
+                .gte('report_date', _dateKey(_dateRange!.start))
+                .lte('report_date', _dateKey(_dateRange!.end));
+          }
+          final submissions = await submissionsQuery
               .order('report_date', ascending: false)
               .limit(200);
           _submissionRows = _maps(submissions).map((row) {
@@ -225,10 +278,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
             };
           }).toList();
           try {
-            final dynamicRows = _maps(await _client
+            var dynamicReportsQuery = _client
                 .from('employee_dynamic_reports')
                 .select('id,template_id,version_id,employee_user_id,role_code,branch_id,report_date,values,status,review_note,created_at,submitted_at,template:report_form_templates(title)')
-                .eq('organization_id', organizationId)
+                .eq('organization_id', organizationId);
+            if (_dateRange != null) {
+              dynamicReportsQuery = dynamicReportsQuery
+                  .gte('report_date', _dateKey(_dateRange!.start))
+                  .lte('report_date', _dateKey(_dateRange!.end));
+            }
+            final dynamicRows = _maps(await dynamicReportsQuery
                 .order('submitted_at', ascending: false)
                 .limit(200));
             _submissionRows.addAll(dynamicRows.map((row) => {
@@ -380,6 +439,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     String two(int number) => number.toString().padLeft(2, '0');
     return '${local.year}-${two(local.month)}-${two(local.day)} ${formatArabicTime(local)}';
   }
+
+  String _dateKey(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   String _snapshotTitle(Map<String, dynamic> row) {
     final snapshotId = row['report_form_snapshot_id']?.toString();
@@ -1461,18 +1523,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildReportList() {
     final rows = _rows
         .where((row) => _filter == 'all' || row['status'] == _filter)
+        .where((row) => reportMatchesDateRange(row, _dateRange, taskReport: true))
         .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
     final submissions = _submissionRows
         .where((row) => _filter == 'all' || row['status'] == _filter)
+        .where((row) => reportMatchesDateRange(row, _dateRange, taskReport: false))
         .where(_matchesEmployee)
         .where(_matchesSearch)
         .toList();
     final exportRows = _stream == 'tasks' ? rows : submissions;
     final allRows = _stream == 'tasks' ? _rows : _submissionRows;
-    final pendingCount = allRows.where((row) => row['status'] == 'submitted' || row['status'] == 'reviewed').length;
-    final approvedCount = allRows.where((row) => row['status'] == 'approved').length;
+    final dateScopedRows = allRows.where(
+      (row) => reportMatchesDateRange(
+        row,
+        _dateRange,
+        taskReport: _stream == 'tasks',
+      ),
+    );
+    final pendingCount = dateScopedRows
+        .where((row) => row['status'] == 'submitted' || row['status'] == 'reviewed')
+        .length;
+    final approvedCount = dateScopedRows
+        .where((row) => row['status'] == 'approved')
+        .length;
     final error = _stream == 'tasks' ? _error : _submissionError;
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
@@ -1529,6 +1604,38 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ],
               ),
             ]),
+          ),
+        ),
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _selectDateRange,
+                    icon: const Icon(Icons.date_range_outlined, size: 18),
+                    label: Text(
+                      _dateRange == null
+                          ? 'الفترة الزمنية: كل الفترات'
+                          : 'من ${_dateKey(_dateRange!.start)} إلى ${_dateKey(_dateRange!.end)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (_dateRange != null)
+                  IconButton(
+                    tooltip: 'مسح الفترة الزمنية',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _clearDateRange,
+                    icon: const Icon(Icons.clear),
+                  ),
+              ],
+            ),
           ),
         ),
         Card(
