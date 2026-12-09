@@ -4297,6 +4297,164 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final naskhFont = await ReportPdfTheme.naskhFont();
+    final logo = reportTheme.logo;
+    final companyName = reportPdfSafeText(
+      reportTheme.settings.reportCompanyName.isEmpty
+          ? 'مؤسسة الشاعري للتجارة العامة'
+          : reportTheme.settings.reportCompanyName,
+    );
+    final englishCompanyName = reportPdfSafeText(
+      reportTheme.settings.reportEnglishCompanyName,
+    );
+    final exportDate = DateTime.now().toLocal().toString().split('.').first;
+
+    pw.Widget metadataCell(String label, String value) => pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Text(
+            reportPdfSafeText(label),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              font: naskhFont,
+              fontSize: 7.5,
+              fontWeight: pw.FontWeight.bold,
+              color: ReportPdfTheme.officialNavy,
+            ),
+          ),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            reportPdfSafeText(value),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(font: naskhFont, fontSize: 8.5),
+          ),
+        ],
+      ),
+    );
+
+    pw.Widget employeeReportsHeader(String employeeName) => pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 10),
+      padding: const pw.EdgeInsets.all(9),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        border: pw.Border.all(
+          color: ReportPdfTheme.officialBorder,
+          width: .8,
+        ),
+        borderRadius: pw.BorderRadius.circular(7),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Row(
+            textDirection: pw.TextDirection.rtl,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Container(
+                width: 3,
+                height: 48,
+                color: ReportPdfTheme.officialGold,
+              ),
+              pw.SizedBox(width: 8),
+              if (logo != null) ...[
+                pw.SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: pw.Image(logo, fit: pw.BoxFit.contain),
+                ),
+                pw.SizedBox(width: 10),
+              ],
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Text(
+                      companyName,
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(
+                        font: naskhFont,
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: ReportPdfTheme.officialNavy,
+                      ),
+                    ),
+                    if (englishCompanyName.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        englishCompanyName,
+                        textDirection: pw.TextDirection.ltr,
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                          font: reportTheme.latinRegular,
+                          fontSize: 7,
+                          color: PdfColor.fromHex('#5C6E7C'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 8),
+          pw.Row(
+            children: [
+              pw.Expanded(
+                child: pw.Container(
+                  height: 2,
+                  color: ReportPdfTheme.officialNavy,
+                ),
+              ),
+              pw.SizedBox(width: 4),
+              pw.Expanded(
+                child: pw.Container(
+                  height: 1,
+                  color: ReportPdfTheme.officialGold,
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 7),
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#EAF3FA'),
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Text(
+              'سجل التقارير المعتمدة',
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                font: naskhFont,
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: ReportPdfTheme.officialNavy,
+              ),
+            ),
+          ),
+          pw.SizedBox(height: 5),
+          pw.Table(
+            border: pw.TableBorder.all(
+              color: ReportPdfTheme.officialBorder,
+              width: .5,
+            ),
+            children: [
+              pw.TableRow(
+                children: [
+                  metadataCell('اسم الموظف', employeeName),
+                  metadataCell('تاريخ الإصدار', exportDate),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
 
     pw.Widget fieldLabel(String label) => pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -4514,11 +4672,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         margin: const pw.EdgeInsets.all(28),
         build: (_) => [
           for (final entry in reportsByEmployee.entries) ...[
-            reportTheme.header(
-              'حقول تقارير الموظف المعتمدة',
-              employee: _employeeName(entry.key),
-            ),
-            pw.SizedBox(height: 12),
+            employeeReportsHeader(_employeeName(entry.key)),
             for (final form in entry.value) ...formWidgets(form),
           ],
         ],
