@@ -4350,23 +4350,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.Row(
-            textDirection: pw.TextDirection.rtl,
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Container(
-                width: 3,
-                height: 48,
-                color: ReportPdfTheme.officialGold,
-              ),
-              pw.SizedBox(width: 8),
-              if (logo != null) ...[
-                pw.SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: pw.Image(logo, fit: pw.BoxFit.contain),
-                ),
-                pw.SizedBox(width: 10),
-              ],
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -4397,6 +4382,20 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     ],
                   ],
                 ),
+              ),
+              if (logo != null) ...[
+                pw.SizedBox(width: 10),
+                pw.SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: pw.Image(logo, fit: pw.BoxFit.contain),
+                ),
+              ],
+              pw.SizedBox(width: 8),
+              pw.Container(
+                width: 3,
+                height: 48,
+                color: ReportPdfTheme.officialGold,
               ),
             ],
           ),
