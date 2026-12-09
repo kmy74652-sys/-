@@ -18,9 +18,11 @@ class EmployeeReportFormDetail {
   final bool isDraft;
 
   String get title {
-    final taskTitle = '${snapshot['task_title'] ?? ''}'.trim();
+    final taskTitle = employeeReportSafeText(
+      '${snapshot['task_title'] ?? ''}',
+    );
     if (taskTitle.isNotEmpty) return taskTitle;
-    final value = '${snapshot['title'] ?? ''}'.trim();
+    final value = employeeReportSafeText('${snapshot['title'] ?? ''}');
     return value.isEmpty ? 'نموذج تقرير' : value;
   }
 }
@@ -35,6 +37,72 @@ Map<String, dynamic> _stringKeyedMap(dynamic value) {
 List<Map<String, dynamic>> _mapList(dynamic value) {
   if (value is! List) return <Map<String, dynamic>>[];
   return value.whereType<Map>().map(_stringKeyedMap).toList();
+}
+
+String employeeReportSafeText(String raw) {
+  return raw
+      .replaceAll(
+        RegExp(r'الجدول\s+الموحد\s*(?:[-–—:]\s*)?المحاسب'),
+        '',
+      )
+      .replaceAll(RegExp(r'^[\s•·|,:;.!؟–—-]+|[\s•·|,:;.!؟–—-]+$'), '')
+      .trim();
+}
+
+bool _containsLatinText(String value) => RegExp(r'[A-Za-z]').hasMatch(value);
+
+String _arabicFieldLabel(String key, int index, {bool extra = false}) {
+  const labels = <String, String>{
+    'name': 'الاسم',
+    'employee_name': 'اسم الموظف',
+    'branch': 'الفرع',
+    'date': 'التاريخ',
+    'time': 'الوقت',
+    'amount': 'المبلغ',
+    'quantity': 'الكمية',
+    'status': 'الحالة',
+    'result': 'النتيجة',
+    'answer': 'الإجابة',
+    'notes': 'ملاحظات',
+    'comment': 'ملاحظات',
+    'description': 'الوصف',
+    'reason': 'السبب',
+    'location': 'الموقع',
+    'duration': 'المدة',
+    'hours': 'الساعات',
+    'count': 'العدد',
+    'phone': 'رقم الهاتف',
+    'email': 'البريد الإلكتروني',
+    'signature': 'التوقيع',
+    'attachment': 'المرفق',
+    'file': 'المرفق',
+    'reference': 'المرجع',
+  };
+  return labels[key.toLowerCase()] ??
+      '${extra ? 'حقل إضافي' : 'حقل'} ${index + 1}';
+}
+
+String employeeReportFieldLabel(Map<String, dynamic> field, int index) {
+  final label = employeeReportSafeText('${field['label'] ?? ''}');
+  if (label.isNotEmpty && !_containsLatinText(label)) return label;
+  final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
+  return _arabicFieldLabel(key, index);
+}
+
+String employeeReportExtraFieldLabel(String key, int index) =>
+    _arabicFieldLabel(key.trim(), index, extra: true);
+
+bool employeeReportTimestampWithinRange(
+  String? raw,
+  DateTime start,
+  DateTime end,
+) {
+  final submitted = DateTime.tryParse(raw ?? '')?.toLocal();
+  if (submitted == null) return false;
+  final firstDay = DateTime(start.year, start.month, start.day);
+  final afterLastDay = DateTime(end.year, end.month, end.day)
+      .add(const Duration(days: 1));
+  return !submitted.isBefore(firstDay) && submitted.isBefore(afterLastDay);
 }
 
 /// Identifies a consolidated report record so task UIs can hide it without
@@ -175,10 +243,11 @@ String employeeReportTableColumnLabel(
   int index,
 ) {
   final key = '${column['key'] ?? ''}'.trim();
-  final label = '${column['label'] ?? key}'.trim();
+  final label = employeeReportSafeText('${column['label'] ?? key}');
   final generated = RegExp(r'^(?:column|col)_(\d+)$', caseSensitive: false)
       .firstMatch(label.isEmpty ? key : label);
   if (generated != null) return 'عمود ${generated.group(1)}';
+  if (_containsLatinText(label)) return 'عمود ${index + 1}';
   return label.isEmpty ? 'عمود ${index + 1}' : label;
 }
 
@@ -237,13 +306,164 @@ String formatEmployeeReportValue(dynamic value) {
   final visible = _stripBinaryPayload(value);
   if (visible == null) return '—';
   if (visible is bool) return visible ? 'نعم' : 'لا';
-  if (visible is String) return visible.trim().isEmpty ? '—' : visible;
+  if (visible is String) {
+    final text = employeeReportSafeText(visible);
+    if (text.isEmpty) return '—';
+    if (_containsLatinText(text)) {
+      final translated = _knownArabicValue(text);
+      return translated.isEmpty ? 'قيمة محفوظة' : translated;
+    }
+    return text;
+  }
   if (visible is Map && visible.isEmpty) return 'مرفق محفوظ';
   if (visible is List && visible.isEmpty) return '—';
-  if (visible is Map || visible is List) {
-    return const JsonEncoder.withIndent('  ').convert(visible);
+  if (visible is Map) {
+    final values = _stringKeyedMap(visible);
+    const attachmentKeys = <String>{
+      'file_name',
+      'path',
+      'url',
+      'storage_path',
+      'bucket_id',
+      'signature_attachment_id',
+    };
+    if (values.keys.any((key) => attachmentKeys.contains(key.toLowerCase()))) {
+      return 'مرفق محفوظ';
+    }
+    const preferredKeys = <String>[
+      'display_name',
+      'employee_name',
+      'name',
+      'title',
+      'label',
+      'text',
+      'value',
+      'amount',
+      'quantity',
+    ];
+    final preferred = preferredKeys
+        .where((key) => values[key] != null)
+        .map((key) => values[key]);
+    final candidates = preferred.isNotEmpty
+        ? preferred
+        : values.entries
+            .where(
+              (entry) => !const {
+                'id',
+                'uuid',
+                'path',
+                'url',
+                'data',
+                'created_at',
+                'updated_at',
+              }.contains(entry.key.toLowerCase()),
+            )
+            .map((entry) => entry.value);
+    final parts = candidates
+        .map(formatEmployeeReportValue)
+        .where((text) => text != '—' && text != 'مرفق محفوظ')
+        .toList();
+    return parts.isEmpty ? 'بيانات محفوظة' : parts.join('، ');
+  }
+  if (visible is List) {
+    final parts = visible
+        .map(formatEmployeeReportValue)
+        .where((text) => text != '—')
+        .toList();
+    return parts.isEmpty ? '—' : parts.join('، ');
   }
   return '$visible';
+}
+
+String _knownArabicValue(String value) => switch (value.trim().toLowerCase()) {
+  'true' || 'yes' || '1' => 'نعم',
+  'false' || 'no' || '0' => 'لا',
+  'active' => 'نشط',
+  'inactive' => 'غير نشط',
+  'pending' => 'قيد الانتظار',
+  'approved' => 'معتمد',
+  'rejected' => 'مرفوض',
+  'completed' => 'مكتمل',
+  'low' => 'منخفضة',
+  'normal' => 'عادية',
+  'high' => 'عالية',
+  'urgent' => 'عاجلة',
+  'male' || 'm' => 'ذكر',
+  'female' || 'f' => 'أنثى',
+  _ => '',
+};
+
+String formatEmployeeReportFieldValue(
+  Map<String, dynamic> field,
+  dynamic value,
+) {
+  final type =
+      '${field['field_type'] ?? field['type'] ?? ''}'.trim().toLowerCase();
+  if (value == null) return '—';
+  if (type == 'table') return formatEmployeeReportValue(value);
+  if (type == 'signature') {
+    return value == '' || value == false ? '—' : 'تم حفظ التوقيع';
+  }
+  if (type.contains('attachment') ||
+      type.contains('file') ||
+      type.contains('image')) {
+    return value == '' || value == false ? '—' : 'مرفق محفوظ';
+  }
+  if (type == 'boolean') {
+    if (value == true || value == 1 || '$value'.toLowerCase() == 'true') {
+      return 'نعم';
+    }
+    if (value == false || value == 0 || '$value'.toLowerCase() == 'false') {
+      return 'لا';
+    }
+  }
+  if (type == 'select' || type == 'multi_select') {
+    final config = _stringKeyedMap(field['config']);
+    final options = field['options'] is List
+        ? field['options'] as List
+        : config['options'] is List
+        ? config['options'] as List
+        : const <dynamic>[];
+    for (final option in options) {
+      if (option is String && option == '$value') {
+        final safe = employeeReportSafeText(option);
+        return _containsLatinText(safe) ? 'قيمة محددة' : safe;
+      }
+      if (option is Map) {
+        final row = _stringKeyedMap(option);
+        final key = row['value'] ?? row['key'] ?? row['code'] ?? row['id'];
+        if ('$key' != '$value') continue;
+        final label = employeeReportSafeText(
+          '${row['label'] ?? row['name'] ?? row['title'] ?? ''}',
+        );
+        return label.isEmpty || _containsLatinText(label)
+            ? (_knownArabicValue('$value').isEmpty
+                  ? 'قيمة محددة'
+                  : _knownArabicValue('$value'))
+            : label;
+      }
+    }
+    if (value is String && _containsLatinText(value)) {
+      final translated = _knownArabicValue(value);
+      return translated.isEmpty ? 'قيمة محددة' : translated;
+    }
+  }
+  if (type == 'system_reference' && value is Map) {
+    return formatEmployeeReportValue(value);
+  }
+  if ((type == 'date' || type == 'datetime' || type == 'timestamp') &&
+      value is String) {
+    final parsed = DateTime.tryParse(value)?.toLocal();
+    if (parsed != null) {
+      final date =
+          '${parsed.year.toString().padLeft(4, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.day.toString().padLeft(2, '0')}';
+      if (type == 'date') return date;
+      final time =
+          '${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
+      return '$date $time';
+    }
+  }
+  return formatEmployeeReportValue(value);
 }
 
 dynamic _stripBinaryPayload(dynamic value) {

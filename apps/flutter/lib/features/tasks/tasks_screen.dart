@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -128,6 +129,7 @@ class _TasksScreenState extends State<TasksScreen>
   bool _canEditOfficialTasks = false;
   bool _canFilterEmployees = false;
   String _employeeFilter = 'all';
+  DateTimeRange? _employeeReportDateRange;
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
   bool _cyclesLoading = false;
@@ -593,7 +595,10 @@ class _TasksScreenState extends State<TasksScreen>
 
   void _selectSection(String view, {bool loadCycles = true}) {
     if (_view == view) return;
-    setState(() => _view = view);
+    setState(() {
+      _view = view;
+      if (view == 'report_log') _expandedEmployeeReportCards.clear();
+    });
     if (loadCycles && view == 'approved_cycles') _loadApprovedCycles();
   }
 
@@ -750,6 +755,26 @@ class _TasksScreenState extends State<TasksScreen>
       _statusFilterByView[_view] = 'all';
       _priorityFilter = 'all';
       _employeeFilter = 'all';
+      if (_view == 'report_log') _employeeReportDateRange = null;
+    });
+  }
+
+  Future<void> _selectEmployeeReportDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      initialDateRange: _employeeReportDateRange,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'اختر الفترة الزمنية للتقارير',
+      cancelText: 'إلغاء',
+      confirmText: 'تطبيق',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _employeeReportDateRange = DateTimeRange(
+        start: DateTime(picked.start.year, picked.start.month, picked.start.day),
+        end: DateTime(picked.end.year, picked.end.month, picked.end.day),
+      );
     });
   }
 
@@ -1125,6 +1150,49 @@ class _TasksScreenState extends State<TasksScreen>
                         ],
                       ),
                     ),
+                    if (_view == 'report_log') ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          const Icon(
+                            Icons.date_range_outlined,
+                            color: AppColors.navy,
+                            size: 19,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _selectEmployeeReportDateRange,
+                              icon: const Icon(Icons.calendar_month_outlined),
+                              label: Text(
+                                _employeeReportDateRange == null
+                                    ? 'اختر الفترة الزمنية'
+                                    : '${MaterialLocalizations.of(context).formatCompactDate(_employeeReportDateRange!.start)} – ${MaterialLocalizations.of(context).formatCompactDate(_employeeReportDateRange!.end)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 9,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_employeeReportDateRange != null)
+                            IconButton(
+                              tooltip: 'مسح الفترة الزمنية',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setState(
+                                () => _employeeReportDateRange = null,
+                              ),
+                              icon: const Icon(Icons.close),
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
@@ -3258,6 +3326,15 @@ class _TasksScreenState extends State<TasksScreen>
               _taskPriorityKey(task['priority']) != _priorityFilter)) {
         continue;
       }
+      final dateRange = _employeeReportDateRange;
+      if (dateRange != null &&
+          !employeeReportTimestampWithinRange(
+            '${report['submitted_at'] ?? ''}',
+            dateRange.start,
+            dateRange.end,
+          )) {
+        continue;
+      }
       final employeeMatches =
           _employeeName(employeeId).toLowerCase().contains(query);
       final taskMatches = _taskTitle(task).toLowerCase().contains(query);
@@ -3375,15 +3452,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   String _employeeReportCellText(dynamic value) {
     if (value == null) return '—';
-    if (value is bool) return value ? 'نعم' : 'لا';
-    if (value is List) return value.map(_employeeReportCellText).join('، ');
-    if (value is Map) {
-      return value.entries
-          .map((entry) => '${entry.key}: ${_employeeReportCellText(entry.value)}')
-          .join('، ');
-    }
-    final text = '$value'.trim();
-    return text.isEmpty ? '—' : text;
+    return formatEmployeeReportValue(value);
   }
 
   Widget _employeeReportTable(Map<String, dynamic> field, dynamic value) {
@@ -3458,10 +3527,19 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Widget _employeeReportField(Map<String, dynamic> field, dynamic value) {
-    final label = '${field['label'] ?? 'حقل'}';
+  Widget _employeeReportField(
+    Map<String, dynamic> field,
+    dynamic value,
+    int index,
+  ) {
+    final label = employeeReportFieldLabel(field, index);
     final type = '${field['field_type'] ?? field['type'] ?? ''}';
-    if (type != 'table') return _employeeReportAnswer(label, value);
+    if (type != 'table') {
+      return _employeeReportAnswer(
+        label,
+        formatEmployeeReportFieldValue(field, value),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -3501,12 +3579,19 @@ class _TasksScreenState extends State<TasksScreen>
       final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
       if (key.isNotEmpty) renderedKeys.add(key);
       children.add(
-        _employeeReportField(field, key.isEmpty ? null : form.values[key]),
+        _employeeReportField(
+          field,
+          key.isEmpty ? null : form.values[key],
+          index,
+        ),
       );
     }
     for (final entry in form.values.entries) {
       if (!renderedKeys.contains(entry.key)) {
-        children.add(_employeeReportAnswer(entry.key, entry.value));
+        children.add(_employeeReportAnswer(
+          employeeReportExtraFieldLabel(entry.key, renderedKeys.length),
+          entry.value,
+        ));
       }
     }
     if (form.schema.isEmpty && form.values.isEmpty) {
@@ -3572,7 +3657,7 @@ class _TasksScreenState extends State<TasksScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'تعذر تحميل حقول التقارير المعتمدة: ${snapshot.error}',
+                  'تعذر تحميل حقول التقارير المعتمدة. حاول مرة أخرى.',
                   textAlign: TextAlign.right,
                   style: const TextStyle(color: Color(0xFFB3261E)),
                 ),
@@ -3613,14 +3698,6 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => _exportApprovedEmployeeReportsPdf(employeeId, forms),
-                  icon: const Icon(Icons.print_outlined),
-                  label: const Text('طباعة التقارير'),
-                ),
-              ),
               for (final form in forms) _employeeReportFormSection(form),
             ],
           );
@@ -3629,18 +3706,16 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Future<void> _exportApprovedEmployeeReportsPdf(
+  Future<Uint8List> _buildApprovedEmployeeReportsPdf(
     String employeeId,
     List<EmployeeReportFormDetail> forms,
   ) async {
-    if (forms.isEmpty) return;
-    try {
-      final reportTheme = await ReportPdfTheme.load();
-      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
-      final naskhFont = await ReportPdfTheme.naskhFont();
-      final employeeName = _employeeName(employeeId);
+    final reportTheme = await ReportPdfTheme.load();
+    final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+    final naskhFont = await ReportPdfTheme.naskhFont();
+    final employeeName = _employeeName(employeeId);
 
-      pw.Widget answer(String label, dynamic value) => pw.Padding(
+    pw.Widget answer(String label, dynamic value) => pw.Padding(
             padding: const pw.EdgeInsets.symmetric(vertical: 4),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -3662,7 +3737,7 @@ class _TasksScreenState extends State<TasksScreen>
             ),
           );
 
-      List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
+    List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
         final widgets = <pw.Widget>[
           reportTheme.sectionHeader(form.title),
           pw.SizedBox(height: 5),
@@ -3670,14 +3745,54 @@ class _TasksScreenState extends State<TasksScreen>
         final renderedKeys = <String>{};
         for (var index = 0; index < form.schema.length; index++) {
           final field = form.schema[index];
-          final key = '${field['key'] ?? ''}'.trim();
-          final label = '${field['label'] ?? (key.isEmpty ? 'حقل ${index + 1}' : key)}';
+          final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
+          final label = employeeReportFieldLabel(field, index);
           if (key.isNotEmpty) renderedKeys.add(key);
-          widgets.add(answer(label, key.isEmpty ? null : form.values[key]));
+          final value = key.isEmpty ? null : form.values[key];
+          final type = '${field['field_type'] ?? field['type'] ?? ''}'.toLowerCase();
+          if (type == 'table') {
+            final rows = employeeReportTableRows(value);
+            final columns = employeeReportTableColumns(field, rows);
+            widgets.add(pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 4),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Text(reportPdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  if (rows.isEmpty || columns.isEmpty)
+                    pw.Text('لا توجد صفوف قابلة للعرض.', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 9))
+                  else
+                    pw.Table(
+                      border: pw.TableBorder.all(color: PdfColor.fromHex('#D7E1EC'), width: 0.5),
+                      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                      children: [
+                        pw.TableRow(
+                          decoration: pw.BoxDecoration(color: PdfColor.fromInt(0xFFF2F7FA)),
+                          children: [
+                            for (var columnIndex = columns.length - 1; columnIndex >= 0; columnIndex--)
+                              pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(reportPdfSafeText(employeeReportTableColumnLabel(columns[columnIndex], columnIndex)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 8, fontWeight: pw.FontWeight.bold))),
+                          ],
+                        ),
+                        for (final row in rows)
+                          pw.TableRow(children: [
+                            for (var columnIndex = columns.length - 1; columnIndex >= 0; columnIndex--)
+                              pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(reportPdfSafeText(_employeeReportCellText(row['${columns[columnIndex]['key'] ?? ''}'])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 8))),
+                          ]),
+                      ],
+                    ),
+                ],
+              ),
+            ));
+          } else {
+            widgets.add(answer(label, formatEmployeeReportFieldValue(field, value)));
+          }
         }
         for (final entry in form.values.entries) {
           if (!renderedKeys.contains(entry.key)) {
-            widgets.add(answer(entry.key, entry.value));
+            widgets.add(answer(
+              employeeReportExtraFieldLabel(entry.key, renderedKeys.length),
+              entry.value,
+            ));
           }
         }
         if (form.schema.isEmpty && form.values.isEmpty) {
@@ -3692,7 +3807,7 @@ class _TasksScreenState extends State<TasksScreen>
         return widgets;
       }
 
-      document.addPage(
+    document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
@@ -3704,14 +3819,40 @@ class _TasksScreenState extends State<TasksScreen>
           footer: (context) => reportTheme.footer(context),
         ),
       );
-      await Printing.sharePdf(
-        bytes: await document.save(),
-        filename: 'employee-approved-reports-$employeeId.pdf',
-      );
-    } catch (error) {
+    return document.save();
+  }
+
+  Future<void> _openEmployeeReportsPdf(
+    String employeeId,
+    List<Map<String, dynamic>> tasks, {
+    required bool preview,
+  }) async {
+    try {
+      final forms = await _ensureEmployeeReportDetails(employeeId, tasks);
+      if (forms.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لا توجد تقارير معتمدة للتصدير.')),
+          );
+        }
+        return;
+      }
+      final bytes = await _buildApprovedEmployeeReportsPdf(employeeId, forms);
+      if (preview) {
+        await Printing.layoutPdf(
+          name: 'employee-approved-reports-$employeeId.pdf',
+          onLayout: (_) async => bytes,
+        );
+      } else {
+        await Printing.sharePdf(
+          bytes: bytes,
+          filename: 'employee-approved-reports-$employeeId.pdf',
+        );
+      }
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذرت طباعة تقارير الموظف: $error')),
+        const SnackBar(content: Text('تعذر تجهيز ملف تقارير الموظف. حاول مرة أخرى.')),
       );
     }
   }
@@ -3730,50 +3871,80 @@ class _TasksScreenState extends State<TasksScreen>
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: Color(0xFFD9E5EC)),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          if (expanded) {
-            setState(() => _expandedEmployeeReportCards.remove(employeeId));
-          } else {
-            setState(() => _expandedEmployeeReportCards.add(employeeId));
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            textDirection: TextDirection.rtl,
-            children: [
-              const Icon(Icons.description_outlined, color: AppColors.navy),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'تقارير الموظف: $name',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+        child: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  setState(() {
+                    if (expanded) {
+                      _expandedEmployeeReportCards.remove(employeeId);
+                    } else {
+                      _expandedEmployeeReportCards.add(employeeId);
+                    }
+                  });
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      const Icon(Icons.description_outlined, color: AppColors.navy),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'تقارير الموظف: $name',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              approvedCount == null
+                                  ? 'تظهر الحقول المعتمدة فقط'
+                                  : 'عدد التقارير المعتمدة: $approvedCount',
+                              textAlign: TextAlign.right,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      approvedCount == null
-                          ? 'تظهر الحقول المعتمدة فقط'
-                          : 'عدد التقارير المعتمدة: $approvedCount',
-                      textAlign: TextAlign.right,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              Icon(
-                expanded ? Icons.expand_less : Icons.expand_more,
-                color: AppColors.navy,
+            ),
+            IconButton(
+              tooltip: 'معاينة التقارير',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _openEmployeeReportsPdf(
+                employeeId,
+                tasks,
+                preview: true,
               ),
-            ],
-          ),
+              icon: const Icon(Icons.visibility_outlined, color: AppColors.navy),
+            ),
+            IconButton(
+              tooltip: 'تصدير التقارير',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _openEmployeeReportsPdf(
+                employeeId,
+                tasks,
+                preview: false,
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.navy),
+            ),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              color: AppColors.navy,
+            ),
+          ],
         ),
       ),
     );

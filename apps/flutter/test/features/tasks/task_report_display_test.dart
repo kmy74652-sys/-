@@ -287,6 +287,47 @@ void main() {
         {'column_1': 'قيمة'},
       ]);
     });
+
+    test('replaces English column labels and technical values', () {
+      expect(
+        employeeReportTableColumnLabel(
+          {'key': 'internal_code', 'label': 'internal_code'},
+          0,
+        ),
+        'عمود 1',
+      );
+      expect(formatEmployeeReportValue('internal_code_42'), 'قيمة محفوظة');
+    });
+  });
+
+  group('employee report safe labels and dates', () {
+    test('removes the prohibited phrase from visible report titles', () {
+      expect(
+        employeeReportSafeText('عنوان الجدول الموحد المحاسب للتقرير'),
+        'عنوان للتقرير',
+      );
+    });
+
+    test('uses Arabic labels instead of technical field keys', () {
+      expect(
+        employeeReportFieldLabel({'key': 'employee_name', 'label': 'employee_name'}, 0),
+        'اسم الموظف',
+      );
+      expect(
+        employeeReportFieldLabel({'key': 'api_status', 'label': 'status_code'}, 1),
+        'حقل 2',
+      );
+      expect(employeeReportExtraFieldLabel('new_field', 0), 'حقل إضافي 1');
+    });
+
+    test('filters timestamps inclusively by the selected local dates', () {
+      final start = DateTime(2026, 12, 1);
+      final end = DateTime(2026, 12, 7);
+      expect(employeeReportTimestampWithinRange('2026-12-01T00:00:00', start, end), isTrue);
+      expect(employeeReportTimestampWithinRange('2026-12-07T23:59:59', start, end), isTrue);
+      expect(employeeReportTimestampWithinRange('2026-11-30T23:59:59', start, end), isFalse);
+      expect(employeeReportTimestampWithinRange(null, start, end), isFalse);
+    });
   });
 
   group('formatEmployeeReportValue', () {
@@ -313,8 +354,8 @@ void main() {
         'path': 'reports/photo.jpg',
         'data': List.filled(2000, 'QUJD').join(),
       });
-      expect(display, contains('صورة.jpg'));
-      expect(display, contains('reports/photo.jpg'));
+      expect(display, 'مرفق محفوظ');
+      expect(display, isNot(contains('reports/photo.jpg')));
       expect(display, isNot(contains('QUJD')));
       final inlineImage = formatEmployeeReportValue(
         'data:image/png;base64,${List.filled(100, 'QUJD').join()}',
