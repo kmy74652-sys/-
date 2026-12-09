@@ -856,6 +856,46 @@ class _TasksScreenState extends State<TasksScreen>
     return 'اختر الموظف';
   }
 
+  Widget _employeeReportDateFilter() {
+    final range = _employeeReportDateRange;
+    final label = range == null
+        ? 'اختر الفترة الزمنية'
+        : '${MaterialLocalizations.of(context).formatCompactDate(range.start)} – ${MaterialLocalizations.of(context).formatCompactDate(range.end)}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _selectEmployeeReportDateRange,
+              icon: const Icon(Icons.calendar_month_outlined, color: AppColors.navy),
+              label: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xFFD8DEE8)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
+          if (range != null)
+            IconButton(
+              tooltip: 'مسح الفترة الزمنية',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _employeeReportDateRange = null),
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openTaskSearch() async {
     final controller = TextEditingController(text: _search);
     final value = await showDialog<String>(
@@ -1150,49 +1190,7 @@ class _TasksScreenState extends State<TasksScreen>
                         ],
                       ),
                     ),
-                    if (_view == 'report_log') ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        textDirection: TextDirection.rtl,
-                        children: [
-                          const Icon(
-                            Icons.date_range_outlined,
-                            color: AppColors.navy,
-                            size: 19,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _selectEmployeeReportDateRange,
-                              icon: const Icon(Icons.calendar_month_outlined),
-                              label: Text(
-                                _employeeReportDateRange == null
-                                    ? 'اختر الفترة الزمنية'
-                                    : '${MaterialLocalizations.of(context).formatCompactDate(_employeeReportDateRange!.start)} – ${MaterialLocalizations.of(context).formatCompactDate(_employeeReportDateRange!.end)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 9,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_employeeReportDateRange != null)
-                            IconButton(
-                              tooltip: 'مسح الفترة الزمنية',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => setState(
-                                () => _employeeReportDateRange = null,
-                              ),
-                              icon: const Icon(Icons.close),
-                            ),
-                        ],
-                      ),
-                    ],
+                    if (_view == 'report_log') _employeeReportDateFilter(),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
@@ -1221,83 +1219,97 @@ class _TasksScreenState extends State<TasksScreen>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      textDirection: TextDirection.rtl,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.view_list_outlined, size: 18, color: AppColors.navy),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            _view == 'report_log'
-                                ? 'تقارير موظفين معتمدة: $reportTaskCount'
-                                : 'المعروض ${visibleTasks.length} من ${_tasks.length}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(_search.isEmpty ? Icons.search : Icons.search_off, size: 21),
-                          onPressed: _search.isEmpty
-                              ? _openTaskSearch
-                              : () => setState(() {
-                                    _search = '';
-                                    _searchController.clear();
-                                  }),
-                        ),
-                        IconButton(
-                          tooltip: _view == 'report_log'
-                              ? 'تحديث سجل التقارير'
-                              : 'تحديث المهام',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh, size: 21),
-                          onPressed: () async {
-                            if (_view == 'approved_cycles') {
-                              await Future.wait([
-                                _load(),
-                                _loadApprovedCycles(force: true),
-                              ]);
-                            } else {
-                              await _load();
-                            }
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'إعادة تعيين الفلاتر',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.restart_alt, size: 21),
-                          onPressed: _resetFilters,
-                        ),
-                        if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'تصدير PDF',
-                            onPressed: () => _exportCurrentTasksPdf(visibleTasks),
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(
-                              Icons.picture_as_pdf_outlined,
-                              color: Color(0xFFC51F4B),
-                              size: 22,
+                    Container(
+                      padding: _view == 'report_log'
+                          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
+                          : EdgeInsets.zero,
+                      decoration: _view == 'report_log'
+                          ? BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFD8E4E0)),
+                            )
+                          : null,
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (_view != 'report_log') ...[
+                            const Icon(Icons.view_list_outlined, size: 18, color: AppColors.navy),
+                            const SizedBox(width: 5),
+                          ],
+                          Expanded(
+                            child: Text(
+                              _view == 'report_log'
+                                  ? 'عدد التقارير المعتمدة: $reportTaskCount'
+                                  : 'المعروض ${visibleTasks.length} من ${_tasks.length}',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: _view == 'report_log' ? AppColors.navy : AppColors.muted,
+                                fontSize: _view == 'report_log' ? 14 : 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ],
-                        if (_view == 'tasks' && _canEditOfficialTasks) ...[
-                          const SizedBox(width: 6),
                           IconButton(
-                            tooltip: 'إضافة مهمة',
-                            onPressed: _addOfficialTask,
+                            tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
                             visualDensity: VisualDensity.compact,
-                            icon: const Icon(
-                              Icons.add,
-                              color: Color(0xFF087E82),
-                              size: 24,
-                            ),
+                            icon: Icon(_search.isEmpty ? Icons.search : Icons.search_off, size: 21),
+                            onPressed: _search.isEmpty
+                                ? _openTaskSearch
+                                : () => setState(() {
+                                      _search = '';
+                                      _searchController.clear();
+                                    }),
                           ),
+                          IconButton(
+                            tooltip: _view == 'report_log' ? 'تحديث سجل التقارير' : 'تحديث المهام',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.refresh, size: 21),
+                            onPressed: () async {
+                              if (_view == 'approved_cycles') {
+                                await Future.wait([_load(), _loadApprovedCycles(force: true)]);
+                              } else {
+                                await _load();
+                              }
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'إعادة تعيين الفلاتر',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.restart_alt, size: 21),
+                            onPressed: _resetFilters,
+                          ),
+                          if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip: 'تصدير PDF',
+                              onPressed: () => _exportCurrentTasksPdf(visibleTasks),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(
+                                Icons.picture_as_pdf_outlined,
+                                color: Color(0xFFC51F4B),
+                                size: 22,
+                              ),
+                            ),
+                          ],
+                          if (_view == 'tasks' && _canEditOfficialTasks) ...[
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: 'إضافة مهمة',
+                              onPressed: _addOfficialTask,
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(
+                                Icons.add,
+                                color: Color(0xFF087E82),
+                                size: 24,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
+
 ];
                 if (_view == 'ledger') {
                   return CustomScrollView(
@@ -3863,89 +3875,77 @@ class _TasksScreenState extends State<TasksScreen>
     required bool expanded,
   }) {
     final name = _employeeName(employeeId);
-    final approvedCount = _employeeApprovedFormCounts[employeeId];
+    final approvedCount = _employeeApprovedFormCounts[employeeId] ?? tasks.length;
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-      color: const Color(0xFFF2F7FA),
+      color: Colors.white,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFD9E5EC)),
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFD8E4E0)),
       ),
-        child: Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  setState(() {
-                    if (expanded) {
-                      _expandedEmployeeReportCards.remove(employeeId);
-                    } else {
-                      _expandedEmployeeReportCards.add(employeeId);
-                    }
-                  });
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    textDirection: TextDirection.rtl,
-                    children: [
-                      const Icon(Icons.description_outlined, color: AppColors.navy),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'تقارير الموظف: $name',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              approvedCount == null
-                                  ? 'تظهر الحقول المعتمدة فقط'
-                                  : 'عدد التقارير المعتمدة: $approvedCount',
-                              textAlign: TextAlign.right,
-                            ),
-                          ],
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                setState(() {
+                  if (expanded) {
+                    _expandedEmployeeReportCards.remove(employeeId);
+                  } else {
+                    _expandedEmployeeReportCards.add(employeeId);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      label: 'تقارير الموظف: $name',
+                      child: Text(
+                        'عدد التقارير المعتمدة: $approvedCount',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                        fontSize: 14,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'الموظف: $name',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    ),
+                  ],
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'معاينة التقارير',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _openEmployeeReportsPdf(
-                employeeId,
-                tasks,
-                preview: true,
-              ),
-              icon: const Icon(Icons.visibility_outlined, color: AppColors.navy),
-            ),
-            IconButton(
-              tooltip: 'تصدير التقارير',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _openEmployeeReportsPdf(
-                employeeId,
-                tasks,
-                preview: false,
-              ),
-              icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.navy),
-            ),
-            Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              color: AppColors.navy,
-            ),
-          ],
-        ),
+          ),
+          IconButton(
+            tooltip: 'معاينة التقارير',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _openEmployeeReportsPdf(employeeId, tasks, preview: true),
+            icon: const Icon(Icons.visibility_outlined, color: AppColors.navy),
+          ),
+          IconButton(
+            tooltip: 'تصدير التقارير إلى PDF',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _openEmployeeReportsPdf(employeeId, tasks, preview: false),
+            icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.navy),
+          ),
+          Icon(
+            expanded ? Icons.expand_less : Icons.expand_more,
+            color: AppColors.navy,
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
     );
   }
 
