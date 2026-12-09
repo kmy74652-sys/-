@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/task_time_format.dart';
+import 'unified_task_report_rpc_params.dart';
 import 'unified_task_table_editor.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
@@ -1390,14 +1391,14 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     required String? reportTemplateId,
     required String? reportVersionId,
   }) async {
-    final params = <String, dynamic>{
-      ...commonParams,
-      'p_report_template_id': reportRequired ? reportTemplateId : null,
-      'p_report_version_id': reportRequired ? reportVersionId : null,
-      'p_report_required': reportRequired,
-      'p_idempotency_key': dispatchKey,
-    };
-    if (reportRequired) params['p_report_schema'] = reportSchema;
+    final params = buildUnifiedTaskReportRpcParams(
+      commonParams: commonParams,
+      dispatchKey: dispatchKey,
+      reportRequired: reportRequired,
+      reportSchema: reportSchema,
+      reportTemplateId: reportTemplateId,
+      reportVersionId: reportVersionId,
+    );
     final raw = await _db.rpc('create_task_with_report_form', params: params);
     if (raw is! Map) throw Exception('task_creation_invalid_response');
     final result = Map<String, dynamic>.from(raw);

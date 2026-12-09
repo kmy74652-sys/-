@@ -41,6 +41,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   String? _notice;
   List<Map<String, dynamic>> _historyRows = [];
   int _historyCount = 0;
+  int _historyPageCount = 0;
   int _approvedHistoryCount = 0;
   bool _historyLoading = false;
   String? _historyError;
@@ -213,7 +214,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       if (mounted) {
         setState(() {
           _historyRows = reset ? reports : [..._historyRows, ...reports];
-          _historyCount = _asInt(payload['total_count']);
+          _historyPageCount = _asInt(payload['total_count']);
+          _historyCount = _asInt(payload['report_count'] ?? payload['total_count']);
           _approvedHistoryCount = _asInt(payload['approved_count']);
         });
       }
@@ -571,7 +573,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   );
 
   Widget _historyTab() {
-    final hasMore = _historyRows.length < _historyCount;
+    final hasMore = _historyRows.length < _historyPageCount;
     final showEmpty =
         _historyRows.isEmpty && !_historyLoading && _historyError == null;
     final errorOffset = _historyError == null ? 0 : 1;
@@ -613,7 +615,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => _loadHistory(reset: false),
                 icon: const Icon(Icons.expand_more),
-                label: Text('عرض المزيد (${_historyRows.length} من $_historyCount)'),
+                label: Text('عرض المزيد (${_historyRows.length} من $_historyPageCount)'),
               ),
             );
           }
@@ -663,6 +665,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   );
 
   Widget _historyCard(Map<String, dynamic> row) {
+    if (row['source'] == 'task_group') return _taskReportGroupCard(row);
     final status = row['status']?.toString() ?? '';
     final title = row['title']?.toString().trim();
     final reportDate = row['report_date']?.toString() ?? '—';
@@ -709,6 +712,76 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       ),
     );
   }
+
+  Widget _taskReportGroupCard(Map<String, dynamic> row) {
+    final entries = (row['entries'] is List ? row['entries'] as List : const [])
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
+    final reportCount = _asInt(row['entry_count'] ?? entries.length);
+    final approvedCount = _asInt(row['approved_entry_count']);
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ExpansionTile(
+        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+        title: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: Text(
+                row['title']?.toString().trim().isNotEmpty == true
+                    ? row['title'].toString()
+                    : 'تقارير المهام',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            _historyPdfActionButton(row, preview: true),
+            _historyPdfActionButton(row, preview: false),
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            'تقارير المهام: $reportCount · المعتمدة: $approvedCount · آخر إرسال: ${row['report_date'] ?? '—'}',
+            textAlign: TextAlign.right,
+          ),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: entries.isEmpty
+            ? const [
+                Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('لا توجد تفاصيل تقارير ضمن هذه البطاقة.', textAlign: TextAlign.right),
+                ),
+              ]
+            : [
+                for (var index = 0; index < entries.length; index++)
+                  _taskReportEntry(entries[index], index),
+              ],
+      ),
+    );
+  }
+
+  Widget _taskReportEntry(
+    Map<String, dynamic> row,
+    int index,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+      title: Text('تقرير ${index + 1}', textAlign: TextAlign.right),
+      subtitle: Text(
+        '${UiLabels.reportStatus(row['status']?.toString() ?? '')} · ${_historyTimestamp(row['submitted_at'])}',
+        textAlign: TextAlign.right,
+      ),
+      trailing: const Icon(Icons.expand_more),
+      children: [_historyDetails(row)],
+    ),
+  );
 
   Widget _historyDetails(Map<String, dynamic> row) {
     final rawAnswers = row['answers'];
@@ -1196,70 +1269,87 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   }
 
   Future<Uint8List> _buildHistoryPdf(Map<String, dynamic> row) async {
-    final rawAnswers = row['answers'];
-    final answers = rawAnswers is Map
-        ? Map<String, dynamic>.from(rawAnswers)
-        : <String, dynamic>{};
-    final rawFields = row['fields'] is List ? row['fields'] as List : const [];
-    final fields = rawFields
+    final rawEntries = row['source'] == 'task_group' && row['entries'] is List
+        ? row['entries'] as List
+        : <Object?>[row];
+    final reports = rawEntries
         .whereType<Map>()
-        .map((field) => Map<String, dynamic>.from(field))
+        .map((entry) => Map<String, dynamic>.from(entry))
         .toList();
-    final knownKeys = fields.map((field) => '${field['key'] ?? ''}').toSet();
-    for (final key in answers.keys) {
-      if (!knownKeys.contains(key)) {
-        fields.add({'key': key, 'label': key, 'type': ''});
-      }
-    }
-
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
-    final reportDate = row['report_date']?.toString() ?? '';
-    final submittedAt = _historyTimestamp(row['submitted_at']);
-    final title = (row['title']?.toString() ?? '').trim();
-    final status = UiLabels.reportStatus(row['status']?.toString() ?? '');
-    document.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
-        build: (_) {
-          final widgets = <pw.Widget>[
-            reportTheme.header(
-              title.isEmpty ? 'تقرير الموظف' : title,
-              metadataOverride: [
-                ['الموظف', _employeeName],
-                ['الفرع', '${row['branch_name'] ?? ''}'],
-                ['تاريخ التقرير', reportDate],
-                ['تاريخ الإرسال', submittedAt],
-                ['الحالة', status],
-              ],
-            ),
-            reportTheme.sectionHeader('تفاصيل الحقول'),
-          ];
-          for (var index = 0; index < fields.length; index++) {
-            final field = fields[index];
-            final key = '${field['key'] ?? ''}';
-            if (key.isEmpty) continue;
-            final label = '${field['label'] ?? key}'.trim();
-            final value = answers[key];
-            final type = '${field['type'] ?? ''}';
-            if (type == 'table' || _isHistoryTableValue(value)) {
+    for (var reportIndex = 0; reportIndex < reports.length; reportIndex++) {
+      final report = reports[reportIndex];
+      final rawAnswers = report['answers'];
+      final answers = rawAnswers is Map
+          ? Map<String, dynamic>.from(rawAnswers)
+          : <String, dynamic>{};
+      final rawFields = report['fields'] is List ? report['fields'] as List : const [];
+      final fields = rawFields
+          .whereType<Map>()
+          .map((field) => Map<String, dynamic>.from(field))
+          .toList();
+      final knownKeys = fields.map((field) => '${field['key'] ?? ''}').toSet();
+      for (final key in answers.keys) {
+        if (!knownKeys.contains(key)) {
+          fields.add({'key': key, 'label': key, 'type': ''});
+        }
+      }
+      final reportDate = report['report_date']?.toString() ?? '';
+      final submittedAt = _historyTimestamp(report['submitted_at']);
+      final title = (report['title']?.toString() ?? '').trim();
+      final displayTitle = row['source'] == 'task_group'
+          ? '${row['title'] ?? 'تقارير المهام'} · تقرير ${reportIndex + 1}'
+          : title;
+      final status = UiLabels.reportStatus(report['status']?.toString() ?? '');
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (_) {
+            final widgets = <pw.Widget>[
+              reportTheme.header(
+                displayTitle.isEmpty ? 'تقرير الموظف' : displayTitle,
+                metadataOverride: [
+                  ['الموظف', _employeeName],
+                  ['الفرع', '${report['branch_name'] ?? ''}'],
+                  ['تاريخ التقرير', reportDate],
+                  ['تاريخ الإرسال', submittedAt],
+                  ['الحالة', status],
+                ],
+              ),
+              reportTheme.sectionHeader('تفاصيل الحقول'),
+            ];
+            for (final field in fields) {
+              final key = '${field['key'] ?? ''}';
+              if (key.isEmpty) continue;
+              final label = '${field['label'] ?? key}'.trim();
+              final value = answers[key];
+              final type = '${field['type'] ?? ''}';
+              if (type == 'table' || _isHistoryTableValue(value)) {
+                widgets.add(_historyPdfField(label, _historyPdfTable(field, value)));
+              } else if (type == 'signature' || reportPdfIsSignature(value)) {
+                widgets.add(_historyPdfField(label, reportPdfSignatureWidget(value)));
+              } else {
+                widgets.add(
+                  _historyPdfField(
+                    label,
+                    pw.Text(
+                      reportPdfSafeText(_historyPdfValue(value)),
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ),
+                );
+              }
+            }
+            if (fields.isEmpty) {
               widgets.add(
                 _historyPdfField(
-                  label,
-                  _historyPdfTable(field, value),
-                ),
-              );
-            } else if (type == 'signature' || reportPdfIsSignature(value)) {
-              widgets.add(
-                _historyPdfField(label, reportPdfSignatureWidget(value)),
-              );
-            } else {
-              widgets.add(
-                _historyPdfField(
-                  label,
+                  'البيانات',
                   pw.Text(
-                    reportPdfSafeText(_historyPdfValue(value)),
+                    'لا توجد بيانات مدخلة.',
                     textDirection: pw.TextDirection.rtl,
                     textAlign: pw.TextAlign.right,
                     style: const pw.TextStyle(fontSize: 9),
@@ -1267,40 +1357,27 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                 ),
               );
             }
-          }
-          if (fields.isEmpty) {
-            widgets.add(
-              _historyPdfField(
-                'البيانات',
-                pw.Text(
-                  'لا توجد بيانات مدخلة.',
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: const pw.TextStyle(fontSize: 9),
+            final reviewNote = '${report['review_note'] ?? ''}'.trim();
+            if (reviewNote.isNotEmpty) {
+              widgets.add(reportTheme.sectionHeader('ملاحظة الإدارة'));
+              widgets.add(
+                _historyPdfField(
+                  'الملاحظة',
+                  pw.Text(
+                    reportPdfSafeText(reviewNote),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
                 ),
-              ),
-            );
-          }
-          final reviewNote = '${row['review_note'] ?? ''}'.trim();
-          if (reviewNote.isNotEmpty) {
-            widgets.add(reportTheme.sectionHeader('ملاحظة الإدارة'));
-            widgets.add(
-              _historyPdfField(
-                'الملاحظة',
-                pw.Text(
-                  reportPdfSafeText(reviewNote),
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: const pw.TextStyle(fontSize: 9),
-                ),
-              ),
-            );
-          }
-          return widgets;
-        },
-        footer: (context) => reportTheme.footer(context),
-      ),
-    );
+              );
+            }
+            return widgets;
+          },
+          footer: (context) => reportTheme.footer(context),
+        ),
+      );
+    }
     return document.save();
   }
 
@@ -1547,6 +1624,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     'dynamic': 'نموذج تقارير معتمد',
     'submission': 'نموذج تقرير سابق',
     'role': 'تقرير الدور الوظيفي',
+    'task': 'تقرير مهمة',
   }[source] ?? 'تقرير';
 
   Color _historyStatusColor(String status) => switch (status) {
