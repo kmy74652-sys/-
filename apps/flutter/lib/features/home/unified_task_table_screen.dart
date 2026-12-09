@@ -8,6 +8,7 @@ import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/ui_labels.dart';
 import 'unified_task_table_editor.dart';
+import 'unified_task_schedule.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
   const UnifiedTaskTableScreen({
@@ -414,13 +415,17 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         .replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '')
         .replaceFirst(RegExp(r'^.*?\s*[·•]\s*'), '')
         .trim();
+    final appointmentDate = unifiedTaskAppointmentDateFromDescription(
+      description,
+      _text(task['due_at']),
+    );
     final row = UnifiedTaskRowData(
       time: rowMatch?.group(1)?.trim() ?? '',
       task: rowMatch?.group(2)?.trim().isNotEmpty == true
           ? rowMatch!.group(2)!.trim()
           : taskTitle,
       output: rowMatch?.group(3)?.trim() ?? '',
-      appointmentDate: _text(task['due_at']).split('T').first,
+      appointmentDate: appointmentDate,
       priority: normalizeUnifiedTaskPriority(task['priority']),
       taskId: _text(task['id']).trim().isEmpty ? null : _text(task['id']).trim(),
     );
@@ -1096,11 +1101,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   }
 
   DateTime _dueForRow(String startDate, String time) {
-    final date = DateTime.tryParse(startDate) ?? DateTime.now();
-    final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(_timeSlot(time));
-    final hour = int.tryParse(match?.group(1) ?? '') ?? 0;
-    final minute = int.tryParse(match?.group(2) ?? '') ?? 0;
-    return DateTime(date.year, date.month, date.day, hour, minute).toUtc();
+    return unifiedTaskDueAt(startDate, time);
   }
 
   DateTime? _parseUnifiedDate(String value) {

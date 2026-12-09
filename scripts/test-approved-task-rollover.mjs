@@ -41,6 +41,10 @@ const executionRolloverSchedulePath = new URL(
   '../supabase/migrations/20261209125000_schedule_unified_rollovers_by_execution_time.sql',
   import.meta.url,
 );
+const sameDayRolloverFixPath = new URL(
+  '../supabase/migrations/20261209131500_allow_unified_task_rollover_after_same_day_reissue.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
@@ -51,6 +55,7 @@ const lockFix = readFileSync(lockFixPath, 'utf8').toLowerCase();
 const dailyIssueFix = readFileSync(dailyIssueFixPath, 'utf8').toLowerCase();
 const autoReissue = readFileSync(autoReissuePath, 'utf8').toLowerCase();
 const executionRolloverSchedule = readFileSync(executionRolloverSchedulePath, 'utf8').toLowerCase();
+const sameDayRolloverFix = readFileSync(sameDayRolloverFixPath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -179,5 +184,10 @@ assert.match(autoReissue, /cron\.schedule\([\s\S]*'0 23 \* \* \*'[\s\S]*issue_da
 assert.match(executionRolloverSchedule, /cron\.schedule\([\s\S]*'\* \* \* \* \*'[\s\S]*public\.rollover_overdue_unified_tasks\(\)/, 'unified tasks are rolled on a separate per-minute execution-time schedule');
 assert.match(executionRolloverSchedule, /alshaari-unified-task-execution-rollover/, 'execution-time rollover uses a stable named cron job');
 assert.doesNotMatch(executionRolloverSchedule, /reissue_rolled_unified_tasks/, 'execution-time rollover does not auto-reissue tasks');
+assert.match(sameDayRolloverFix, /drop constraint if exists unified_task_rollovers_task_id_rollover_date_key/, 'remove the once-per-task/day blocker without deleting audit rows');
+assert.match(sameDayRolloverFix, /unique index if not exists unified_task_rollovers_task_date_from_due_key[\s\S]*\(task_id, rollover_date, from_due_at\)/, 'deduplicate by the specific due time transition');
+assert.match(sameDayRolloverFix, /pg_get_functiondef\(/, 'preserve the deployed function body and privileges while patching its conflict target');
+assert.match(sameDayRolloverFix, /on conflict \(task_id, rollover_date, from_due_at\) do nothing/, 'allow a second deadline transition on the same local date');
+assert.match(sameDayRolloverFix, /this migration does not update task rows/, 'schema repair does not change existing production task data');
 
 console.log('Approved and unified task rollover SQL contract: PASS');
