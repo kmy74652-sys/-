@@ -39,14 +39,31 @@ String formatArabicTaskTimeRange(Object? raw) {
   final matches = _taskClockTimePattern.allMatches(value).toList();
   if (matches.isEmpty) return value;
 
+  final parsedTimes = matches.map(_parseTaskClockTime).toList();
+  if (parsedTimes.any((time) => time == null)) return value;
+  final separators = [
+    for (var index = 1; index < matches.length; index++)
+      value.substring(matches[index - 1].end, matches[index].start),
+  ];
+  final isRange = separators.every(
+    (separator) => RegExp(r'^\s*(?:-|–|—|إلى|الى)\s*$').hasMatch(separator),
+  );
+  if (matches.length > 1 && isRange) {
+    final buffer = StringBuffer(value.substring(0, matches.first.start));
+    for (var index = 0; index < matches.length; index++) {
+      if (index > 0) buffer.write(' - ');
+      buffer.write(_formatTaskClockTime(parsedTimes[index]!));
+    }
+    buffer.write(value.substring(matches.last.end));
+    return buffer.toString();
+  }
+
   var formatted = value;
   for (final match in matches.reversed) {
-    final time = _parseTaskClockTime(match);
-    if (time == null) return value;
     formatted = formatted.replaceRange(
       match.start,
       match.end,
-      _formatTaskClockTime(time),
+      _formatTaskClockTime(_parseTaskClockTime(match)!),
     );
   }
   return formatted;
