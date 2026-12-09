@@ -117,15 +117,19 @@ def main() -> None:
     require(tasks_screen, r"employeeReportTaskIdChunks\(taskIds\)", "large employee histories are sent in bounded RPC batches")
     require(employee_report_display, r"chunkSize = 50", "client batch size matches the RPC limit")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
-    require(tasks_screen, r"Printing\.sharePdf[\s\S]{0,250}employee-approved-reports", "employee can print the report-only bundle")
+    require(tasks_screen, r"final fileName = _employeeReportsPdfFileName\(employeeId\)[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: fileName", "employee can print the report-only bundle")
+    pdf_filename = tasks_screen.split("String _employeeReportsPdfFileName(", 1)[1].split("Future<void> _openEmployeeReportsPdf", 1)[0]
+    require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,250}employee-approved-reports-\$\{safeName", "employee PDF filename uses the displayed employee name rather than its ID")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):
         raise AssertionError("employee report card must show report fields without task details or task rows")
     require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
     require(tasks_screen, r"\.\.\._employeeReportSlivers\(reportGroups\)", "employee reports are integrated into the main scroll view")
-    require(tasks_screen, r"final Set<String> _expandedEmployeeReportCards", "employee card expansion state is tracked without nested scrolling")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
+    require(employee_card, r"_employeeReportDetailsContent\(employeeId, tasks\)", "employee report details are permanently visible beneath the count card")
+    if "_expandedEmployeeReportCards" in tasks_screen or "expand_more" in employee_card or "onTap:" in employee_card:
+        raise AssertionError("employee report count cards must remain static and expanded")
     if "ListView.builder" in employee_card or "shrinkWrap: true" in employee_card:
         raise AssertionError("employee report cards must not nest a shrink-wrapped scroll view")
     if re.search(r"for \(final task in tasks\) _employeeReportTaskDetails\(task\)", tasks_screen):
@@ -146,7 +150,7 @@ def main() -> None:
     require(admin_screen, r"ستبقى المهام الأصلية للمجموعة كما هي", "deleting a group report explicitly preserves source tasks")
     require(detail_screen, r"_usesSnapshotReports && _forms\.isEmpty[\s\S]{0,500}إعادة إرفاق النموذج قبل الإرسال", "required snapshot task cannot submit without its attached form")
     require(detail_screen, r"title: 'نموذج التقرير'[\s\S]{0,300}نموذج التقرير المختار غير متاح", "employee sees an explicit missing selected report form state")
-    require(detail_screen, r"taskHasSnapshotReport\(_task!, hasSnapshotRows: snapshots\.isNotEmpty\)", "task details render attached snapshots even when report_flow is legacy")
+    require(detail_screen, r"taskHasSnapshotReport\(\s*_task!,\s*hasSnapshotRows: snapshots\.isNotEmpty,?\s*\)", "task details render attached snapshots even when report_flow is legacy")
     require(task_report_workflow_migration, r"v_template\.title,0,coalesce\(p_report_required", "new snapshots persist the selected report template name")
     require(task_report_workflow_migration, r"'title', coalesce\(s\.title, t\.title\)[\s\S]{0,250}left join public\.report_form_templates t", "older snapshots resolve the selected report name without rewriting task rows")
     require(admin_screen, r"title: 'المهام',[\s\S]{0,100}إنشاء ومتابعة جميع المهام وتقاريرها من مكان واحد", "task management uses one unified page title")

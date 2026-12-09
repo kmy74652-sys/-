@@ -256,7 +256,8 @@ void main() {
 
   group('employee report table display', () {
     test('parses table rows and uses schema column labels', () {
-      final rawRows = '[{"column_1":"لا إله إلا الله",'
+      final rawRows =
+          '[{"column_1":"لا إله إلا الله",'
           '"column_2":"الله أكبر","column_3":"100"}]';
       final rows = employeeReportTableRows(rawRows);
       final columns = employeeReportTableColumns({
@@ -277,10 +278,10 @@ void main() {
 
     test('replaces generated column keys with readable labels', () {
       expect(
-        employeeReportTableColumnLabel(
-          {'key': 'column_2', 'label': 'column_2'},
-          1,
-        ),
+        employeeReportTableColumnLabel({
+          'key': 'column_2',
+          'label': 'column_2',
+        }, 1),
         'عمود 2',
       );
       expect(employeeReportTableRows({'column_1': 'قيمة'}), [
@@ -290,10 +291,10 @@ void main() {
 
     test('replaces English column labels and technical values', () {
       expect(
-        employeeReportTableColumnLabel(
-          {'key': 'internal_code', 'label': 'internal_code'},
-          0,
-        ),
+        employeeReportTableColumnLabel({
+          'key': 'internal_code',
+          'label': 'internal_code',
+        }, 0),
         'عمود 1',
       );
       expect(formatEmployeeReportValue('internal_code_42'), 'قيمة محفوظة');
@@ -310,11 +311,17 @@ void main() {
 
     test('uses Arabic labels instead of technical field keys', () {
       expect(
-        employeeReportFieldLabel({'key': 'employee_name', 'label': 'employee_name'}, 0),
+        employeeReportFieldLabel({
+          'key': 'employee_name',
+          'label': 'employee_name',
+        }, 0),
         'اسم الموظف',
       );
       expect(
-        employeeReportFieldLabel({'key': 'api_status', 'label': 'status_code'}, 1),
+        employeeReportFieldLabel({
+          'key': 'api_status',
+          'label': 'status_code',
+        }, 1),
         'حقل 2',
       );
       expect(employeeReportExtraFieldLabel('new_field', 0), 'حقل إضافي 1');
@@ -323,9 +330,18 @@ void main() {
     test('filters timestamps inclusively by the selected local dates', () {
       final start = DateTime(2026, 12, 1);
       final end = DateTime(2026, 12, 7);
-      expect(employeeReportTimestampWithinRange('2026-12-01T00:00:00', start, end), isTrue);
-      expect(employeeReportTimestampWithinRange('2026-12-07T23:59:59', start, end), isTrue);
-      expect(employeeReportTimestampWithinRange('2026-11-30T23:59:59', start, end), isFalse);
+      expect(
+        employeeReportTimestampWithinRange('2026-12-01T00:00:00', start, end),
+        isTrue,
+      );
+      expect(
+        employeeReportTimestampWithinRange('2026-12-07T23:59:59', start, end),
+        isTrue,
+      );
+      expect(
+        employeeReportTimestampWithinRange('2026-11-30T23:59:59', start, end),
+        isFalse,
+      );
       expect(employeeReportTimestampWithinRange(null, start, end), isFalse);
     });
   });
@@ -362,5 +378,77 @@ void main() {
       );
       expect(inlineImage, contains('مرفق محفوظ'));
     });
+  });
+
+  test('renders every final designer field type without raw English codes', () {
+    final cases = <Map<String, dynamic>>[
+      {'field_type': 'short_text', 'value': 'نص عربي'},
+      {'field_type': 'long_text', 'value': 'تفاصيل عربية'},
+      {'field_type': 'number', 'value': -12.5},
+      {'field_type': 'date', 'value': '2026-12-09'},
+      {
+        'field_type': 'select',
+        'options': [
+          {'value': 'choice_code', 'label': 'خيار عربي'},
+        ],
+        'value': 'choice_code',
+      },
+      {
+        'field_type': 'multiselect',
+        'options': [
+          {'value': 'one_code', 'label': 'اختيار أول'},
+          {'value': 'two_code', 'label': 'اختيار ثان'},
+        ],
+        'value': '["one_code","two_code"]',
+      },
+      {'field_type': 'boolean', 'value': true},
+      {
+        'field_type': 'table',
+        'value': [
+          {'item': 'صنف عربي', 'quantity': 3},
+        ],
+      },
+      {'field_type': 'image', 'value': 'https://cdn.example/image.png'},
+      {'field_type': 'file', 'value': 'https://cdn.example/file.pdf'},
+      {
+        'field_type': 'signature',
+        'value': {
+          'strokes': ['M 1 2'],
+        },
+      },
+      {'field_type': 'decision_notes', 'value': 'ملاحظات عربية'},
+    ];
+
+    for (final item in cases) {
+      final rendered = formatEmployeeReportFieldValue({
+        'field_type': item['field_type'],
+        'options': item['options'],
+      }, item['value']);
+      expect(
+        rendered,
+        isNot(matches(RegExp(r'[A-Za-z]'))),
+        reason: 'raw English leaked for ${item['field_type']}',
+      );
+      expect(rendered, isNotEmpty);
+    }
+    expect(
+      formatEmployeeReportFieldValue({
+        'field_type': 'select',
+        'options': [
+          {'value': 'choice_code', 'label': 'خيار عربي'},
+        ],
+      }, 'choice_code'),
+      'خيار عربي',
+    );
+    expect(
+      formatEmployeeReportFieldValue({
+        'field_type': 'multiselect',
+        'options': [
+          {'value': 'one_code', 'label': 'اختيار أول'},
+          {'value': 'two_code', 'label': 'اختيار ثان'},
+        ],
+      }, '["one_code","two_code"]'),
+      'اختيار أول، اختيار ثان',
+    );
   });
 }

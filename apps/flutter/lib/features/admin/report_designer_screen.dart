@@ -124,10 +124,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       final assignments = membershipIds.isEmpty
           ? <dynamic>[]
           : await _db
-              .from('role_assignments')
-              .select('membership_id,role_code')
-              .inFilter('membership_id', membershipIds)
-              .limit(1000);
+                .from('role_assignments')
+                .select('membership_id,role_code')
+                .inFilter('membership_id', membershipIds)
+                .limit(1000);
       final rolesByMembership = <String, Set<String>>{};
       for (final row in _maps(assignments)) {
         final membershipId = row['membership_id']?.toString();
@@ -160,7 +160,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   String _message(Object e) {
     final message = e.toString().replaceFirst('Exception: ', '');
     if (message.contains('invalid_calculated_report_formula')) {
-      final label = message.split('invalid_calculated_report_formula:').last.trim();
+      final label = message
+          .split('invalid_calculated_report_formula:')
+          .last
+          .trim();
       return label.isEmpty
           ? 'صيغة الحقل المحسوب غير صحيحة. استخدم مثلًا: sum(quantity) أو difference(total,paid).'
           : 'صيغة الحقل المحسوب «$label» غير صحيحة. استخدم مثلًا: sum(quantity) أو difference(total,paid).';
@@ -200,7 +203,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         message.contains('code:')) {
       return 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.';
     }
-    return userErrorMessage(e, fallback: 'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.');
+    return userErrorMessage(
+      e,
+      fallback:
+          'تعذر تنفيذ العملية. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.',
+    );
   }
 
   String _formatTimestamp(Object? raw) {
@@ -272,7 +279,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         },
       );
       if (mounted) {
-        setState(() => _notice = 'تم حذف القالب وجميع سجلاته المرتبطة نهائيًا.');
+        setState(
+          () => _notice = 'تم حذف القالب وجميع سجلاته المرتبطة نهائيًا.',
+        );
         await _loadTemplates();
       }
     } catch (e) {
@@ -281,6 +290,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
   Map<String, dynamic> _newField(int i, Set<String> used) {
     var n = i + 1;
     while (used.contains('field_$n')) {
@@ -386,9 +396,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     _dirty = true;
   });
   void _patchField(int i, Map<String, dynamic> patch) => setState(() {
-        _fields[i] = {..._fields[i], ...patch};
-        _dirty = true;
-      });
+    _fields[i] = {..._fields[i], ...patch};
+    _dirty = true;
+  });
 
   Future<bool> _confirmExit() async {
     if (!_dirty) return true;
@@ -497,9 +507,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     return _columnTypes.containsKey(type) ? type : 'short_text';
   }
 
-  List<String> _columnOptions(Object? raw) => raw is List
-      ? raw.map((value) => value.toString()).toList()
-      : <String>[];
+  List<String> _columnOptions(Object? raw) =>
+      raw is List ? raw.map((value) => value.toString()).toList() : <String>[];
 
   List<Map<String, dynamic>> _tableColumns(Map<String, dynamic> field) {
     final raw = _obj(field['config'])['columns'];
@@ -627,13 +636,17 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     final versionId = _versionId;
     if (org == null || templateId == null || versionId == null) return;
     if (_fields.isEmpty) {
-      setState(() => _error = 'لا يمكن إرسال التقرير؛ أضف حقلًا واحدًا على الأقل ثم احفظه واعتمده.');
+      setState(
+        () => _error = 'لا يمكن إرسال التقرير؛ أضف حقلًا واحدًا على الأقل ثم احفظه واعتمده.',
+      );
       return;
     }
     final eligibleEmployees = _employees
         .where(
           (employee) =>
-              _employeeRoles[employee['user_id']?.toString()]?.contains(_role) ==
+              _employeeRoles[employee['user_id']?.toString()]?.contains(
+                _role,
+              ) ==
               true,
         )
         .toList();
@@ -656,7 +669,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               DropdownButtonFormField<String>(
                 value: employeeId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'الموظف المسؤول *'),
+                decoration: const InputDecoration(
+                  labelText: 'الموظف المسؤول *',
+                ),
                 items: [
                   const DropdownMenuItem<String>(
                     value: null,
@@ -688,9 +703,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
             FilledButton(
               onPressed: employeeId == null
                   ? null
-                  : () => Navigator.of(dialogContext).pop({
-                        'employee_id': employeeId,
-                      }),
+                  : () =>
+                        Navigator.of(dialogContext)
+                            .pop({'employee_id': employeeId}),
               child: const Text('اعتماد وإتاحة التقرير'),
             ),
           ],
@@ -714,9 +729,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'p_branch_id': null,
         },
       );
-      setState(() => _notice = 'تم اعتماد التقرير وإتاحته للموظف داخل قسم التقارير، دون إنشاء مهمة.');
+      setState(
+        () => _notice = 'تم اعتماد التقرير وإتاحته للموظف داخل قسم التقارير، دون إنشاء مهمة.',
+      );
     } catch (e) {
-      setState(() => _error = 'تم اعتماد الإصدار، لكن تعذرت إتاحته للموظف: ${_message(e)}');
+      setState(
+        () => _error =
+            'تم اعتماد الإصدار، لكن تعذرت إتاحته للموظف: ${_message(e)}',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -902,8 +922,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   Widget _library() {
-    final visibleTemplates =
-        filterReportTemplatesByRole(_templates, _roleFilter);
+    final visibleTemplates = filterReportTemplatesByRole(
+      _templates,
+      _roleFilter,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -985,10 +1007,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               ),
             ),
           ),
-          TextButton(
-            onPressed: _leaveEditor,
-            child: const Text('المكتبة'),
-          ),
+          TextButton(onPressed: _leaveEditor, child: const Text('المكتبة')),
         ],
       ),
       Card(
@@ -1088,8 +1107,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                             });
                             WidgetsBinding.instance.addPostFrameCallback((_) {
                               if (!mounted) return;
-                              _focusNodeForField(f['field_key'].toString(), 'label')
-                                  .requestFocus();
+                              _focusNodeForField(
+                                f['field_key'].toString(),
+                                'label',
+                              ).requestFocus();
                             });
                           },
                     icon: const Icon(Icons.add),
@@ -1119,7 +1140,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                       } else if (_selected != null) {
                         if (oldIndex < _selected! && newIndex >= _selected!) {
                           _selected = _selected! - 1;
-                        } else if (oldIndex > _selected! && newIndex <= _selected!) {
+                        } else if (oldIndex > _selected! &&
+                            newIndex <= _selected!) {
                           _selected = _selected! + 1;
                         }
                       }
@@ -1259,7 +1281,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     onTap: () =>
                         setState(() => _selected = expanded ? null : i),
                     child: Text(
-                      '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[canonicalReportDesignerFieldType(f['field_type'])] ?? f['field_type']}',
+                      '${_safeDesignerLabel(f['label'], i)} · ${_designerTypeLabel(f['field_type'])}',
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1272,17 +1294,20 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               _textEditor(i, 'اسم الحقل', 'label'),
               _textEditor(i, 'تعليمات الحقل (اختياري)', 'description'),
               DropdownButtonFormField<String>(
-                value: _types.containsKey(canonicalReportDesignerFieldType(f['field_type']))
+                value:
+                    _types.containsKey(
+                      canonicalReportDesignerFieldType(f['field_type']),
+                    )
                     ? canonicalReportDesignerFieldType(f['field_type'])
                     : 'short_text',
                 decoration: const InputDecoration(labelText: 'نوع الحقل'),
                 items: _types.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value, textDirection: TextDirection.rtl),
-                          ),
-                        )
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, textDirection: TextDirection.rtl),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) => _patchField(i, {'field_type': v}),
               ),
@@ -1292,10 +1317,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     : 'basic',
                 decoration: const InputDecoration(labelText: 'قسم التقرير'),
                 items: _sections.entries
-                    .map((e) => DropdownMenuItem(
-                          value: e.key,
-                          child: Text(e.value, textDirection: TextDirection.rtl),
-                        ))
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, textDirection: TextDirection.rtl),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) => _patchField(i, {
                   'config': {..._obj(f['config']), 'section': v ?? 'basic'},
@@ -1321,6 +1348,19 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   String _fieldSection(Map<String, dynamic> field) =>
       _obj(field['config'])['section']?.toString() ?? 'basic';
 
+  String _safeDesignerLabel(Object? raw, int index, {String prefix = 'حقل'}) {
+    final label = raw?.toString().trim() ?? '';
+    if (label.isEmpty || RegExp(r'[A-Za-z]').hasMatch(label)) {
+      return '$prefix ${index + 1}';
+    }
+    return label;
+  }
+
+  String _designerTypeLabel(Object? raw) {
+    final type = canonicalReportDesignerFieldType(raw);
+    return _types[type] ?? 'نوع غير مدعوم';
+  }
+
   Widget _preview() {
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final key in _sections.keys) {
@@ -1342,19 +1382,29 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   child: Text(
                     'معاينة التقرير للموظف',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.navy),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.navy,
+                    ),
                   ),
                 ),
               ],
             ),
             const Divider(),
             if (groups.isEmpty)
-              const Text('أضف حقولًا لتظهر المعاينة هنا.', textAlign: TextAlign.right),
+              const Text(
+                'أضف حقولًا لتظهر المعاينة هنا.',
+                textAlign: TextAlign.right,
+              ),
             for (final entry in groups.entries) ...[
-              Text(_sections[entry.key]!, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                _sections[entry.key]!,
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 6),
-              for (final field in entry.value)
-                _previewField(field),
+              for (final field in entry.value.asMap().entries)
+                _previewField(field.value, index: field.key),
               const SizedBox(height: 6),
             ],
           ],
@@ -1363,13 +1413,24 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     );
   }
 
-  Widget _previewField(Map<String, dynamic> field) {
-    final type = field['field_type']?.toString() ?? 'short_text';
-    final label = (field['label']?.toString().trim().isEmpty ?? true)
-        ? 'حقل بدون اسم'
-        : field['label'].toString();
+  Widget _previewField(Map<String, dynamic> field, {int index = 0}) {
+    final type = canonicalReportDesignerFieldType(
+      field['field_type'] ?? 'short_text',
+    );
+    final label = _safeDesignerLabel(field['label'], index);
     final required = field['is_required'] == true ? ' *' : '';
-    final options = (field['options'] as List? ?? []).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    final options = (field['options'] as List? ?? []).asMap().entries.map((
+      entry,
+    ) {
+      final option = entry.value;
+      final label = option is Map
+          ? option['label'] ??
+                option['name'] ??
+                option['title'] ??
+                option['value']
+          : option;
+      return _safeDesignerLabel(label, entry.key, prefix: 'خيار');
+    }).toList();
     Widget control;
     if (type == 'long_text' || type == 'decision_notes') {
       control = const TextField(
@@ -1381,7 +1442,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       );
     } else if (type == 'select' || type == 'multiselect') {
       control = InputDecorator(
-        decoration: const InputDecoration(border: OutlineInputBorder(), suffixIcon: Icon(Icons.arrow_drop_down)),
+        decoration: const InputDecoration(
+          border: OutlineInputBorder(),
+          suffixIcon: Icon(Icons.arrow_drop_down),
+        ),
         child: Text(
           options.isEmpty ? 'اختر من القائمة' : options.take(2).join('، '),
           textDirection: TextDirection.rtl,
@@ -1389,9 +1453,23 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         ),
       );
     } else if (type == 'boolean') {
-      control = const Row(mainAxisAlignment: MainAxisAlignment.end, children: [Text('لا'), SizedBox(width: 10), Icon(Icons.radio_button_unchecked), SizedBox(width: 18), Text('نعم'), SizedBox(width: 10), Icon(Icons.radio_button_unchecked)]);
+      control = const Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Text('لا'),
+          SizedBox(width: 10),
+          Icon(Icons.radio_button_unchecked),
+          SizedBox(width: 18),
+          Text('نعم'),
+          SizedBox(width: 10),
+          Icon(Icons.radio_button_unchecked),
+        ],
+      );
     } else if (type == 'image' || type == 'multi_image') {
-      control = _uploadPreview(Icons.photo_camera_outlined, type == 'multi_image' ? 'إضافة صور' : 'رفع صورة');
+      control = _uploadPreview(
+        Icons.photo_camera_outlined,
+        type == 'multi_image' ? 'إضافة صور' : 'رفع صورة',
+      );
     } else if (type == 'file' || type == 'attachment') {
       control = _uploadPreview(Icons.attach_file, 'إرفاق ملف أو مستند');
     } else if (type == 'signature') {
@@ -1400,7 +1478,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       final columns = _tableColumns(field);
       control = Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(border: Border.all(color: const Color(0xffdce4e8)), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xffdce4e8)),
+          borderRadius: BorderRadius.circular(8),
+        ),
         child: Row(
           children: [
             for (final column in columns.take(3))
@@ -1408,7 +1489,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Text(
-                    column['label'].toString(),
+                    _safeDesignerLabel(
+                      column['label'],
+                      columns.indexOf(column),
+                      prefix: 'عمود',
+                    ),
                     textDirection: TextDirection.rtl,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12),
@@ -1436,35 +1521,51 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         enabled: false,
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.right,
-        decoration: InputDecoration(hintText: 'اختر التاريخ', suffixIcon: Icon(Icons.calendar_today_outlined)),
+        decoration: InputDecoration(
+          hintText: 'اختر التاريخ',
+          suffixIcon: Icon(Icons.calendar_today_outlined),
+        ),
       );
     } else if (type == 'calculated' || type == 'system_reference') {
       control = const InputDecorator(
         decoration: InputDecoration(border: OutlineInputBorder()),
-        child: Text('يُعبّأ تلقائيًا', textDirection: TextDirection.rtl, textAlign: TextAlign.right),
+        child: Text(
+          'يُعبّأ تلقائيًا',
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
+        ),
       );
     } else {
       control = TextField(
         enabled: false,
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.right,
-        decoration: InputDecoration(hintText: type == 'short_text' ? 'اكتب هنا...' : 'أدخل القيمة'),
+        decoration: InputDecoration(
+          hintText: type == 'short_text' ? 'اكتب هنا...' : 'أدخل القيمة',
+        ),
       );
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xffdce4e8))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(
-          '$label$required',
-          textDirection: TextDirection.rtl,
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        control,
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xffdce4e8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '$label$required',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          control,
+        ],
+      ),
     );
   }
 
@@ -1554,11 +1655,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     String fieldKey,
     String property,
     String initialValue,
-  ) =>
-      _fieldTextControllers.putIfAbsent(
-        _fieldEditorId(fieldKey, property),
-        () => TextEditingController(text: initialValue),
-      );
+  ) => _fieldTextControllers.putIfAbsent(
+    _fieldEditorId(fieldKey, property),
+    () => TextEditingController(text: initialValue),
+  );
 
   FocusNode _focusNodeForField(String fieldKey, String property) =>
       _fieldFocusNodes.putIfAbsent(
@@ -1576,7 +1676,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: TextFormField(
-        key: ValueKey('report_field_editor_${_fieldEditorId(fieldKey, property)}'),
+        key: ValueKey(
+          'report_field_editor_${_fieldEditorId(fieldKey, property)}',
+        ),
         controller: controller,
         focusNode: _focusNodeForField(fieldKey, property),
         textDirection: TextDirection.rtl,
@@ -1723,7 +1825,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                         .map(
                           (e) => DropdownMenuItem(
                             value: e.key,
-                            child: Text(e.value, textDirection: TextDirection.rtl),
+                            child: Text(
+                              e.value,
+                              textDirection: TextDirection.rtl,
+                            ),
                           ),
                         )
                         .toList(),
@@ -1738,7 +1843,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   if (cols[j]['type'] == 'select')
                     TextFormField(
                       key: ValueKey('col_options_${i}_$j'),
-                      initialValue: _columnOptions(cols[j]['options']).join('، '),
+                      initialValue: _columnOptions(cols[j]['options'])
+                          .join('، '),
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
                       decoration: const InputDecoration(

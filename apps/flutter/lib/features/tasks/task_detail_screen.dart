@@ -66,21 +66,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return rows;
   }
 
-  String _taskStatusLabel(Object? value) => const {
-    'pending': 'لم تبدأ',
-    'new': 'جديدة',
-    'received': 'مستلمة',
-    'in_progress': 'قيد التنفيذ',
-    'on_hold': 'متوقفة مؤقتًا',
-    'submitted': 'بانتظار المراجعة',
-    'report_submitted': 'التقرير بانتظار المراجعة',
-    'completed': 'مكتملة',
-    'completed_approved': 'مكتملة ومعتمدة',
-    'approved': 'معتمدة',
-    'late': 'متأخرة',
-    'needs_revision': 'تحتاج إلى تعديل',
-    'returned': 'معادة للموظف',
-  }['$value'] ?? 'غير محددة';
+  String _taskStatusLabel(Object? value) =>
+      const {
+        'pending': 'لم تبدأ',
+        'new': 'جديدة',
+        'received': 'مستلمة',
+        'in_progress': 'قيد التنفيذ',
+        'on_hold': 'متوقفة مؤقتًا',
+        'submitted': 'بانتظار المراجعة',
+        'report_submitted': 'التقرير بانتظار المراجعة',
+        'completed': 'مكتملة',
+        'completed_approved': 'مكتملة ومعتمدة',
+        'approved': 'معتمدة',
+        'late': 'متأخرة',
+        'needs_revision': 'تحتاج إلى تعديل',
+        'returned': 'معادة للموظف',
+      }['$value'] ??
+      'غير محددة';
 
   bool get _isRolledTaskBlocked {
     final rolloverCount = int.tryParse('${_task?['rollover_count'] ?? 0}') ?? 0;
@@ -93,12 +95,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     hasSnapshotRows: _forms.isNotEmpty,
   );
 
-  String _priorityLabel(Object? value) => const {
-    'low': 'منخفضة',
-    'normal': 'عادية',
-    'high': 'عالية',
-    'urgent': 'عاجلة',
-  }['$value'] ?? 'عادية';
+  String _priorityLabel(Object? value) =>
+      const {
+        'low': 'منخفضة',
+        'normal': 'عادية',
+        'high': 'عالية',
+        'urgent': 'عاجلة',
+      }['$value'] ??
+      'عادية';
 
   String _localDateTime(Object? value) {
     final parsed = DateTime.tryParse('${value ?? ''}');
@@ -116,9 +120,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     final taskTitle = _taskTitle();
     if (taskTitle.isNotEmpty) {
-      final normalizedTaskTitle = taskTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
-      final normalizedSnapshotTitle =
-          snapshotTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final normalizedTaskTitle = taskTitle
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final normalizedSnapshotTitle = snapshotTitle
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       final reportTitle = normalizedSnapshotTitle
           .replaceFirst(
             RegExp(RegExp.escape(normalizedTaskTitle), caseSensitive: false),
@@ -135,33 +142,34 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   void initState() {
     super.initState();
     _load();
-    _taskChannel = Supabase.instance.client
-        .channel('task-detail-${widget.taskId}-${identityHashCode(this)}')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'tasks',
-          callback: (_) {
-            if (mounted) _load();
-          },
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'task_reports',
-          callback: (_) {
-            if (mounted) _load();
-          },
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'task_report_drafts',
-          callback: (_) {
-            if (mounted) _load();
-          },
-        )
-      ..subscribe();
+    _taskChannel =
+        Supabase.instance.client
+            .channel('task-detail-${widget.taskId}-${identityHashCode(this)}')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'tasks',
+              callback: (_) {
+                if (mounted) _load();
+              },
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'task_reports',
+              callback: (_) {
+                if (mounted) _load();
+              },
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'task_report_drafts',
+              callback: (_) {
+                if (mounted) _load();
+              },
+            )
+          ..subscribe();
   }
 
   @override
@@ -195,8 +203,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         final profile = await db.rpc('mobile_my_profile');
         final employee = profile is Map ? profile['employee'] : null;
         final permissions = employee is Map ? employee['permissions'] : null;
-        _canReviewTask = permissions is List &&
-            permissions.map((item) => item.toString()).any(
+        _canReviewTask =
+            permissions is List &&
+            permissions
+                .map((item) => item.toString())
+                .any(
                   (permission) =>
                       permission == 'tasks.review' ||
                       permission == 'tasks.manage',
@@ -206,15 +217,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       List<Map<String, dynamic>> mapList(dynamic value) => value is List
           ? value
-              .whereType<Map>()
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList()
+                .whereType<Map>()
+                .map((row) => Map<String, dynamic>.from(row))
+                .toList()
           : <Map<String, dynamic>>[];
       _fields = mapList(details['fields']);
       _steps = mapList(details['steps']);
       _forms = [];
       final snapshots = mapList(details['snapshots']);
-      if (taskHasSnapshotReport(_task!, hasSnapshotRows: snapshots.isNotEmpty)) {
+      if (taskHasSnapshotReport(
+        _task!,
+        hasSnapshotRows: snapshots.isNotEmpty,
+      )) {
         final reportRows = mapList(details['reports']);
         final draftRows = mapList(details['drafts']);
         // Keep a second client-side guard as defense in depth. A report form
@@ -270,7 +284,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             'schema': schema,
             'report_id': report?['id'],
             'status': report?['status'],
-            'submitted_at': report?['submitted_at'] ??
+            'submitted_at':
+                report?['submitted_at'] ??
                 report?['report_date'] ??
                 draft?['updated_at'] ??
                 snapshot['created_at'],
@@ -294,7 +309,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       _error = null;
     } catch (error) {
-      _error = 'تعذر تحميل تفاصيل المهمة. ${userErrorMessage(error, fallback: 'تحقق من صلاحيات الحساب والاتصال ثم حاول مرة أخرى.')}';
+      _error =
+          'تعذر تحميل تفاصيل المهمة. ${userErrorMessage(error, fallback: 'تحقق من صلاحيات الحساب والاتصال ثم حاول مرة أخرى.')}';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -503,7 +519,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     try {
       if (_usesSnapshotReports) {
         final submittedForm = _forms.where(
-          (form) => form['status'] == 'submitted' &&
+          (form) =>
+              form['status'] == 'submitted' &&
               '${form['report_id'] ?? ''}'.isNotEmpty,
         );
         if (submittedForm.isEmpty) {
@@ -530,13 +547,21 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(isReturn ? 'تمت إعادة المهمة للموظف.' : 'تم اعتماد المهمة بنجاح.')),
+          SnackBar(
+            content: Text(
+              isReturn ? 'تمت إعادة المهمة للموظف.' : 'تم اعتماد المهمة بنجاح.',
+            ),
+          ),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر تنفيذ الاعتماد: ${_operationError(error, 'تحقق من الصلاحية وحالة المهمة.')}')),
+          SnackBar(
+            content: Text(
+              'تعذر تنفيذ الاعتماد: ${_operationError(error, 'تحقق من الصلاحية وحالة المهمة.')}',
+            ),
+          ),
         );
       }
     } finally {
@@ -546,8 +571,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Object? _convert(String value, String type) {
     if (value.isEmpty) return null;
-    if ({'integer', 'number', 'decimal', 'percentage', 'quantity', 'money', 'progress'}
-        .contains(type)) {
+    if ({
+      'integer',
+      'number',
+      'decimal',
+      'percentage',
+      'quantity',
+      'money',
+      'progress',
+    }.contains(type)) {
       return parseReportNumberInput(value);
     }
     if (type == 'boolean') return value == 'true';
@@ -595,7 +627,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final parsed = _parseFlexibleDate(value);
     if (parsed == null) return value;
     final local = parsed.toLocal();
-    final date = '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+    final date =
+        '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
     return type == 'date' ? date : '$date · ${formatArabicTime(local)}';
   }
 
@@ -634,16 +667,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? '$signedLabel · تمت الموافقة'
           : signedLabel;
     }
-    if (value is Map || value is List) {
-      try {
-        return jsonEncode(value);
-      } catch (_) {}
-    }
-    return '$value';
+    return formatEmployeeReportFieldValue(field, value);
   }
 
   Future<String?> _snapshotAttachmentPath(Map<String, dynamic> item) async {
-    var path = '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'.trim();
+    var path =
+        '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'
+            .trim();
     final attachmentId = '${item['id'] ?? item['attachment_id'] ?? ''}'.trim();
     if (path.isEmpty && attachmentId.isNotEmpty) {
       try {
@@ -781,7 +811,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   child: Image.memory(
                     displayBytes,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة.'),
+                    errorBuilder: (_, __, ___) =>
+                        const Text('تعذر عرض الصورة.'),
                   ),
                 ),
               ),
@@ -836,7 +867,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تحميل المرفق للمعاينة داخل التطبيق.')),
+        const SnackBar(
+          content: Text('تعذر تحميل المرفق للمعاينة داخل التطبيق.'),
+        ),
       );
     }
   }
@@ -944,8 +977,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             final row = Map<String, dynamic>.from(entry);
             for (final column in columns) {
               final key = '${column['key']}';
-              if ({'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}
-                      .contains(column['type']) &&
+              if ({
+                    'number',
+                    'integer',
+                    'decimal',
+                    'percentage',
+                    'quantity',
+                    'money',
+                  }.contains(column['type']) &&
                   row[key] is String) {
                 row[key] = parseReportNumberInput(row[key] as String);
               }
@@ -989,11 +1028,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         );
         return rows.fold<num>(
           0,
-          (total, row) => total + (num.tryParse('${row[sum.group(2)] ?? ''}') ?? 0),
+          (total, row) =>
+              total + (num.tryParse('${row[sum.group(2)] ?? ''}') ?? 0),
         );
       }
       var expression = formula;
-      for (final match in RegExp(r'\{([a-z][a-z0-9_]*)\}').allMatches(formula)) {
+      for (final match in RegExp(
+        r'\{([a-z][a-z0-9_]*)\}',
+      ).allMatches(formula)) {
         final value = num.tryParse(
           _formInputs[_formInputKey(snapshotId, match.group(1)!)]?.text ?? '',
         );
@@ -1091,13 +1133,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ].contains(type) &&
         (v is! num || !v.isFinite || (type == 'integer' && v % 1 != 0)))
       return 'أدخل رقمًا صالحًا في «$label». ${type == 'integer' ? 'يجب أن يكون عددًا صحيحًا.' : ''}';
-    if (type == 'select' &&
-        (!(f['options'] is List) || !(f['options'] as List).contains(v)))
+    final allowedOptions = employeeReportChoiceOptions(f)
+        .map((option) => option['value'])
+        .toSet();
+    if (type == 'select' && !allowedOptions.contains('$v'))
       return 'اختر قيمة متاحة في «$label».';
     if (type == 'multiselect' &&
         (v is! List ||
             (f['required'] == true && v.isEmpty) ||
-            v.any((x) => !(f['options'] as List? ?? []).contains(x))))
+            v.any((x) => !allowedOptions.contains('$x'))))
       return 'تحقق من الاختيارات في «$label».';
     if ((type == 'boolean' || type == 'checkbox') && v is! bool)
       return 'اختر نعم أو لا في «$label».';
@@ -1131,7 +1175,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (str.isEmpty && c['required'] == true)
             return 'أكمل «${c['label']}» في الصف ${i + 1}.';
           if (str.isEmpty) continue;
-          if (['integer', 'number', 'decimal', 'percentage', 'quantity', 'money'].contains(ct) &&
+          if ([
+                'integer',
+                'number',
+                'decimal',
+                'percentage',
+                'quantity',
+                'money',
+              ].contains(ct) &&
               parseReportNumberInput(str) == null)
             return 'أدخل رقمًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
           if (ct == 'select' && !(c['options'] as List).contains(str))
@@ -1224,7 +1275,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       IconButton(
                         onPressed: _saving || rows.length <= min
                             ? null
-                              : () {
+                            : () {
                                 FocusManager.instance.primaryFocus?.unfocus();
                                 final n = [...rows]..removeAt(i);
                                 save(n);
@@ -1234,16 +1285,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ],
                   ),
                   for (final c in cols)
-                    _tableCell(
-                      c,
-                      rows[i]['${c['key']}'],
-                      (v) {
-                        final n = [...rows];
-                        n[i] = {...n[i], '${c['key']}': v};
-                        save(n);
-                      },
-                      key: ValueKey('${sid}_${f['key']}_${i}_${c['key']}'),
-                    ),
+                    _tableCell(c, rows[i]['${c['key']}'], (v) {
+                      final n = [...rows];
+                      n[i] = {...n[i], '${c['key']}': v};
+                      save(n);
+                    }, key: ValueKey('${sid}_${f['key']}_${i}_${c['key']}')),
                 ],
               ),
             ),
@@ -1293,9 +1339,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _tableCell(
     Map<String, dynamic> c,
     dynamic value,
-    ValueChanged<dynamic> onChange,
-    {Key? key}
-  ) {
+    ValueChanged<dynamic> onChange, {
+    Key? key,
+  }) {
     final type = '${c['type']}',
         label = '${c['label']}${c['required'] == true ? ' *' : ''}';
     if (type == 'select')
@@ -1327,7 +1373,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       initialValue: '${value ?? ''}',
       maxLines: type == 'long_text' ? 3 : 1,
       inputFormatters:
-          ['integer', 'number', 'decimal', 'percentage', 'quantity', 'money'].contains(type)
+          [
+            'integer',
+            'number',
+            'decimal',
+            'percentage',
+            'quantity',
+            'money',
+          ].contains(type)
           ? [reportNumberInputFormatter]
           : null,
       keyboardType: TextInputType.text,
@@ -1486,12 +1539,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   String _taskPdfFileName(String title) {
-    var fileTitle = reportPdfSafeText(title).replaceAll(
-      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
-      ' ',
-    );
+    var fileTitle = reportPdfSafeText(title)
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ');
     fileTitle = fileTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
-    fileTitle = fileTitle.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+    fileTitle = fileTitle.replaceFirst(
+      RegExp(r'\.pdf$', caseSensitive: false),
+      '',
+    );
     if (fileTitle.isEmpty) fileTitle = 'تقرير المهمة';
     return '$fileTitle.pdf';
   }
@@ -1508,7 +1562,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final label = '${field['label'] ?? ''}'.trim();
     final key = '${field['key'] ?? ''}'.trim();
     final candidate = label.isNotEmpty ? label : key;
-    final looksLikeCode = candidate.isEmpty ||
+    final looksLikeCode =
+        candidate.isEmpty ||
         candidate.contains(RegExp(r'dlef', caseSensitive: false)) ||
         RegExp(r'^[_:\-\d]+$').hasMatch(candidate);
     if (!looksLikeCode) return reportPdfSafeText(candidate);
@@ -1524,10 +1579,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     };
   }
 
-  pw.Widget _pdfSnapshotTable(
-    Map<String, dynamic> field,
-    dynamic rawValue,
-  ) {
+  pw.Widget _pdfSnapshotTable(Map<String, dynamic> field, dynamic rawValue) {
     final configuredColumns = _cols(field);
     final rows = rawValue is List
         ? rawValue
@@ -1558,22 +1610,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       return key;
     }
+
     pw.Widget cell(String value, {bool bold = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.all(4),
-          child: pw.Container(
-            width: double.infinity,
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              reportPdfSafeText(value),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                fontSize: 8,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-              ),
-            ),
+      padding: const pw.EdgeInsets.all(4),
+      child: pw.Container(
+        width: double.infinity,
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          reportPdfSafeText(value),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontSize: 8,
+            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
-        );
+        ),
+      ),
+    );
     return pw.Directionality(
       textDirection: pw.TextDirection.rtl,
       child: pw.Table(
@@ -1604,9 +1657,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   pw.TextDirection _pdfValueDirection(String value) =>
-      value.trim().isNotEmpty && RegExp(r'^[\x00-\x7F]+$').hasMatch(value.trim())
-          ? pw.TextDirection.ltr
-          : pw.TextDirection.rtl;
+      value.trim().isNotEmpty &&
+          RegExp(r'^[\x00-\x7F]+$').hasMatch(value.trim())
+      ? pw.TextDirection.ltr
+      : pw.TextDirection.rtl;
 
   pw.Widget _pdfSnapshotFieldCell(
     Map<String, dynamic> field,
@@ -1637,7 +1691,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             width: double.infinity,
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
-              reportPdfSafeText(displayValue.trim().isEmpty ? '—' : displayValue),
+              reportPdfSafeText(
+                displayValue.trim().isEmpty ? '—' : displayValue,
+              ),
               textDirection: _pdfValueDirection(displayValue),
               textAlign: pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9),
@@ -1654,7 +1710,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         decoration: pw.BoxDecoration(
           color: PdfColors.white,
           border: pw.Border(
-            bottom: pw.BorderSide(color: ReportPdfTheme.officialBorder, width: .45),
+            bottom: pw.BorderSide(
+              color: ReportPdfTheme.officialBorder,
+              width: .45,
+            ),
           ),
         ),
         child: pw.Column(
@@ -1677,16 +1736,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
 
   pw.Widget _pdfSnapshotMetaCell(String label, String value) => pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        color: PdfColor.fromHex('#F3F7FC'),
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text(
-          reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
-          textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.right,
-          style: const pw.TextStyle(fontSize: 8.5),
-        ),
-      );
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    color: PdfColor.fromHex('#F3F7FC'),
+    alignment: pw.Alignment.centerRight,
+    child: pw.Text(
+      reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: const pw.TextStyle(fontSize: 8.5),
+    ),
+  );
 
   Future<void> _shareSnapshotPdf({
     required String title,
@@ -1698,17 +1757,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }) async {
     try {
       final reportTheme = await ReportPdfTheme.load();
-      final document = pw.Document(
-        theme: await ReportPdfTheme.pdfTheme(),
-      );
+      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) {
             final normalFields = <pw.Widget>[];
-            final reportDate = DateTime.tryParse(dateValue ?? '')?.toLocal() ??
-                DateTime.now();
+            final reportDate =
+                DateTime.tryParse(dateValue ?? '')?.toLocal() ?? DateTime.now();
             final employeeName = '${_task?['employee_name'] ?? ''}'.trim();
             final widgets = <pw.Widget>[
               reportTheme.header(
@@ -1752,9 +1809,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     pw.SizedBox(width: 8),
                     pw.Expanded(
                       child: pw.Text(
-                        reportPdfSafeText(reportTitle.trim().isEmpty
-                            ? 'نموذج تقرير'
-                            : reportTitle),
+                        reportPdfSafeText(
+                          reportTitle.trim().isEmpty
+                              ? 'نموذج تقرير'
+                              : reportTitle,
+                        ),
                         textDirection: pw.TextDirection.rtl,
                         textAlign: pw.TextAlign.right,
                         style: pw.TextStyle(
@@ -1786,10 +1845,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   1: pw.FlexColumnWidth(1),
                 },
                 children: [
-                  pw.TableRow(children: [
-                    _pdfSnapshotMetaCell('الحالة', status),
-                    _pdfSnapshotMetaCell('النموذج', reportTitle),
-                  ]),
+                  pw.TableRow(
+                    children: [
+                      _pdfSnapshotMetaCell('الحالة', status),
+                      _pdfSnapshotMetaCell('النموذج', reportTitle),
+                    ],
+                  ),
                 ],
               ),
             ];
@@ -1812,12 +1873,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     },
                     // In PDF tables the first cell is visually leftmost; put
                     // the first Arabic field in the right-hand cell.
-                    children: [pw.TableRow(children: [left, right])],
+                    children: [
+                      pw.TableRow(children: [left, right]),
+                    ],
                   ),
                 );
               }
               normalFields.clear();
             }
+
             for (var index = 0; index < schema.length; index++) {
               final field = schema[index];
               final key = '${field['key']}';
@@ -1826,57 +1890,65 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               final label = _pdfFieldLabel(field, index);
               if (type == 'table') {
                 flushNormalFields();
-                widgets.add(_pdfSnapshotComplexField(
-                  label,
-                  _pdfSnapshotTable(field, value),
-                ));
+                widgets.add(
+                  _pdfSnapshotComplexField(
+                    label,
+                    _pdfSnapshotTable(field, value),
+                  ),
+                );
                 continue;
               }
               if (type == 'signature' || _pdfLooksLikeSignature(value)) {
                 flushNormalFields();
-                widgets.add(_pdfSnapshotComplexField(
-                  label,
-                  pw.Container(
-                    padding: const pw.EdgeInsets.all(3),
-                    decoration: pw.BoxDecoration(
-                      color: PdfColor.fromHex('#FBFCFE'),
-                      border: pw.Border.all(
-                        color: ReportPdfTheme.officialBorder,
-                        width: .5,
+                widgets.add(
+                  _pdfSnapshotComplexField(
+                    label,
+                    pw.Container(
+                      padding: const pw.EdgeInsets.all(3),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColor.fromHex('#FBFCFE'),
+                        border: pw.Border.all(
+                          color: ReportPdfTheme.officialBorder,
+                          width: .5,
+                        ),
+                        borderRadius: pw.BorderRadius.circular(5),
                       ),
-                      borderRadius: pw.BorderRadius.circular(5),
+                      child: reportPdfSignatureWidget(value),
                     ),
-                    child: reportPdfSignatureWidget(value),
                   ),
-                ));
+                );
                 continue;
               }
               if (type == 'attachment' || reportPdfIsAttachment(value)) {
                 flushNormalFields();
-                widgets.add(_pdfSnapshotComplexField(
-                  label,
-                  pw.Text(
-                    reportPdfSafeText(_pdfValue(value)),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: 9),
+                widgets.add(
+                  _pdfSnapshotComplexField(
+                    label,
+                    pw.Text(
+                      reportPdfSafeText(_pdfValue(value)),
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
                   ),
-                ));
+                );
                 continue;
               }
               normalFields.add(_pdfSnapshotFieldCell(field, index, value));
             }
             flushNormalFields();
             if (schema.isEmpty) {
-              widgets.add(_pdfSnapshotComplexField(
-                'البيانات',
-                pw.Text(
-                  'لا توجد بيانات مدخلة.',
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: const pw.TextStyle(fontSize: 9),
+              widgets.add(
+                _pdfSnapshotComplexField(
+                  'البيانات',
+                  pw.Text(
+                    'لا توجد بيانات مدخلة.',
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
                 ),
-              ));
+              );
             }
             return widgets;
           },
@@ -2019,9 +2091,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             () => db.storage
                 .from('task-attachments')
                 .uploadBinary(
-                path,
-                bytes,
-                fileOptions: FileOptions(contentType: mime, upsert: false),
+                  path,
+                  bytes,
+                  fileOptions: FileOptions(contentType: mime, upsert: false),
                 ),
           );
         } catch (error) {
@@ -2088,15 +2160,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر رفع المرفق: ${userErrorMessage(e, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}')),
+          SnackBar(
+            content: Text(
+              'تعذر رفع المرفق: ${userErrorMessage(e, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}',
+            ),
+          ),
         );
     }
   }
 
-  Widget _snapshotField(Map<String, dynamic> field, String snapshotId) {
+  Widget _snapshotField(
+    Map<String, dynamic> field,
+    String snapshotId, {
+    int index = 0,
+  }) {
     final type = '${field['type'] ?? 'short_text'}';
     final title =
-        '${field['label'] ?? field['key'] ?? 'حقل'}${field['required'] == true ? ' *' : ''}';
+        '${employeeReportFieldLabel(field, index)}${field['required'] == true ? ' *' : ''}';
     final controller =
         _formInputs[_formInputKey(snapshotId, '${field['key'] ?? ''}')];
     if ((type == 'date' || type == 'datetime') &&
@@ -2105,10 +2185,43 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final display = _automaticDateLabel(controller.text, type);
       if (display != controller.text) controller.text = display;
     }
-    final options = field['options'] is List
-        ? (field['options'] as List).map((v) => '$v').toList()
-        : <String>[];
+    final options = employeeReportChoiceOptions(field);
     if (type == 'table') return _tableField(field, snapshotId, title);
+    if (type == 'date') {
+      final selected = _parseFlexibleDate(controller?.text ?? '')?.toLocal();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, textAlign: TextAlign.right),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: _saving
+                ? null
+                : () async {
+                    final today = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: selected ?? today,
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked == null || !mounted) return;
+                    controller?.text =
+                        '${picked.year.toString().padLeft(4, '0')}-'
+                        '${picked.month.toString().padLeft(2, '0')}-'
+                        '${picked.day.toString().padLeft(2, '0')}';
+                    setState(() {});
+                  },
+            icon: const Icon(Icons.calendar_today_outlined),
+            label: Text(
+              selected == null
+                  ? 'اختر التاريخ'
+                  : _automaticDateLabel(controller?.text ?? '', 'date'),
+            ),
+          ),
+        ],
+      );
+    }
     if (type == 'multiselect') {
       List<String> selected = [];
       try {
@@ -2124,14 +2237,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             spacing: 6,
             children: options
                 .map(
-                  (o) => FilterChip(
-                    label: Text(o),
-                    selected: selected.contains(o),
+                  (option) => FilterChip(
+                    label: Text(option['label']!),
+                    selected: selected.contains(option['value']),
                     onSelected: (yes) {
                       if (yes) {
-                        selected.add(o);
+                        selected.add(option['value']!);
                       } else {
-                        selected.remove(o);
+                        selected.remove(option['value']);
                       }
                       controller?.text = jsonEncode(selected);
                       setState(() {});
@@ -2301,7 +2414,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           result = _arithmetic(expr);
         }
       } catch (_) {
-          error = 'تعذر حساب النتيجة. تأكد من إدخال الحقول المرتبطة بصورة صحيحة ثم حاول مرة أخرى.';
+        error = 'تعذر حساب النتيجة. تأكد من إدخال الحقول المرتبطة بصورة صحيحة ثم حاول مرة أخرى.';
       }
       return ListTile(
         title: Text(title, textAlign: TextAlign.right),
@@ -2323,12 +2436,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             children: options
                 .map(
                   (option) => ChoiceChip(
-                    label: Text(option),
-                    selected: controller?.text == option,
+                    label: Text(option['label']!),
+                    selected: controller?.text == option['value'],
                     onSelected: _saving
                         ? null
                         : (_) {
-                            controller?.text = option;
+                            controller?.text = option['value']!;
                             setState(() {});
                           },
                   ),
@@ -2344,7 +2457,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         value: ratings.contains(controller?.text) ? controller!.text : null,
         decoration: InputDecoration(labelText: title),
         items: ratings
-            .map((value) => DropdownMenuItem(value: value, child: Text('$value / 5')))
+            .map(
+              (value) =>
+                  DropdownMenuItem(value: value, child: Text('$value / 5')),
+            )
             .toList(),
         onChanged: (value) {
           if (value != null) {
@@ -2409,9 +2525,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (!supported.contains(type))
       return ListTile(
         title: Text(title),
-        subtitle: Text(
-          'نوع الحقل «$type» غير مدعوم في Flutter؛ أكمل هذا النموذج من التطبيق المدعوم.',
-        ),
+        subtitle: const Text('نوع هذا الحقل غير مدعوم في هذا الإصدار.'),
       );
     if ((type == 'date' || type == 'datetime') &&
         (controller?.text.isEmpty ?? true))
@@ -2441,7 +2555,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ].contains(type)
           ? [reportNumberInputFormatter]
           : null,
-      keyboardType: TextInputType.text,
+      keyboardType:
+          const {
+            'number',
+            'integer',
+            'decimal',
+            'percentage',
+            'quantity',
+            'money',
+          }.contains(type)
+          ? const TextInputType.numberWithOptions(decimal: true, signed: true)
+          : TextInputType.text,
       decoration: InputDecoration(
         labelText: title,
         helperText: '${field['description'] ?? ''}',
@@ -2560,7 +2684,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر رفع المرفق: ${userErrorMessage(error, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}')),
+          SnackBar(
+            content: Text(
+              'تعذر رفع المرفق: ${userErrorMessage(error, fallback: 'تحقق من الاتصال وحجم الملف ثم حاول مرة أخرى.')}',
+            ),
+          ),
         );
     }
   }
@@ -2627,47 +2755,51 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFD7E1EC)),
         boxShadow: const [
-          BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4)),
+          BoxShadow(
+            color: Color(0x0D17324D),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-            Row(
-              textDirection: TextDirection.rtl,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
+          Row(
+            textDirection: TextDirection.rtl,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF1F8),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.check_circle_outline,
+                  color: AppColors.navy,
+                  size: 25,
+                ),
+              ),
+              if (unifiedRows.isNotEmpty) ...[
+                const SizedBox(width: 6),
                 Container(
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF1F8),
+                    color: const Color(0xFFF0F3F6),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
-                    Icons.check_circle_outline,
+                    Icons.view_agenda_outlined,
                     color: AppColors.navy,
-                    size: 25,
+                    size: 24,
                   ),
                 ),
-                if (unifiedRows.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF0F3F6),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.view_agenda_outlined,
-                      color: AppColors.navy,
-                      size: 24,
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 10),
-                Expanded(
+              ],
+              const SizedBox(width: 10),
+              Expanded(
                 child: Text(
                   _taskTitle(),
                   textAlign: TextAlign.right,
@@ -2738,7 +2870,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: Row(
                 textDirection: TextDirection.rtl,
                 children: [
-                  const Icon(Icons.event_outlined, size: 16, color: AppColors.navy),
+                  const Icon(
+                    Icons.event_outlined,
+                    size: 16,
+                    color: AppColors.navy,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -2759,9 +2895,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (_isRolledTaskBlocked) ...[
             const SizedBox(height: 6),
             Text(
-              _task?['status'] == 'on_hold'
-                  ? 'المهمة متوقفة من الإدارة.'
-                  : 'تم ترحيل المهمة كمتأخرة؛ يلزم إعادة إصدارها من الإدارة قبل بدء التنفيذ.',
+              _task?['status'] == 'on_hold' ? 'المهمة متوقفة من الإدارة.' : 'تم ترحيل المهمة كمتأخرة؛ يلزم إعادة إصدارها من الإدارة قبل بدء التنفيذ.',
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: Color(0xFFB42318),
@@ -2829,17 +2963,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     if (value is Map) {
       return value.entries
-          .map((entry) => '${entry.key}: ${_snapshotTableCellText(entry.value)}')
+          .map(
+            (entry) => '${entry.key}: ${_snapshotTableCellText(entry.value)}',
+          )
           .join('، ');
     }
     final text = '$value'.trim();
     return text.isEmpty ? '—' : text;
   }
 
-  Widget _snapshotReadOnlyTable(
-    Map<String, dynamic> field,
-    dynamic value,
-  ) {
+  Widget _snapshotReadOnlyTable(Map<String, dynamic> field, dynamic value) {
     final rows = _snapshotTableRows(value);
     final configuredColumns = _cols(field);
     final columns = configuredColumns.isNotEmpty
@@ -2934,10 +3067,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _snapshotReadOnlyField(
     Map<String, dynamic> field,
-    dynamic value,
-  ) {
+    dynamic value, {
+    int index = 0,
+  }) {
     final type = '${field['type'] ?? ''}';
-    final label = '${field['label'] ?? field['key'] ?? 'حقل'}';
+    final label = employeeReportFieldLabel(field, index);
     final isLong = [
       'textarea',
       'long_text',
@@ -3015,12 +3149,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : List<Map<String, dynamic>>.from(form['schema'] as List);
     final status = form?['status'];
     final locked = status == 'submitted' || status == 'approved';
-    final canSubmit = [
-      'in_progress',
-      'on_hold',
-      'needs_revision',
-      'returned',
-    ].contains('${_task?['status']}') &&
+    final canSubmit =
+        [
+          'in_progress',
+          'on_hold',
+          'needs_revision',
+          'returned',
+        ].contains('${_task?['status']}') &&
         !_isRolledTaskBlocked;
     final savedValues = Map<String, dynamic>.from(
       (form?['values'] as Map?) ?? {},
@@ -3096,7 +3231,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ? savedValues
                         : <String, dynamic>{
                             for (final field in schema)
-                              '${field['key']}': _snapshotValue(field, snapshotId),
+                              '${field['key']}': _snapshotValue(
+                                field,
+                                snapshotId,
+                              ),
                           };
                     _shareSnapshotPdf(
                       title: _taskTitle(),
@@ -3189,7 +3327,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   ),
                 ),
               if (_task?['report_required'] == true &&
-                _usesSnapshotReports &&
+                  _usesSnapshotReports &&
                   _forms.isEmpty)
                 const SectionCard(
                   title: 'نموذج التقرير',
@@ -3241,7 +3379,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     size: 18,
                                   ),
                                   label: Text(
-                                    status == 'approved' ? 'معتمد' : 'مرسل للمراجعة',
+                                    status == 'approved'
+                                        ? 'معتمد'
+                                        : 'مرسل للمراجعة',
                                   ),
                                 ),
                               ),
@@ -3255,83 +3395,95 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 'لا يحتوي هذا النموذج على حقول.',
                                 textAlign: TextAlign.right,
                               ),
-                            for (final field in schema)
-                                  locked || _isRolledTaskBlocked
-                                      ? _snapshotReadOnlyField(
-                                      field,
-                                      savedValues[field['key']],
+                            for (final entry in schema.asMap().entries)
+                              locked || _isRolledTaskBlocked
+                                  ? _snapshotReadOnlyField(
+                                      entry.value,
+                                      savedValues[entry.value['key']],
+                                      index: entry.key,
                                     )
                                   : Padding(
                                       padding: const EdgeInsets.only(
                                         bottom: 12,
                                       ),
-                                      child: _snapshotField(field, snapshotId),
+                                      child: _snapshotField(
+                                        entry.value,
+                                        snapshotId,
+                                        index: entry.key,
+                                      ),
                                     ),
                             if (!actionsInTitleBar)
                               Wrap(
-                              alignment: WrapAlignment.center,
-                              textDirection: TextDirection.rtl,
-                              spacing: 8,
-                              children: [
-                                IconButton.outlined(
-                                  tooltip: 'تصدير PDF',
-                                  onPressed: _saving
-                                      ? null
-                                      : () {
-                                          FocusManager.instance.primaryFocus
-                                              ?.unfocus();
-                                          final values = locked
-                                              ? savedValues
-                                              : <String, dynamic>{
-                                                  for (final field in schema)
-                                                    '${field['key']}': _snapshotValue(
-                                                      field,
-                                                      snapshotId,
-                                                    ),
-                                                };
-                                          _shareSnapshotPdf(
-                                            title: _taskTitle(),
-                                            reportTitle: '${form['title'] ?? 'نموذج تقرير'}',
-                                            schema: schema,
-                                            values: values,
-                                            status: locked ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}' : 'مسودة',
-                                            dateValue: '${form['submitted_at'] ?? ''}',
-                                          );
-                                        },
-                                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                                ),
-                                if (!locked && !_isRolledTaskBlocked) ...[
+                                alignment: WrapAlignment.center,
+                                textDirection: TextDirection.rtl,
+                                spacing: 8,
+                                children: [
                                   IconButton.outlined(
-                                    tooltip: 'حفظ المسودة',
+                                    tooltip: 'تصدير PDF',
                                     onPressed: _saving
                                         ? null
                                         : () {
                                             FocusManager.instance.primaryFocus
                                                 ?.unfocus();
-                                            _saveSnapshotDraft(
-                                              snapshotId,
-                                              schema,
+                                            final values = locked
+                                                ? savedValues
+                                                : <String, dynamic>{
+                                                    for (final field in schema)
+                                                      '${field['key']}':
+                                                          _snapshotValue(
+                                                            field,
+                                                            snapshotId,
+                                                          ),
+                                                  };
+                                            _shareSnapshotPdf(
+                                              title: _taskTitle(),
+                                              reportTitle:
+                                                  '${form['title'] ?? 'نموذج تقرير'}',
+                                              schema: schema,
+                                              values: values,
+                                              status: locked
+                                                  ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
+                                                  : 'مسودة',
+                                              dateValue:
+                                                  '${form['submitted_at'] ?? ''}',
                                             );
                                           },
-                                    icon: const Icon(Icons.save_outlined),
+                                    icon: const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                    ),
                                   ),
-                                  IconButton.filled(
-                                    tooltip: 'إرسال النموذج',
-                                    onPressed: _saving || !canSubmitTaskReport
-                                        ? null
-                                        : () {
-                                            FocusManager.instance.primaryFocus
-                                                ?.unfocus();
-                                            _submitSnapshot(
-                                              snapshotId,
-                                              schema,
-                                            );
-                                          },
-                                    icon: const Icon(Icons.send_outlined),
-                                  ),
+                                  if (!locked && !_isRolledTaskBlocked) ...[
+                                    IconButton.outlined(
+                                      tooltip: 'حفظ المسودة',
+                                      onPressed: _saving
+                                          ? null
+                                          : () {
+                                              FocusManager.instance.primaryFocus
+                                                  ?.unfocus();
+                                              _saveSnapshotDraft(
+                                                snapshotId,
+                                                schema,
+                                              );
+                                            },
+                                      icon: const Icon(Icons.save_outlined),
+                                    ),
+                                    IconButton.filled(
+                                      tooltip: 'إرسال النموذج',
+                                      onPressed: _saving || !canSubmitTaskReport
+                                          ? null
+                                          : () {
+                                              FocusManager.instance.primaryFocus
+                                                  ?.unfocus();
+                                              _submitSnapshot(
+                                                snapshotId,
+                                                schema,
+                                              );
+                                            },
+                                      icon: const Icon(Icons.send_outlined),
+                                    ),
+                                  ],
                                 ],
-                              ],
-                            ),
+                              ),
                           ],
                         ),
                       );
@@ -3349,6 +3501,29 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: TextField(
                             controller: _inputs['${field['field_key']}'],
+                            readOnly: field['field_type'] == 'date',
+                            onTap: field['field_type'] == 'date'
+                                ? () async {
+                                    final controller =
+                                        _inputs['${field['field_key']}'];
+                                    if (controller == null) return;
+                                    final initial =
+                                        DateTime.tryParse(controller.text) ??
+                                        DateTime.now();
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: initial,
+                                      firstDate: DateTime(1900),
+                                      lastDate: DateTime(2100),
+                                    );
+                                    if (picked == null || !mounted) return;
+                                    controller.text =
+                                        '${picked.year.toString().padLeft(4, '0')}-'
+                                        '${picked.month.toString().padLeft(2, '0')}-'
+                                        '${picked.day.toString().padLeft(2, '0')}';
+                                    setState(() {});
+                                  }
+                                : null,
                             maxLines: field['field_type'] == 'long_text'
                                 ? 4
                                 : 1,
@@ -3359,19 +3534,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                   'decimal',
                                   'money',
                                   'percentage',
+                                  'quantity',
                                 ].contains(field['field_type'])
-                                ? TextInputType.number
+                                ? const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                    signed: true,
+                                  )
                                 : TextInputType.text,
-                          decoration: InputDecoration(
+                            inputFormatters:
+                                const {
+                                  'integer',
+                                  'number',
+                                  'decimal',
+                                  'money',
+                                  'percentage',
+                                  'quantity',
+                                }.contains(field['field_type'])
+                                ? [reportNumberInputFormatter]
+                                : null,
+                            decoration: InputDecoration(
                               labelText:
-                                  '${field['label']}${field['is_required'] == true ? ' *' : ''}',
-                              hintText: '${field['field_type'] ?? ''}',
+                                  '${employeeReportFieldLabel(field, 0)}${field['is_required'] == true ? ' *' : ''}',
+                              hintText: 'اكتب الإجابة هنا',
                             ),
                             enabled: !_isRolledTaskBlocked,
                           ),
                         ),
                       FilledButton(
-                        onPressed: _saving ||
+                        onPressed:
+                            _saving ||
                                 _isRolledTaskBlocked ||
                                 ![
                                   'in_progress',
@@ -3411,14 +3602,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       avatar: Icon(Icons.hourglass_top_outlined, size: 17),
                       label: Text('بانتظار اعتماد الإدارة'),
                     ),
-                  if (['completed_approved', 'approved'].contains(_task?['status']))
+                  if ([
+                    'completed_approved',
+                    'approved',
+                  ].contains(_task?['status']))
                     const Chip(
                       avatar: Icon(Icons.verified_outlined, size: 17),
                       label: Text('مكتملة ومعتمدة'),
                     ),
                   if (_canReviewTask &&
                       !_saving &&
-                      ['submitted', 'report_submitted'].contains(_task?['status'])) ...[
+                      [
+                        'submitted',
+                        'report_submitted',
+                      ].contains(_task?['status'])) ...[
                     FilledButton.icon(
                       onPressed: () => _reviewTask('approved'),
                       icon: const Icon(Icons.verified_outlined),
@@ -3463,7 +3660,8 @@ class _SignatureCaptureState extends State<SignatureCapture> {
   @override
   void didUpdateWidget(covariant SignatureCapture oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final changed = oldWidget.strokes.length != widget.strokes.length ||
+    final changed =
+        oldWidget.strokes.length != widget.strokes.length ||
         oldWidget.strokes.asMap().entries.any(
           (entry) => entry.value != widget.strokes[entry.key],
         );

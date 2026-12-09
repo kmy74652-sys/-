@@ -18,9 +18,7 @@ class EmployeeReportFormDetail {
   final bool isDraft;
 
   String get title {
-    final taskTitle = employeeReportSafeText(
-      '${snapshot['task_title'] ?? ''}',
-    );
+    final taskTitle = employeeReportSafeText('${snapshot['task_title'] ?? ''}');
     if (taskTitle.isNotEmpty) return taskTitle;
     final value = employeeReportSafeText('${snapshot['title'] ?? ''}');
     return value.isEmpty ? 'نموذج تقرير' : value;
@@ -41,10 +39,7 @@ List<Map<String, dynamic>> _mapList(dynamic value) {
 
 String employeeReportSafeText(String raw) {
   return raw
-      .replaceAll(
-        RegExp(r'الجدول\s+الموحد\s*(?:[-–—:]\s*)?المحاسب'),
-        '',
-      )
+      .replaceAll(RegExp(r'الجدول\s+الموحد\s*(?:[-–—:]\s*)?المحاسب'), '')
       .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAll(RegExp(r'^[\s•·|,:;.!؟–—-]+|[\s•·|,:;.!؟–—-]+$'), '')
       .trim();
@@ -101,8 +96,11 @@ bool employeeReportTimestampWithinRange(
   final submitted = DateTime.tryParse(raw ?? '')?.toLocal();
   if (submitted == null) return false;
   final firstDay = DateTime(start.year, start.month, start.day);
-  final afterLastDay = DateTime(end.year, end.month, end.day)
-      .add(const Duration(days: 1));
+  final afterLastDay = DateTime(
+    end.year,
+    end.month,
+    end.day,
+  ).add(const Duration(days: 1));
   return !submitted.isBefore(firstDay) && submitted.isBefore(afterLastDay);
 }
 
@@ -239,14 +237,13 @@ List<Map<String, dynamic>> employeeReportTableColumns(
       .toList();
 }
 
-String employeeReportTableColumnLabel(
-  Map<String, dynamic> column,
-  int index,
-) {
+String employeeReportTableColumnLabel(Map<String, dynamic> column, int index) {
   final key = '${column['key'] ?? ''}'.trim();
   final label = employeeReportSafeText('${column['label'] ?? key}');
-  final generated = RegExp(r'^(?:column|col)_(\d+)$', caseSensitive: false)
-      .firstMatch(label.isEmpty ? key : label);
+  final generated = RegExp(
+    r'^(?:column|col)_(\d+)$',
+    caseSensitive: false,
+  ).firstMatch(label.isEmpty ? key : label);
   if (generated != null) return 'عمود ${generated.group(1)}';
   if (_containsLatinText(label)) return 'عمود ${index + 1}';
   return label.isEmpty ? 'عمود ${index + 1}' : label;
@@ -381,12 +378,51 @@ String _knownArabicValue(String value) => switch (value.trim().toLowerCase()) {
   _ => '',
 };
 
+List<Map<String, String>> employeeReportChoiceOptions(
+  Map<String, dynamic> field,
+) {
+  final config = _stringKeyedMap(field['config']);
+  final rawOptions = field['options'] is List
+      ? field['options'] as List
+      : config['options'] is List
+      ? config['options'] as List
+      : const <dynamic>[];
+  final options = <Map<String, String>>[];
+  for (final item in rawOptions) {
+    final row = item is Map ? _stringKeyedMap(item) : <String, dynamic>{};
+    final value = item is String
+        ? item.trim()
+        : '${row['value'] ?? row['key'] ?? row['code'] ?? row['id'] ?? ''}'
+              .trim();
+    if (value.isEmpty) continue;
+    var label = employeeReportSafeText(
+      item is String
+          ? item
+          : '${row['label'] ?? row['name'] ?? row['title'] ?? value}',
+    );
+    if (label.isEmpty || _containsLatinText(label)) {
+      label = _knownArabicValue(value);
+      if (label.isEmpty) label = 'خيار ${options.length + 1}';
+    }
+    options.add({'value': value, 'label': label});
+  }
+  return options;
+}
+
+String _employeeReportOptionLabel(Map<String, dynamic> field, dynamic value) {
+  for (final option in employeeReportChoiceOptions(field)) {
+    if (option['value'] == '$value') return option['label']!;
+  }
+  return formatEmployeeReportValue(value);
+}
+
 String formatEmployeeReportFieldValue(
   Map<String, dynamic> field,
   dynamic value,
 ) {
-  final type =
-      '${field['field_type'] ?? field['type'] ?? ''}'.trim().toLowerCase();
+  final type = '${field['field_type'] ?? field['type'] ?? ''}'
+      .trim()
+      .toLowerCase();
   if (value == null) return '—';
   if (type == 'table') return formatEmployeeReportValue(value);
   if (type == 'signature') {
@@ -405,36 +441,23 @@ String formatEmployeeReportFieldValue(
       return 'لا';
     }
   }
-  if (type == 'select' || type == 'multi_select') {
-    final config = _stringKeyedMap(field['config']);
-    final options = field['options'] is List
-        ? field['options'] as List
-        : config['options'] is List
-        ? config['options'] as List
-        : const <dynamic>[];
-    for (final option in options) {
-      if (option is String && option == '$value') {
-        final safe = employeeReportSafeText(option);
-        return _containsLatinText(safe) ? 'قيمة محددة' : safe;
+  if (type == 'select' || type == 'multiselect' || type == 'multi_select') {
+    if (type != 'select') {
+      dynamic values = value;
+      if (value is String) {
+        try {
+          values = jsonDecode(value);
+        } catch (_) {}
       }
-      if (option is Map) {
-        final row = _stringKeyedMap(option);
-        final key = row['value'] ?? row['key'] ?? row['code'] ?? row['id'];
-        if ('$key' != '$value') continue;
-        final label = employeeReportSafeText(
-          '${row['label'] ?? row['name'] ?? row['title'] ?? ''}',
-        );
-        return label.isEmpty || _containsLatinText(label)
-            ? (_knownArabicValue('$value').isEmpty
-                  ? 'قيمة محددة'
-                  : _knownArabicValue('$value'))
-            : label;
+      if (values is List) {
+        final labels = values
+            .map((item) => _employeeReportOptionLabel(field, item))
+            .where((label) => label != '—')
+            .toList();
+        return labels.isEmpty ? '—' : labels.join('، ');
       }
     }
-    if (value is String && _containsLatinText(value)) {
-      final translated = _knownArabicValue(value);
-      return translated.isEmpty ? 'قيمة محددة' : translated;
-    }
+    return _employeeReportOptionLabel(field, value);
   }
   if (type == 'system_reference' && value is Map) {
     return formatEmployeeReportValue(value);

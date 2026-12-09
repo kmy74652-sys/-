@@ -98,20 +98,20 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       if (employee is! Map)
         throw Exception('لا يوجد ملف موظف نشط مرتبط بالحساب.');
       final profile = Map<String, dynamic>.from(employee);
-      _employeeName = _firstText(
-        profile,
-        const ['display_name', 'full_name', 'name'],
-        fallback: 'غير محدد',
-      );
-      _employeeNo = _firstText(
-        profile,
-        const ['employee_no', 'employee_number'],
-      );
-      _employeeRole = _firstText(
-        profile,
-        const ['job_title', 'role_name', 'role'],
-        fallback: 'الموظف / المحاسب',
-      );
+      _employeeName = _firstText(profile, const [
+        'display_name',
+        'full_name',
+        'name',
+      ], fallback: 'غير محدد');
+      _employeeNo = _firstText(profile, const [
+        'employee_no',
+        'employee_number',
+      ]);
+      _employeeRole = _firstText(profile, const [
+        'job_title',
+        'role_name',
+        'role',
+      ], fallback: 'الموظف / المحاسب');
       _branchId = _defaultBranch(profile);
       if (_branchId == null)
         throw Exception(
@@ -133,7 +133,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               'review_note': row['review_note'],
               'created_at': row['created_at'],
               'submitted_at': row['submitted_at'],
-              'answers': row['values'] is Map ? row['values'] : <String, dynamic>{},
+              'answers': row['values'] is Map
+                  ? row['values']
+                  : <String, dynamic>{},
             },
       };
       if (_forms.isNotEmpty) {
@@ -166,8 +168,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         final answerMap = answers is Map ? answers : const <dynamic, dynamic>{};
         for (final field in form.fields) {
           final existing = answerMap[field.key];
-          var value =
-              existing == null && field.config['default_value'] != null
+          var value = existing == null && field.config['default_value'] != null
               ? field.config['default_value']
               : existing;
           if (field.type == 'datetime' &&
@@ -180,7 +181,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       }
       unawaited(_loadHistory(reset: true));
     } catch (error) {
-      _error = userErrorMessage(error, fallback: 'تعذر تحميل التقارير اليومية. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.');
+      _error = userErrorMessage(
+        error,
+        fallback: 'تعذر تحميل التقارير اليومية. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.',
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -203,21 +207,24 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       final payload = raw is Map
           ? Map<String, dynamic>.from(raw)
           : <String, dynamic>{};
-      final reports = (payload['reports'] is List
-              ? payload['reports'] as List
-              : const [])
-          .whereType<Map>()
-          .map((row) {
-            final report = Map<String, dynamic>.from(row);
-            report['answers'] = _withoutHistoryAttachmentPayload(report['answers']);
-            return report;
-          })
-          .toList();
+      final reports =
+          (payload['reports'] is List ? payload['reports'] as List : const [])
+              .whereType<Map>()
+              .map((row) {
+                final report = Map<String, dynamic>.from(row);
+                report['answers'] = _withoutHistoryAttachmentPayload(
+                  report['answers'],
+                );
+                return report;
+              })
+              .toList();
       if (mounted) {
         setState(() {
           _historyRows = reset ? reports : [..._historyRows, ...reports];
           _historyPageCount = _asInt(payload['total_count']);
-          _historyCount = _asInt(payload['report_count'] ?? payload['total_count']);
+          _historyCount = _asInt(
+            payload['report_count'] ?? payload['total_count'],
+          );
           _approvedHistoryCount = _asInt(payload['approved_count']);
         });
       }
@@ -244,8 +251,12 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       var removedPayload = false;
       for (final entry in value.entries) {
         final key = entry.key.toString();
-        if (const {'contentbase64', 'content_base64', 'base64', 'base64_data'}
-            .contains(key.toLowerCase())) {
+        if (const {
+          'contentbase64',
+          'content_base64',
+          'base64',
+          'base64_data',
+        }.contains(key.toLowerCase())) {
           removedPayload = true;
           continue;
         }
@@ -330,16 +341,12 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       }
       if (mounted)
         setState(
-          () => _notice = submit
-              ? 'تم ترحيل التقرير نهائيًا وإرساله للمراجعة.'
-              : 'تم الترحيل غير النهائي. يمكنك مواصلة التعديل قبل الترحيل النهائي.',
+          () =>
+              _notice = submit ? 'تم ترحيل التقرير نهائيًا وإرساله للمراجعة.' : 'تم الترحيل غير النهائي. يمكنك مواصلة التعديل قبل الترحيل النهائي.',
         );
       await _load();
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _error = _friendlySaveError(error),
-        );
+      if (mounted) setState(() => _error = _friendlySaveError(error));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -380,7 +387,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     if (text.contains('dynamic_report_form_not_available')) {
       return 'نموذج التقرير غير متاح حاليًا أو لم يعد معتمدًا.';
     }
-    if (text.contains('assignment_invalid') || text.contains('role_assignment')) {
+    if (text.contains('assignment_invalid') ||
+        text.contains('role_assignment')) {
       return 'لا يوجد إسناد صالح لهذا التقرير على حسابك. تواصل مع الإدارة.';
     }
     if (text.contains('already_approved')) {
@@ -392,7 +400,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     return 'تعذر حفظ التقرير حاليًا. تحقق من الاتصال ثم حاول مجددًا.';
   }
 
-  dynamic _parse(String type, String raw, [Map<String, dynamic> config = const {}]) {
+  dynamic _parse(
+    String type,
+    String raw, [
+    Map<String, dynamic> config = const {},
+  ]) {
     if (const {
       'table',
       'multiselect',
@@ -412,8 +424,15 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             final row = Map<String, dynamic>.from(entry);
             for (final column in columns.whereType<Map>()) {
               final key = '${column['key'] ?? ''}';
-              if ({'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}
-                  .contains(column['type']) && row[key] is String) {
+              if ({
+                    'number',
+                    'integer',
+                    'decimal',
+                    'percentage',
+                    'quantity',
+                    'money',
+                  }.contains(column['type']) &&
+                  row[key] is String) {
                 row[key] = parseReportNumberInput(row[key] as String);
               }
             }
@@ -509,8 +528,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     if (field.type == 'date_range' || field.type == 'table') {
       try {
         final decoded = jsonDecode(raw);
-        if (decoded is! List)
-          return 'قيمة «${field.label}» يجب أن تكون قائمة.';
+        if (decoded is! List) return 'قيمة «${field.label}» يجب أن تكون قائمة.';
         if (field.type == 'table' && field.config['columns'] is List) {
           final columns = (field.config['columns'] as List).whereType<Map>();
           for (var index = 0; index < decoded.length; index++) {
@@ -518,9 +536,19 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             if (row is! Map) return 'بيانات الجدول «${field.label}» غير صالحة.';
             for (final column in columns) {
               final type = column['type'];
-              if (!{'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}.contains(type)) continue;
+              if (!{
+                'number',
+                'integer',
+                'decimal',
+                'percentage',
+                'quantity',
+                'money',
+              }.contains(type))
+                continue;
               final value = row['${column['key'] ?? ''}'];
-              if (value != null && '$value'.trim().isNotEmpty && parseReportNumberInput('$value') == null) {
+              if (value != null &&
+                  '$value'.trim().isNotEmpty &&
+                  parseReportNumberInput('$value') == null) {
                 return 'أدخل رقمًا صالحًا في «${column['label'] ?? column['key']}» بالصف ${index + 1}.';
               }
             }
@@ -646,7 +674,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => _loadHistory(reset: false),
                 icon: const Icon(Icons.expand_more),
-                label: Text('عرض المزيد (${_historyRows.length} من $_historyPageCount)'),
+                label: Text(
+                  'عرض المزيد (${_historyRows.length} من $_historyPageCount)',
+                ),
               ),
             );
           }
@@ -690,7 +720,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 11),
+        ),
       ],
     ),
   );
@@ -700,10 +734,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     final status = row['status']?.toString() ?? '';
     final title = taskDisplayText(row['title']);
     final reportDate = row['report_date']?.toString() ?? '—';
-      return Card(
-        margin: const EdgeInsets.only(top: 10),
-        child: ExpansionTile(
-          leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ExpansionTile(
+        leading: const Icon(Icons.description_outlined, color: AppColors.navy),
         title: Row(
           textDirection: TextDirection.rtl,
           children: [
@@ -732,8 +766,13 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                 visualDensity: VisualDensity.compact,
                 label: Text(UiLabels.reportStatus(status)),
                 backgroundColor: _historyStatusColor(status).withOpacity(.12),
-                side: BorderSide(color: _historyStatusColor(status).withOpacity(.35)),
-                labelStyle: TextStyle(color: _historyStatusColor(status), fontSize: 11),
+                side: BorderSide(
+                  color: _historyStatusColor(status).withOpacity(.35),
+                ),
+                labelStyle: TextStyle(
+                  color: _historyStatusColor(status),
+                  fontSize: 11,
+                ),
               ),
             ],
           ),
@@ -783,7 +822,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             ? const [
                 Padding(
                   padding: EdgeInsets.all(12),
-                  child: Text('لا توجد تفاصيل تقارير ضمن هذه البطاقة.', textAlign: TextAlign.right),
+                  child: Text(
+                    'لا توجد تفاصيل تقارير ضمن هذه البطاقة.',
+                    textAlign: TextAlign.right,
+                  ),
                 ),
               ]
             : [
@@ -794,10 +836,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     );
   }
 
-  Widget _taskReportEntry(
-    Map<String, dynamic> row,
-    int index,
-  ) => Padding(
+  Widget _taskReportEntry(Map<String, dynamic> row, int index) => Padding(
     padding: const EdgeInsets.only(top: 6),
     child: ExpansionTile(
       tilePadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -823,7 +862,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         .toList();
     final knownKeys = <String>{};
     final children = <Widget>[
-      _historyInfoLine('نوع التقرير', _historySourceLabel(row['source']?.toString() ?? '')),
+      _historyInfoLine(
+        'نوع التقرير',
+        _historySourceLabel(row['source']?.toString() ?? ''),
+      ),
       _historyInfoLine('تاريخ الإرسال', _historyTimestamp(row['submitted_at'])),
       if ((row['reviewed_at'] ?? row['approved_at']) != null)
         _historyInfoLine(
@@ -833,7 +875,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       if ((row['branch_name'] ?? '').toString().trim().isNotEmpty)
         _historyInfoLine('الفرع', row['branch_name'].toString()),
       if ((row['review_note'] ?? '').toString().trim().isNotEmpty)
-        _historyInfoLine('ملاحظة الإدارة', row['review_note'].toString(), warning: true),
+        _historyInfoLine(
+          'ملاحظة الإدارة',
+          row['review_note'].toString(),
+          warning: true,
+        ),
       if (row['field_schema_exact'] == false)
         _historyInfoLine(
           'ملاحظة الحقول',
@@ -842,7 +888,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       const Divider(height: 18),
       const Align(
         alignment: Alignment.centerRight,
-        child: Text('تفاصيل الحقول', style: TextStyle(fontWeight: FontWeight.bold)),
+        child: Text(
+          'تفاصيل الحقول',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
     ];
     for (final field in fields) {
@@ -870,7 +919,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       children.add(
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('لا توجد إجابات مسجلة لهذا التقرير.', textAlign: TextAlign.right),
+          child: Text(
+            'لا توجد إجابات مسجلة لهذا التقرير.',
+            textAlign: TextAlign.right,
+          ),
         ),
       );
     }
@@ -889,7 +941,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           children: [
             SizedBox(
               width: 132,
-              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
             Expanded(
               child: Text(
@@ -903,39 +958,42 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       );
 
   Widget _historyField(
-  String label,
-  Object? value, {
+    String label,
+    Object? value, {
     String type = '',
     Map<String, dynamic>? field,
     required Map<String, dynamic> row,
     required String fieldKey,
-  }) =>
-      Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(9),
-        decoration: BoxDecoration(
-          border: Border.all(color: AppColors.navy.withOpacity(.14)),
-          borderRadius: BorderRadius.circular(9),
+  }) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.all(9),
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.navy.withOpacity(.14)),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(label, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            _historyValue(
-              value,
-              type: type,
-              field: field,
-              row: row,
-              fieldKey: fieldKey,
-            ),
-          ],
+        const SizedBox(height: 4),
+        _historyValue(
+          value,
+          type: type,
+          field: field,
+          row: row,
+          fieldKey: fieldKey,
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _historyValue(
-  Object? value, {
+    Object? value, {
     String type = '',
     Map<String, dynamic>? field,
     required Map<String, dynamic> row,
@@ -963,7 +1021,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               ),
             ),
           Text(
-            value['acknowledged'] == true ? 'تم تأكيد الإقرار' : 'لم يتم تأكيد الإقرار',
+            value['acknowledged'] == true
+                ? 'تم تأكيد الإقرار'
+                : 'لم يتم تأكيد الإقرار',
             textAlign: TextAlign.right,
           ),
         ],
@@ -993,7 +1053,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             else
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: SelectableText(_historyJson(value[index]), textAlign: TextAlign.right),
+                child: SelectableText(
+                  _historyJson(value[index]),
+                  textAlign: TextAlign.right,
+                ),
               ),
         ],
       );
@@ -1002,13 +1065,19 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       return _historyTable(value, field: field);
     }
     if (value is List) {
-      return Text(value.map((item) => item.toString()).join('، '), textAlign: TextAlign.right);
+      return Text(
+        value.map((item) => item.toString()).join('، '),
+        textAlign: TextAlign.right,
+      );
     }
     if (value is Map) {
       return SelectableText(_historyJson(value), textAlign: TextAlign.right);
     }
     if (value.toString() == 'true' || value.toString() == 'false') {
-      return Text(value.toString() == 'true' ? 'نعم' : 'لا', textAlign: TextAlign.right);
+      return Text(
+        value.toString() == 'true' ? 'نعم' : 'لا',
+        textAlign: TextAlign.right,
+      );
     }
     return SelectableText(value.toString(), textAlign: TextAlign.right);
   }
@@ -1025,8 +1094,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     'mime_type',
   }.any(item.containsKey);
 
-  String _historyAttachmentName(Map<String, dynamic> item) =>
-      _firstText(item, const ['name', 'file_name', 'filename'], fallback: 'مرفق');
+  String _historyAttachmentName(Map<String, dynamic> item) => _firstText(
+    item,
+    const ['name', 'file_name', 'filename'],
+    fallback: 'مرفق',
+  );
 
   String _historyAttachmentMime(Map<String, dynamic> item, String name) =>
       _firstText(
@@ -1036,7 +1108,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       ).toLowerCase();
 
   bool _isHistoryImage(String mime, String name) =>
-      mime.startsWith('image/') || RegExp(r'\.(png|jpe?g|webp|gif|bmp)$', caseSensitive: false).hasMatch(name);
+      mime.startsWith('image/') ||
+      RegExp(
+        r'\.(png|jpe?g|webp|gif|bmp)$',
+        caseSensitive: false,
+      ).hasMatch(name);
 
   bool _isHistoryPdf(String mime, String name) =>
       mime == 'application/pdf' || name.toLowerCase().endsWith('.pdf');
@@ -1059,22 +1135,31 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(_isHistoryImage(mime, name) ? Icons.image_outlined : Icons.attach_file),
+      leading: Icon(
+        _isHistoryImage(mime, name) ? Icons.image_outlined : Icons.attach_file,
+      ),
       title: Text(name, textAlign: TextAlign.right),
-      subtitle: Text([mime, if (size != null) '$size بايت'].join(' · '), textAlign: TextAlign.right),
+      subtitle: Text(
+        [mime, if (size != null) '$size بايت'].join(' · '),
+        textAlign: TextAlign.right,
+      ),
       trailing: IconButton(
         tooltip: _isHistoryImage(mime, name) ? 'معاينة الصورة' : 'فتح المرفق',
         onPressed: opening
             ? null
             : () => _openHistoryAttachment(
-                  row: row,
-                  fieldKey: fieldKey,
-                  index: index,
-                  item: item,
-                  cacheKey: attachmentKey,
-                ),
+                row: row,
+                fieldKey: fieldKey,
+                index: index,
+                item: item,
+                cacheKey: attachmentKey,
+              ),
         icon: opening
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
             : const Icon(Icons.visibility_outlined),
       ),
     );
@@ -1094,15 +1179,18 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       var encoded = '';
       var url = _historyAttachmentUrl(item);
       final uri = Uri.tryParse(url);
-      if (uri != null &&
-          (uri.scheme == 'https' || uri.scheme == 'http')) {
-        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+        final opened = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
         if (!opened) throw Exception('attachment_url_open_failed');
         return;
       }
       final source = row['source']?.toString() ?? '';
       final reportId = row['id']?.toString() ?? '';
-      if (source.isEmpty || reportId.isEmpty) throw Exception('attachment_reference_missing');
+      if (source.isEmpty || reportId.isEmpty)
+        throw Exception('attachment_reference_missing');
       final result = await _client.rpc(
         'mobile_get_my_report_attachment',
         params: {
@@ -1114,12 +1202,19 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       );
       if (result is! Map) throw Exception('attachment_not_found');
       attachment = Map<String, dynamic>.from(result);
-      encoded = _firstText(attachment, const ['contentBase64', 'content_base64']);
+      encoded = _firstText(attachment, const [
+        'contentBase64',
+        'content_base64',
+      ]);
       url = _historyAttachmentUrl(attachment);
       final fetchedUri = Uri.tryParse(url);
-      if (encoded.isEmpty && fetchedUri != null &&
+      if (encoded.isEmpty &&
+          fetchedUri != null &&
           (fetchedUri.scheme == 'https' || fetchedUri.scheme == 'http')) {
-        final opened = await launchUrl(fetchedUri, mode: LaunchMode.externalApplication);
+        final opened = await launchUrl(
+          fetchedUri,
+          mode: LaunchMode.externalApplication,
+        );
         if (!opened) throw Exception('attachment_url_open_failed');
         return;
       }
@@ -1181,9 +1276,14 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('المرفق محفوظ'),
-            content: Text('تم جلب «$name» بأمان، لكن لا تتوفر معاينة داخل التطبيق لهذا النوع من الملفات.'),
+            content: Text(
+              'تم جلب «$name» بأمان، لكن لا تتوفر معاينة داخل التطبيق لهذا النوع من الملفات.',
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('إغلاق')),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('إغلاق'),
+              ),
             ],
           ),
         );
@@ -1191,7 +1291,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر فتح المرفق. تحقق من الاتصال ثم حاول مجددًا.')),
+          const SnackBar(
+            content: Text('تعذر فتح المرفق. تحقق من الاتصال ثم حاول مجددًا.'),
+          ),
         );
       }
     } finally {
@@ -1221,7 +1323,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : Icon(
-              preview ? Icons.visibility_outlined : Icons.picture_as_pdf_outlined,
+              preview
+                  ? Icons.visibility_outlined
+                  : Icons.picture_as_pdf_outlined,
               size: 20,
               color: AppColors.navy,
             ),
@@ -1289,10 +1393,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   }
 
   String _historyPdfFileName(String title) {
-    var safe = reportPdfSafeText(title).replaceAll(
-      RegExp(r'[\\/:*?"<>|\x00-\x1F]'),
-      ' ',
-    );
+    var safe = reportPdfSafeText(title)
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ');
     safe = safe.replaceAll(RegExp(r'\s+'), ' ').trim();
     safe = safe.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
     if (safe.isEmpty) safe = 'تقرير الموظف';
@@ -1315,7 +1417,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       final answers = rawAnswers is Map
           ? Map<String, dynamic>.from(rawAnswers)
           : <String, dynamic>{};
-      final rawFields = report['fields'] is List ? report['fields'] as List : const [];
+      final rawFields = report['fields'] is List
+          ? report['fields'] as List
+          : const [];
       final fields = rawFields
           .whereType<Map>()
           .map((field) => Map<String, dynamic>.from(field))
@@ -1358,9 +1462,13 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               final value = answers[key];
               final type = '${field['type'] ?? ''}';
               if (type == 'table' || _isHistoryTableValue(value)) {
-                widgets.add(_historyPdfField(label, _historyPdfTable(field, value)));
+                widgets.add(
+                  _historyPdfField(label, _historyPdfTable(field, value)),
+                );
               } else if (type == 'signature' || reportPdfIsSignature(value)) {
-                widgets.add(_historyPdfField(label, reportPdfSignatureWidget(value)));
+                widgets.add(
+                  _historyPdfField(label, reportPdfSignatureWidget(value)),
+                );
               } else {
                 widgets.add(
                   _historyPdfField(
@@ -1439,10 +1547,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     ),
   );
 
-  pw.Widget _historyPdfTable(
-    Map<String, dynamic> field,
-    Object? value,
-  ) {
+  pw.Widget _historyPdfTable(Map<String, dynamic> field, Object? value) {
     final rows = _historyTableRows(value);
     final columns = _historyTableColumns(field, rows);
     if (columns.isEmpty || rows.isEmpty) {
@@ -1477,7 +1582,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         ),
         children: [
           pw.TableRow(
-            decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
+            decoration: pw.BoxDecoration(
+              color: ReportPdfTheme.officialLightBlue,
+            ),
             children: [
               for (final column in columns.reversed)
                 cell(column['label']!, header: true),
@@ -1516,7 +1623,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   bool _isHistoryTableValue(Object? value) {
     final rows = _historyTableRows(value);
     return rows.isNotEmpty &&
-        rows.every((row) => !row.values.any((cell) => cell is Map && _isHistoryAttachmentItem(cell)));
+        rows.every(
+          (row) => !row.values.any(
+            (cell) => cell is Map && _isHistoryAttachmentItem(cell),
+          ),
+        );
   }
 
   List<Map<String, dynamic>> _historyTableRows(Object? value) {
@@ -1560,10 +1671,13 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         .toSet()
         .toList();
     int columnNumber(String key) {
-      final match = RegExp(r'^(?:column|col)[_-]?(\d+)$', caseSensitive: false)
-          .firstMatch(key);
+      final match = RegExp(
+        r'^(?:column|col)[_-]?(\d+)$',
+        caseSensitive: false,
+      ).firstMatch(key);
       return match == null ? 1 << 30 : int.tryParse(match.group(1)!) ?? 1 << 30;
     }
+
     keys.sort((a, b) {
       final numberOrder = columnNumber(a).compareTo(columnNumber(b));
       return numberOrder == 0 ? a.compareTo(b) : numberOrder;
@@ -1574,8 +1688,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   }
 
   String _historyTableColumnLabel(String key) {
-    final match = RegExp(r'^(?:column|col)[_-]?(\d+)$', caseSensitive: false)
-        .firstMatch(key);
+    final match = RegExp(
+      r'^(?:column|col)[_-]?(\d+)$',
+      caseSensitive: false,
+    ).firstMatch(key);
     if (match != null) return 'العمود ${match.group(1)}';
     return key.replaceAll('_', ' ');
   }
@@ -1584,7 +1700,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     final rows = _historyTableRows(value);
     final columns = _historyTableColumns(field, rows);
     if (rows.isEmpty || columns.isEmpty) {
-      return const Text('لا توجد صفوف في هذا الجدول.', textAlign: TextAlign.right);
+      return const Text(
+        'لا توجد صفوف في هذا الجدول.',
+        textAlign: TextAlign.right,
+      );
     }
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -1651,12 +1770,14 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         : formatArabicDateTime(parsed.toLocal(), separator: ' - ');
   }
 
-  String _historySourceLabel(String source) => const {
-    'dynamic': 'نموذج تقارير معتمد',
-    'submission': 'نموذج تقرير سابق',
-    'role': 'تقرير الدور الوظيفي',
-    'task': 'تقرير مهمة',
-  }[source] ?? 'تقرير';
+  String _historySourceLabel(String source) =>
+      const {
+        'dynamic': 'نموذج تقارير معتمد',
+        'submission': 'نموذج تقرير سابق',
+        'role': 'تقرير الدور الوظيفي',
+        'task': 'تقرير مهمة',
+      }[source] ??
+      'تقرير';
 
   Color _historyStatusColor(String status) => switch (status) {
     'approved' => Colors.green.shade700,
@@ -1711,10 +1832,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                   constraints: BoxConstraints(
                     maxWidth: MediaQuery.sizeOf(context).width - 96,
                   ),
-                  child: Text(
-                    '$_employeeRole: $employeeLabel',
-                    softWrap: true,
-                  ),
+                  child: Text('$_employeeRole: $employeeLabel', softWrap: true),
                 ),
                 backgroundColor: const Color(0xFFFFF3D6),
               ),
@@ -1840,13 +1958,15 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         spacing: 8,
         runSpacing: 8,
         children: field.options
+            .asMap()
+            .entries
             .map(
-              (option) => ChoiceChip(
-                label: Text(option),
-                selected: controller.text == option,
+              (entry) => ChoiceChip(
+                label: Text(field.optionLabels[entry.key]),
+                selected: controller.text == entry.value,
                 onSelected: locked
                     ? null
-                    : (_) => setState(() => controller.text = option),
+                    : (_) => setState(() => controller.text = entry.value),
               ),
             )
             .toList(),
@@ -1863,16 +1983,16 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         alignment: WrapAlignment.end,
         spacing: 8,
         runSpacing: 8,
-        children: field.options.map((option) {
-          final active = selected.contains(option);
+        children: field.options.asMap().entries.map((entry) {
+          final active = selected.contains(entry.value);
           return FilterChip(
-            label: Text(option),
+            label: Text(field.optionLabels[entry.key]),
             selected: active,
             onSelected: locked
                 ? null
                 : (value) {
                     final next = [...selected];
-                    value ? next.add(option) : next.remove(option);
+                    value ? next.add(entry.value) : next.remove(entry.value);
                     setState(() => controller.text = jsonEncode(next));
                   },
           );
@@ -1881,6 +2001,46 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     }
     if (field.type == 'table') {
       return _tableEditor(field, controller, locked);
+    }
+    if (field.type == 'date') {
+      final selected = DateTime.tryParse(controller.text)?.toLocal();
+      return InkWell(
+        onTap: locked
+            ? null
+            : () async {
+                final today = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: selected ?? today,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2100),
+                );
+                if (picked == null || !mounted) return;
+                setState(() {
+                  controller.text =
+                      '${picked.year.toString().padLeft(4, '0')}-'
+                      '${picked.month.toString().padLeft(2, '0')}-'
+                      '${picked.day.toString().padLeft(2, '0')}';
+                });
+              },
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            suffixIcon: Icon(Icons.calendar_today_outlined),
+          ),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              selected == null
+                  ? 'اختر التاريخ'
+                  : '${selected.day.toString().padLeft(2, '0')}/'
+                        '${selected.month.toString().padLeft(2, '0')}/'
+                        '${selected.year}',
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ),
+      );
     }
     if (field.type == 'datetime') {
       return _automaticDateTimeEditor(controller);
@@ -1904,18 +2064,29 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         bottom: MediaQuery.viewInsetsOf(context).bottom + 120,
       ),
       maxLines: field.longText ? 4 : 1,
-      inputFormatters: const {
-        'number',
+      inputFormatters:
+          const {
+            'number',
             'integer',
             'decimal',
             'percentage',
             'quantity',
             'money',
-        'progress',
-      }.contains(field.type)
+            'progress',
+          }.contains(field.type)
           ? [reportNumberInputFormatter]
           : null,
-      keyboardType: TextInputType.text,
+      keyboardType:
+          const {
+            'number',
+            'integer',
+            'decimal',
+            'percentage',
+            'quantity',
+            'money',
+          }.contains(field.type)
+          ? const TextInputType.numberWithOptions(decimal: true, signed: true)
+          : TextInputType.text,
       decoration: InputDecoration(
         hintText: _hint(field.type),
         border: const OutlineInputBorder(),
@@ -2123,7 +2294,14 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         ),
         initialValue: value,
         inputFormatters:
-            const {'integer', 'number', 'decimal', 'percentage', 'quantity', 'money'}.contains(type)
+            const {
+              'integer',
+              'number',
+              'decimal',
+              'percentage',
+              'quantity',
+              'money',
+            }.contains(type)
             ? [reportNumberInputFormatter]
             : null,
         keyboardType: TextInputType.text,
@@ -2250,7 +2428,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر إضافة المرفق: ${userErrorMessage(error, fallback: 'تحقق من نوع الملف وحجمه ثم حاول مرة أخرى.')}')),
+          SnackBar(
+            content: Text(
+              'تعذر إضافة المرفق: ${userErrorMessage(error, fallback: 'تحقق من نوع الملف وحجمه ثم حاول مرة أخرى.')}',
+            ),
+          ),
         );
     }
   }
@@ -2363,6 +2545,7 @@ class _ReportField {
     required this.required,
     required this.longText,
     required this.options,
+    required this.optionLabels,
     required this.config,
   });
   final String key;
@@ -2371,36 +2554,59 @@ class _ReportField {
   final bool required;
   final bool longText;
   final List<String> options;
+  final List<String> optionLabels;
   final Map<String, dynamic> config;
 
-  factory _ReportField.fromMap(Map<String, dynamic> map) => _ReportField(
-    key: (map['key'] ?? '').toString(),
-    label: (map['label'] ?? map['key'] ?? 'حقل').toString(),
-    type: (map['type'] ?? 'short_text').toString(),
-    required: map['required'] == true,
-    longText: const {
-      'long_text',
-      'textarea',
-      'notes',
-      'decision_notes',
-      'table',
-      'multiselect',
-      'date_range',
-      'signature',
-    }.contains(map['type']),
-    options: (map['options'] is List ? map['options'] as List : const [])
-        .map((value) {
-          if (value is Map) {
-            return (value['value'] ?? value['label'] ?? value['name'] ?? '')
+  factory _ReportField.fromMap(Map<String, dynamic> map) {
+    final rawOptions = map['options'] is List
+        ? map['options'] as List
+        : const [];
+    final options = <String>[];
+    final optionLabels = <String>[];
+    for (final item in rawOptions) {
+      final value = item is Map
+          ? (item['value'] ??
+                    item['key'] ??
+                    item['code'] ??
+                    item['id'] ??
+                    item['label'] ??
+                    '')
                 .toString()
-                .trim();
-          }
-          return value.toString().trim();
-        })
-        .where((value) => value.isNotEmpty)
-        .toList(),
-    config: map['config'] is Map
-        ? Map<String, dynamic>.from(map['config'] as Map)
-        : <String, dynamic>{},
-  );
+                .trim()
+          : item.toString().trim();
+      if (value.isEmpty) continue;
+      final rawLabel = item is Map
+          ? (item['label'] ?? item['name'] ?? item['title'] ?? value)
+                .toString()
+                .trim()
+          : value;
+      options.add(value);
+      optionLabels.add(
+        rawLabel.isEmpty || RegExp(r'[A-Za-z]').hasMatch(rawLabel)
+            ? 'خيار ${options.length}'
+            : rawLabel,
+      );
+    }
+    return _ReportField(
+      key: (map['key'] ?? '').toString(),
+      label: (map['label'] ?? map['key'] ?? 'حقل').toString(),
+      type: (map['type'] ?? 'short_text').toString(),
+      required: map['required'] == true,
+      longText: const {
+        'long_text',
+        'textarea',
+        'notes',
+        'decision_notes',
+        'table',
+        'multiselect',
+        'date_range',
+        'signature',
+      }.contains(map['type']),
+      options: options,
+      optionLabels: optionLabels,
+      config: map['config'] is Map
+          ? Map<String, dynamic>.from(map['config'] as Map)
+          : <String, dynamic>{},
+    );
+  }
 }
