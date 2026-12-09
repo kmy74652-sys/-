@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
+import '../../shared/task_time_format.dart';
 import 'unified_task_table_editor.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
@@ -910,7 +911,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                     Text(row[1].isEmpty ? '—' : row[1], textAlign: TextAlign.right),
                   ),
                   DataCell(
-                    Text(row[0].isEmpty ? '—' : row[0], textAlign: TextAlign.right),
+                    Text(
+                      row[0].isEmpty ? '—' : formatArabicTaskTimeRange(row[0]),
+                      textAlign: TextAlign.right,
+                    ),
                   ),
                 ],
               ),
@@ -1049,9 +1053,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   Future<String?> _legacyDispatchTaskId({
     required String organizationId,
     required String userId,
+    required String startDate,
     required DateTime due,
     required UnifiedTaskRowData row,
   }) async {
+    final windowStart = taskStartAtExecutionWindow(startDate, row.time);
+    final rangeStart = windowStart.isBefore(due) ? windowStart : due;
+    final rangeEnd = windowStart.isAfter(due) ? windowStart : due;
     final rowText =
         'صف الجدول: ${row.time.isEmpty ? 'غير محدد' : row.time} | ${row.task.trim()} | ${row.output.isEmpty ? '—' : row.output.trim()}';
     final candidates = await _db
@@ -1060,8 +1068,14 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         .eq('organization_id', organizationId)
         .eq('assigned_to', userId)
         .isFilter('deleted_at', null)
-        .gte('due_at', due.subtract(const Duration(minutes: 1)).toIso8601String())
-        .lte('due_at', due.add(const Duration(minutes: 1)).toIso8601String())
+        .gte(
+          'due_at',
+          rangeStart.subtract(const Duration(minutes: 1)).toIso8601String(),
+        )
+        .lte(
+          'due_at',
+          rangeEnd.add(const Duration(minutes: 1)).toIso8601String(),
+        )
         .limit(50);
     for (final candidate in candidates as List) {
       final description = '${candidate['description'] ?? ''}';
@@ -1074,11 +1088,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   }
 
   DateTime _dueForRow(String startDate, String time) {
-    final date = DateTime.tryParse(startDate) ?? DateTime.now();
-    final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(_timeSlot(time));
-    final hour = int.tryParse(match?.group(1) ?? '') ?? 0;
-    final minute = int.tryParse(match?.group(2) ?? '') ?? 0;
-    return DateTime(date.year, date.month, date.day, hour, minute).toUtc();
+    return taskDeadlineAtExecutionEnd(startDate, time);
   }
 
   DateTime? _parseUnifiedDate(String value) {
@@ -1473,6 +1483,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             ? await _legacyDispatchTaskId(
                 organizationId: organizationId,
                 userId: userId,
+                startDate: row.appointmentDate.isEmpty
+                    ? draft.startDate
+                    : row.appointmentDate,
                 due: due,
                 row: row,
               )

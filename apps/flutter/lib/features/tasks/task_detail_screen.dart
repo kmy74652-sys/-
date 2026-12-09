@@ -19,6 +19,7 @@ import '../../core/task_attachment_storage_path.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/task_time_format.dart';
 import '../../shared/report_pdf_theme.dart';
 
 class TaskDetailScreen extends StatefulWidget {
@@ -43,17 +44,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   String _formInputKey(String snapshot, String field) => '$snapshot:$field';
 
   String _displayTaskTime(String value) {
-    String formatOne(String input) {
-      final match = RegExp(r'^(\d{1,2}):(\d{2})\s*([صم]|am|pm)?$', caseSensitive: false).firstMatch(input.trim());
-      if (match == null) return input.trim();
-      var hour = int.tryParse(match.group(1)!) ?? 0;
-      final marker = match.group(3)?.toLowerCase();
-      final isPm = marker == 'م' || marker == 'pm' || (marker == null && hour >= 12);
-      if (marker != null) hour %= 12;
-      return '${hour == 0 ? 12 : hour}:${match.group(2)} ${isPm ? 'م' : 'ص'}';
-    }
-    final parts = value.replaceAll('إلى', '-').replaceAll('الى', '-').split(RegExp(r'\s*-\s*'));
-    return parts.length > 1 ? '${formatOne(parts.first)} - ${formatOne(parts.last)}' : formatOne(value);
+    return formatArabicTaskTimeRange(value);
   }
 
   List<Map<String, String>> _unifiedRows(String value) {
