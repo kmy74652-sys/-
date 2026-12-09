@@ -144,7 +144,13 @@ def main() -> None:
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
-    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('اسم الموظف'[\s\S]{0,150}metadataCell\('تاريخ الإصدار'", "employee report PDF uses a business-style company, title, employee, and date header")
+    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('الموظف'[\s\S]{0,150}metadataCell\('الفترة'", "employee report PDF uses a company header, branded title, employee name, and selected period")
+    header_builder = pdf_builder.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget fieldLabel", 1)[0]
+    require(header_builder, r"color: ReportPdfTheme\.officialNavy[\s\S]{0,300}كشف تقارير الموظف[\s\S]{0,500}color: PdfColors\.white", "employee report title uses the logo navy background with white text")
+    require(header_builder, r"color: ReportPdfTheme\.officialBorder", "employee report header accent uses logo blue instead of gold")
+    if "officialGold" in header_builder or "metadataCell('تاريخ الإصدار'" in header_builder:
+        raise AssertionError("employee report header must omit the gold rule and show the selected date period")
+    require(tasks_screen, r"final periodLabel = 'من \$startLabel إلى \$endLabel'[\s\S]{0,250}periodLabel: periodLabel", "employee report PDF uses the selected start and end filters")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,250}pw\.Align\([\s\S]{0,100}Alignment\.centerRight", "PDF report title background wraps the right-aligned title")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: 9", "PDF report titles use a compact light background")
     require(pdf_builder, r"pw\.Widget fieldLabel\([\s\S]{0,700}fontSize: 8\.5[\s\S]{0,300}FontWeight\.bold", "PDF field labels are visually emphasized")

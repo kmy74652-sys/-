@@ -4321,6 +4321,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<Uint8List> _buildApprovedEmployeeReportsPdf(
     Map<String, List<EmployeeReportFormDetail>> reportsByEmployee,
+    {required String periodLabel},
   ) async {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
@@ -4334,32 +4335,28 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final englishCompanyName = reportPdfSafeText(
       reportTheme.settings.reportEnglishCompanyName,
     );
-    final exportDate = DateTime.now().toLocal().toString().split('.').first;
-
     pw.Widget metadataCell(String label, String value) => pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Text(
-            reportPdfSafeText(label),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(
-              font: naskhFont,
-              fontSize: 7.5,
-              fontWeight: pw.FontWeight.bold,
-              color: ReportPdfTheme.officialNavy,
+      child: pw.RichText(
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        text: pw.TextSpan(
+          children: [
+            pw.TextSpan(
+              text: '${reportPdfSafeText(label)}: ',
+              style: pw.TextStyle(
+                font: naskhFont,
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                color: ReportPdfTheme.officialNavy,
+              ),
             ),
-          ),
-          pw.SizedBox(height: 2),
-          pw.Text(
-            reportPdfSafeText(value),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(font: naskhFont, fontSize: 8.5),
-          ),
-        ],
+            pw.TextSpan(
+              text: reportPdfSafeText(value),
+              style: pw.TextStyle(font: naskhFont, fontSize: 8.5),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -4423,33 +4420,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               pw.Container(
                 width: 3,
                 height: 48,
-                color: ReportPdfTheme.officialGold,
+                color: ReportPdfTheme.officialBorder,
               ),
             ],
           ),
           pw.SizedBox(height: 8),
-          pw.Row(
-            children: [
-              pw.Expanded(
-                child: pw.Container(
-                  height: 2,
-                  color: ReportPdfTheme.officialNavy,
-                ),
-              ),
-              pw.SizedBox(width: 4),
-              pw.Expanded(
-                child: pw.Container(
-                  height: 1,
-                  color: ReportPdfTheme.officialGold,
-                ),
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 7),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: pw.BoxDecoration(
-              color: PdfColor.fromHex('#EAF3FA'),
+              color: ReportPdfTheme.officialNavy,
               borderRadius: pw.BorderRadius.circular(4),
             ),
             child: pw.Text(
@@ -4460,7 +4439,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 font: naskhFont,
                 fontSize: 11,
                 fontWeight: pw.FontWeight.bold,
-                color: ReportPdfTheme.officialNavy,
+                color: PdfColors.white,
               ),
             ),
           ),
@@ -4473,8 +4452,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             children: [
               pw.TableRow(
                 children: [
-                  metadataCell('اسم الموظف', employeeName),
-                  metadataCell('تاريخ الإصدار', exportDate),
+                  metadataCell('الموظف', employeeName),
+                  metadataCell('الفترة', periodLabel),
                 ],
               ),
             ],
@@ -4744,7 +4723,18 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         );
         return;
       }
-      final bytes = await _buildApprovedEmployeeReportsPdf(reportsByEmployee);
+      final dateLocalizations = MaterialLocalizations.of(context);
+      final startLabel = _employeeReportStartDate == null
+          ? 'غير محدد'
+          : dateLocalizations.formatCompactDate(_employeeReportStartDate!);
+      final endLabel = dateLocalizations.formatCompactDate(
+        _employeeReportEndDate,
+      );
+      final periodLabel = 'من $startLabel إلى $endLabel';
+      final bytes = await _buildApprovedEmployeeReportsPdf(
+        reportsByEmployee,
+        periodLabel: periodLabel,
+      );
       final filename = groups.length == 1
           ? _employeeReportsPdfFileName(groups.single.key)
           : 'تقارير الموظفين.pdf';
