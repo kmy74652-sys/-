@@ -1645,8 +1645,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   @override
   Widget build(BuildContext context) => AppShell(
-        title: 'المهام',
-        subtitle: 'إنشاء المهام وتوزيعها على الموظفين',
+        title: widget.approvedCycleCustomization
+            ? 'تخصيص المهمة المعتمدة'
+            : 'المهام',
+        subtitle: widget.approvedCycleCustomization
+            ? 'تعديل الإصدار القادم للدورة المعتمدة'
+            : 'إنشاء المهام وتوزيعها على الموظفين',
         onBeforeNavigate: _confirmDiscardChanges,
         child: WillPopScope(
           onWillPop: _confirmDiscardChanges,
@@ -1693,20 +1697,33 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                                     context.pop();
                                 },
                                 icon: const Icon(Icons.arrow_forward),
-                                label: const Text('العودة إلى الشاشة السابقة'),
+                                label: const Text('العودة إلى المهام المعتمدة'),
                               ),
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  if (await _confirmDiscardChanges() && mounted)
-                                    context.push('/admin/tasks?status=all');
-                                },
-                                icon: const Icon(Icons.manage_search_outlined),
-                                label: const Text('إدارة المهام'),
-                              ),
+                              if (!widget.approvedCycleCustomization)
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    if (await _confirmDiscardChanges() && mounted)
+                                      context.push('/admin/tasks?status=all');
+                                  },
+                                  icon: const Icon(Icons.manage_search_outlined),
+                                  label: const Text('إدارة المهام'),
+                                ),
                             ],
                           ),
                         ),
-                        _previousUnifiedTasksTable(),
+                        if (widget.approvedCycleCustomization)
+                          const Card(
+                            margin: EdgeInsets.zero,
+                            child: Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Text(
+                                'تعديل هذه البيانات يحفظ تخصيص الإصدار القادم للدورة المعتمدة، ولا ينشئ مهمة جديدة.',
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                          )
+                        else
+                          _previousUnifiedTasksTable(),
                         UnifiedTaskTableEditor(
                           key: ValueKey(
                               _editingTask?['id'] ?? 'new-unified-task'),
