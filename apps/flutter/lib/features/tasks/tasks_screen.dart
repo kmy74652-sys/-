@@ -4432,7 +4432,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    return 'employee-approved-reports-${safeName.isEmpty ? 'موظف' : safeName}.pdf';
+    return '${safeName.isEmpty ? 'تقارير الموظف' : safeName}.pdf';
   }
 
   Future<void> _openEmployeeReportLogPdf({required bool preview}) async {
@@ -4465,7 +4465,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final bytes = await _buildApprovedEmployeeReportsPdf(reportsByEmployee);
       final filename = groups.length == 1
           ? _employeeReportsPdfFileName(groups.single.key)
-          : 'employee-approved-reports.pdf';
+          : 'تقارير الموظفين.pdf';
       if (preview) {
         await Printing.layoutPdf(name: filename, onLayout: (_) async => bytes);
       } else {

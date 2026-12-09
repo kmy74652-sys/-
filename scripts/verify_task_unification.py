@@ -129,7 +129,8 @@ def main() -> None:
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
     require(tasks_screen, r"final filename = groups\.length == 1[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: filename", "employee can print and share the filtered report bundle")
     pdf_filename = tasks_screen.split("String _employeeReportsPdfFileName(", 1)[1].split("Future<void> _openEmployeeReportLogPdf", 1)[0]
-    require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,250}employee-approved-reports-\$\{safeName", "employee PDF filename uses the displayed employee name rather than its ID")
+    require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
+    require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):
