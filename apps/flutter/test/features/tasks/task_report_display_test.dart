@@ -216,10 +216,11 @@ void main() {
       );
     });
 
-    test('combines report fields without requiring task metadata', () {
+    test('uses the task title and falls back when it is not returned', () {
       final forms = employeeReportFormsFromApprovedBatch([
         {
           'title': 'تقرير الزيارة',
+          'task_title': 'جرد المخزون',
           'schema': [
             {'key': 'result', 'label': 'النتيجة'},
           ],
@@ -244,12 +245,47 @@ void main() {
       ]);
 
       expect(forms, hasLength(2));
-      expect(forms[0].title, 'تقرير الزيارة');
+      expect(forms[0].title, 'جرد المخزون');
       expect(forms[0].schema.single['label'], 'النتيجة');
       expect(forms[0].values, {'result': 'مكتمل'});
       expect(forms[0].isDraft, isFalse);
       expect(forms[1].title, 'تقرير الصيانة');
       expect(forms[1].values, {'hours': 3});
+    });
+  });
+
+  group('employee report table display', () {
+    test('parses table rows and uses schema column labels', () {
+      final rawRows = '[{"column_1":"لا إله إلا الله",'
+          '"column_2":"الله أكبر","column_3":"100"}]';
+      final rows = employeeReportTableRows(rawRows);
+      final columns = employeeReportTableColumns({
+        'config': {
+          'columns': [
+            {'key': 'column_1', 'label': 'الذكر'},
+            {'key': 'column_2', 'label': 'الملاحظة'},
+            {'key': 'column_3', 'label': 'العدد'},
+          ],
+        },
+      }, rows);
+
+      expect(rows, hasLength(1));
+      expect(columns, hasLength(3));
+      expect(employeeReportTableColumnLabel(columns[0], 0), 'الذكر');
+      expect(rows.single['column_3'], '100');
+    });
+
+    test('replaces generated column keys with readable labels', () {
+      expect(
+        employeeReportTableColumnLabel(
+          {'key': 'column_2', 'label': 'column_2'},
+          1,
+        ),
+        'عمود 2',
+      );
+      expect(employeeReportTableRows({'column_1': 'قيمة'}), [
+        {'column_1': 'قيمة'},
+      ]);
     });
   });
 

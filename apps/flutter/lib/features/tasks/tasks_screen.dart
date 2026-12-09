@@ -105,6 +105,7 @@ class _TasksScreenState extends State<TasksScreen>
   final Map<String, String> _statusFilterByView = {
     'tasks': 'all',
     'ledger': 'pending',
+    'report_log': 'all',
     'approved_cycles': 'all',
   };
   String get _statusFilter => _statusFilterByView[_view] ?? 'all';
@@ -932,7 +933,7 @@ class _TasksScreenState extends State<TasksScreen>
                       style: TextStyle(
                         color: selected ? AppColors.navy : AppColors.muted,
                         fontWeight: FontWeight.w800,
-                        fontSize: 13,
+                        fontSize: _canFilterEmployees ? 11 : 13,
                       ),
                     ),
                   ),
@@ -972,6 +973,13 @@ class _TasksScreenState extends State<TasksScreen>
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
+                final reportGroups = _view == 'report_log'
+                    ? _employeeReportGroups()
+                    : <MapEntry<String, List<Map<String, dynamic>>>>[];
+                final reportTaskCount = reportGroups.fold<int>(
+                  0,
+                  (total, group) => total + group.value.length,
+                );
                 final headerChildren = <Widget>[
                     if (_refreshing) const LinearProgressIndicator(minHeight: 2),
                     if (_showingCachedTasks)
@@ -1084,6 +1092,11 @@ class _TasksScreenState extends State<TasksScreen>
                                       DropdownMenuItem(value: 'in_progress', child: Text('نشطة', maxLines: 1, overflow: TextOverflow.ellipsis)),
                                       DropdownMenuItem(value: 'rejected', child: Text('متوقفة', maxLines: 1, overflow: TextOverflow.ellipsis)),
                                     ]
+                                  : _view == 'report_log'
+                                  ? const [
+                                      DropdownMenuItem(value: 'all', child: Text('كل التقارير', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      DropdownMenuItem(value: 'approved', child: Text('معتمدة', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                    ]
                                   : [
                                       const DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
                                       ..._statusLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
@@ -1127,6 +1140,11 @@ class _TasksScreenState extends State<TasksScreen>
                           _sectionTab(value: 'ledger', label: 'سجل المهام'),
                           if (_canFilterEmployees)
                             _sectionTab(
+                              value: 'report_log',
+                              label: 'سجل التقارير',
+                            ),
+                          if (_canFilterEmployees)
+                            _sectionTab(
                               value: 'approved_cycles',
                               label: 'المهام المعتمدة',
                               loadCycles: true,
@@ -1143,7 +1161,9 @@ class _TasksScreenState extends State<TasksScreen>
                         const SizedBox(width: 5),
                         Expanded(
                           child: Text(
-                            'المعروض ${visibleTasks.length} من ${_tasks.length}',
+                            _view == 'report_log'
+                                ? 'تقارير موظفين معتمدة: $reportTaskCount'
+                                : 'المعروض ${visibleTasks.length} من ${_tasks.length}',
                             textAlign: TextAlign.right,
                             style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700),
                           ),
@@ -1160,7 +1180,9 @@ class _TasksScreenState extends State<TasksScreen>
                                   }),
                         ),
                         IconButton(
-                          tooltip: 'تحديث المهام',
+                          tooltip: _view == 'report_log'
+                              ? 'تحديث سجل التقارير'
+                              : 'تحديث المهام',
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.refresh, size: 21),
                           onPressed: () async {
@@ -1248,6 +1270,34 @@ class _TasksScreenState extends State<TasksScreen>
                                   child: const Text('عرض جميع المهام'),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                    ],
+                  );
+                }
+                if (_view == 'report_log') {
+                  return CustomScrollView(
+                    key: const PageStorageKey<String>('tasks-report-log'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        sliver: SliverList(
+                          delegate: SliverChildListDelegate(
+                            headerChildren,
+                            addAutomaticKeepAlives: false,
+                          ),
+                        ),
+                      ),
+                      ..._employeeReportSlivers(reportGroups),
+                      if (reportGroups.isEmpty)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 72),
+                            child: Center(
+                              child: Text('لا توجد تقارير موظفين معتمدة حاليًا'),
                             ),
                           ),
                         ),
@@ -3095,10 +3145,6 @@ class _TasksScreenState extends State<TasksScreen>
         return _ledgerOrder == 'oldest' ? left.compareTo(right) : right.compareTo(left);
       });
     final buckets = _ledgerBuckets(ordered);
-    final reportGroups = _canFilterEmployees
-        ? _employeeReportGroups()
-        : <MapEntry<String, List<Map<String, dynamic>>>>[];
-
     return [
       if (ordered.isNotEmpty)
         SliverToBoxAdapter(
@@ -3145,7 +3191,6 @@ class _TasksScreenState extends State<TasksScreen>
             childCount: buckets.length,
           ),
         ),
-      ..._employeeReportSlivers(reportGroups),
       if (ordered.isEmpty)
         const SliverToBoxAdapter(
           child: Padding(
@@ -3207,13 +3252,16 @@ class _TasksScreenState extends State<TasksScreen>
       }
       final employeeId = '${task['assigned_to'] ?? ''}'.trim();
       if (employeeId.isEmpty ||
-          (_employeeFilter != 'all' && employeeId != _employeeFilter)) {
+          (_employeeFilter != 'all' && employeeId != _employeeFilter) ||
+          !_matchesStatus(task, DateTime.now()) ||
+          (_priorityFilter != 'all' &&
+              _taskPriorityKey(task['priority']) != _priorityFilter)) {
         continue;
       }
-      // The report card searches by employee name, never by a hidden task title.
-      if (query.isNotEmpty && !_employeeName(employeeId).toLowerCase().contains(query)) {
-        continue;
-      }
+      final employeeMatches =
+          _employeeName(employeeId).toLowerCase().contains(query);
+      final taskMatches = _taskTitle(task).toLowerCase().contains(query);
+      if (query.isNotEmpty && !employeeMatches && !taskMatches) continue;
       reportsByEmployee.putIfAbsent(employeeId, () => []).add(task);
     }
     final employeeIds = reportsByEmployee.keys.toList()
@@ -3325,6 +3373,116 @@ class _TasksScreenState extends State<TasksScreen>
         ),
       );
 
+  String _employeeReportCellText(dynamic value) {
+    if (value == null) return '—';
+    if (value is bool) return value ? 'نعم' : 'لا';
+    if (value is List) return value.map(_employeeReportCellText).join('، ');
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${_employeeReportCellText(entry.value)}')
+          .join('، ');
+    }
+    final text = '$value'.trim();
+    return text.isEmpty ? '—' : text;
+  }
+
+  Widget _employeeReportTable(Map<String, dynamic> field, dynamic value) {
+    final rows = employeeReportTableRows(value);
+    final columns = employeeReportTableColumns(field, rows);
+    if (rows.isEmpty || columns.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'لا توجد صفوف قابلة للعرض.',
+          textAlign: TextAlign.right,
+          style: TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      );
+    }
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFFD7E1EC)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            headingRowHeight: 40,
+            dataRowMinHeight: 40,
+            dataRowMaxHeight: 72,
+            horizontalMargin: 10,
+            columnSpacing: 14,
+            columns: [
+              for (var index = 0; index < columns.length; index++)
+                DataColumn(
+                  label: Text(
+                    employeeReportTableColumnLabel(columns[index], index),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+            rows: [
+              for (final row in rows)
+                DataRow(
+                  cells: [
+                    for (final column in columns)
+                      DataCell(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: Text(
+                            _employeeReportCellText(
+                              row['${column['key'] ?? ''}'],
+                            ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _employeeReportField(Map<String, dynamic> field, dynamic value) {
+    final label = '${field['label'] ?? 'حقل'}';
+    final type = '${field['field_type'] ?? field['type'] ?? ''}';
+    if (type != 'table') return _employeeReportAnswer(label, value);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.navy,
+            ),
+          ),
+          const SizedBox(height: 5),
+          _employeeReportTable(field, value),
+        ],
+      ),
+    );
+  }
+
   Widget _employeeReportFormSection(EmployeeReportFormDetail form) {
     final renderedKeys = <String>{};
     final children = <Widget>[
@@ -3340,13 +3498,11 @@ class _TasksScreenState extends State<TasksScreen>
     ];
     for (var index = 0; index < form.schema.length; index++) {
       final field = form.schema[index];
-      final key = '${field['key'] ?? ''}'.trim();
-      final label = '${field['label'] ?? (key.isEmpty ? 'حقل ${index + 1}' : key)}';
+      final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
       if (key.isNotEmpty) renderedKeys.add(key);
-      children.add(_employeeReportAnswer(
-        label,
-        key.isEmpty ? null : form.values[key],
-      ));
+      children.add(
+        _employeeReportField(field, key.isEmpty ? null : form.values[key]),
+      );
     }
     for (final entry in form.values.entries) {
       if (!renderedKeys.contains(entry.key)) {

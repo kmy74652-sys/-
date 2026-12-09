@@ -18,6 +18,8 @@ class EmployeeReportFormDetail {
   final bool isDraft;
 
   String get title {
+    final taskTitle = '${snapshot['task_title'] ?? ''}'.trim();
+    if (taskTitle.isNotEmpty) return taskTitle;
     final value = '${snapshot['title'] ?? ''}'.trim();
     return value.isEmpty ? 'نموذج تقرير' : value;
   }
@@ -93,8 +95,8 @@ List<List<String>> employeeReportTaskIdChunks(
   return chunks;
 }
 
-/// Parses the batch RPC response. Its rows deliberately contain report fields
-/// only; task IDs, titles, and task dates are not returned or displayed.
+/// Parses the batch RPC response. Rows contain report fields and the task title;
+/// task IDs and task dates are not returned or displayed.
 List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
   dynamic raw,
 ) {
@@ -106,7 +108,10 @@ List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
             ? rawSchema.whereType<Map>().map(_stringKeyedMap).toList()
             : <Map<String, dynamic>>[];
         return EmployeeReportFormDetail(
-          snapshot: <String, dynamic>{'title': row['title']},
+          snapshot: <String, dynamic>{
+            'title': row['title'],
+            'task_title': row['task_title'],
+          },
           schema: schema,
           values: _stringKeyedMap(row['values']),
           status: 'approved',
@@ -117,6 +122,64 @@ List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
         );
       })
       .toList();
+}
+
+List<Map<String, dynamic>> employeeReportTableRows(dynamic raw) {
+  dynamic decoded = raw;
+  if (raw is String) {
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return <Map<String, dynamic>>[];
+    }
+  }
+  if (decoded is Map && decoded['rows'] is List) {
+    decoded = decoded['rows'];
+  }
+  if (decoded is List) return _mapList(decoded);
+  if (decoded is Map && decoded.isNotEmpty) {
+    return <Map<String, dynamic>>[_stringKeyedMap(decoded)];
+  }
+  return <Map<String, dynamic>>[];
+}
+
+List<Map<String, dynamic>> employeeReportTableColumns(
+  Map<String, dynamic> field,
+  List<Map<String, dynamic>> rows,
+) {
+  final config = _stringKeyedMap(field['config']);
+  final rawColumns = config['columns'];
+  if (rawColumns is List) {
+    return rawColumns.asMap().entries.map((entry) {
+      if (entry.value is String) {
+        final key = entry.value.toString();
+        return <String, dynamic>{'key': key, 'label': key};
+      }
+      final column = _stringKeyedMap(entry.value);
+      final key = '${column['key'] ?? 'column_${entry.key + 1}'}';
+      return <String, dynamic>{
+        ...column,
+        'key': key,
+        'label': '${column['label'] ?? column['name'] ?? key}',
+      };
+    }).toList();
+  }
+  if (rows.isEmpty) return <Map<String, dynamic>>[];
+  return rows.first.keys
+      .map((key) => <String, dynamic>{'key': key, 'label': key})
+      .toList();
+}
+
+String employeeReportTableColumnLabel(
+  Map<String, dynamic> column,
+  int index,
+) {
+  final key = '${column['key'] ?? ''}'.trim();
+  final label = '${column['label'] ?? key}'.trim();
+  final generated = RegExp(r'^(?:column|col)_(\d+)$', caseSensitive: false)
+      .firstMatch(label.isEmpty ? key : label);
+  if (generated != null) return 'عمود ${generated.group(1)}';
+  return label.isEmpty ? 'عمود ${index + 1}' : label;
 }
 
 /// Reads the immutable report-form snapshot and its latest submitted answers.
