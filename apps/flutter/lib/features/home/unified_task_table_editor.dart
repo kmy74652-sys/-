@@ -1641,7 +1641,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         messenger.showSnackBar(SnackBar(content: Text(successMessage, textAlign: TextAlign.right)));
       }
     } catch (error) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text('تعذر إرسال الجدول: ${userErrorMessage(error)}', textAlign: TextAlign.right)));
+      final errorText = error.toString();
+      final message = errorText.contains('report_form_snapshot_immutable') ||
+              errorText.contains('لا يمكن استبدال قالب تقرير')
+          ? 'لا يمكن تغيير قالب تقرير مثبت على مهمة سابقة. أضف صف مهمة جديدًا واختر القالب له؛ تبقى التقارير السابقة محفوظة.'
+          : 'تعذر إرسال الجدول: ${userErrorMessage(error)}';
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(message, textAlign: TextAlign.right)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }

@@ -79,6 +79,39 @@ void main() {
       expect(forms.single.values['answer'], 'قيد الإعداد');
     });
 
+    test('shows the attached snapshot on a legacy-flow task', () {
+      final forms = employeeReportFormsFromDetails({
+        'task': {
+          'id': 'legacy-task',
+          'report_flow': 'legacy',
+          'report_form_snapshot_id': 'snapshot-legacy',
+        },
+        'snapshots': [
+          {
+            'id': 'snapshot-legacy',
+            'task_id': 'legacy-task',
+            'title': 'تقرير المهمة المختار',
+            'schema': [
+              {'key': 'result', 'label': 'النتيجة', 'type': 'long_text'},
+            ],
+          },
+        ],
+        'reports': [
+          {
+            'report_form_snapshot_id': 'snapshot-legacy',
+            'status': 'submitted',
+            'submitted_at': '2026-12-09T13:26:00Z',
+            'values': {'result': 'تم التنفيذ'},
+          },
+        ],
+      });
+
+      expect(forms, hasLength(1));
+      expect(forms.single.title, 'تقرير المهمة المختار');
+      expect(forms.single.values['result'], 'تم التنفيذ');
+      expect(forms.single.status, 'submitted');
+    });
+
     test('ignores malformed payloads and non-independent task reports', () {
       expect(employeeReportFormsFromDetails(null), isEmpty);
       expect(
@@ -91,37 +124,40 @@ void main() {
   });
 
   group('approved employee report aggregation', () {
-    test('identifies consolidated report rows without hiding ordinary tasks', () {
-      expect(
-        isConsolidatedReportTaskRecord({
-          'id': 'report-1',
-          'title': 'أي عنوان',
-        }, linkedReportTaskIds: {'report-1'}),
-        isTrue,
-      );
-      expect(
-        isConsolidatedReportTaskRecord({
-          'id': 'report-2',
-          'title': 'التقرير الموحد لمهام عامل تحميل',
-        }),
-        isTrue,
-      );
-      expect(
-        isConsolidatedReportTaskRecord({
-          'id': 'task-1',
-          'title': 'الجدول الموحد - تحميل',
-          'description': 'الجدول الموحد الرسمي: تحميل',
-        }),
-        isFalse,
-      );
-    });
+    test(
+      'identifies consolidated report rows without hiding ordinary tasks',
+      () {
+        expect(
+          isConsolidatedReportTaskRecord(
+            {'id': 'report-1', 'title': 'أي عنوان'},
+            linkedReportTaskIds: {'report-1'},
+          ),
+          isTrue,
+        );
+        expect(
+          isConsolidatedReportTaskRecord({
+            'id': 'report-2',
+            'title': 'التقرير الموحد لمهام عامل تحميل',
+          }),
+          isTrue,
+        );
+        expect(
+          isConsolidatedReportTaskRecord({
+            'id': 'task-1',
+            'title': 'الجدول الموحد - تحميل',
+            'description': 'الجدول الموحد الرسمي: تحميل',
+          }),
+          isFalse,
+        );
+      },
+    );
 
     test('excludes a new task with no submitted report', () {
       expect(
-        isApprovedIndependentEmployeeReportTask(
-          {'status': 'new', 'report_flow': 'multi_form'},
-          null,
-        ),
+        isApprovedIndependentEmployeeReportTask({
+          'status': 'new',
+          'report_flow': 'multi_form',
+        }, null),
         isFalse,
       );
     });
@@ -166,6 +202,17 @@ void main() {
           isUnifiedReportTask: true,
         ),
         isFalse,
+      );
+      expect(
+        isApprovedIndependentEmployeeReportTask(
+          {
+            'status': 'completed_approved',
+            'report_flow': 'legacy',
+            'report_form_snapshot_id': 'snapshot-legacy',
+          },
+          {'status': 'approved'},
+        ),
+        isTrue,
       );
     });
 

@@ -49,6 +49,15 @@ bool isConsolidatedReportTaskRecord(
       description.contains('تقرير واحد موحد يغطي جميع مهام الجدول للموظف.');
 }
 
+bool taskHasSnapshotReport(
+  Map<String, dynamic> task, {
+  bool hasSnapshotRows = false,
+}) {
+  return '${task['report_flow'] ?? ''}'.trim() == 'multi_form' ||
+      task['report_form_snapshot_id'] != null ||
+      hasSnapshotRows;
+}
+
 /// True only when the task and its independent report are both approved.
 /// Unified-report tasks and unsubmitted/returned reports are never included.
 bool isApprovedIndependentEmployeeReportTask(
@@ -58,9 +67,12 @@ bool isApprovedIndependentEmployeeReportTask(
 }) {
   if (report == null || isUnifiedReportTask) return false;
   final taskStatus = '${task['status'] ?? ''}'.trim();
-  return '${task['report_flow'] ?? ''}'.trim() == 'multi_form' &&
-      const {'completed_approved', 'completed', 'approved'}
-          .contains(taskStatus) &&
+  return taskHasSnapshotReport(task) &&
+      const {
+        'completed_approved',
+        'completed',
+        'approved',
+      }.contains(taskStatus) &&
       '${report['status'] ?? ''}'.trim() == 'approved';
 }
 
@@ -89,21 +101,22 @@ List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
   return _mapList(raw)
       .where((row) => '${row['status'] ?? ''}'.trim() == 'approved')
       .map((row) {
-    final rawSchema = row['schema'];
-    final schema = rawSchema is List
-        ? rawSchema.whereType<Map>().map(_stringKeyedMap).toList()
-        : <Map<String, dynamic>>[];
-    return EmployeeReportFormDetail(
-      snapshot: <String, dynamic>{'title': row['title']},
-      schema: schema,
-      values: _stringKeyedMap(row['values']),
-      status: 'approved',
-      submittedAt: row['submitted_at'] == null
-          ? null
-          : '${row['submitted_at']}',
-      isDraft: false,
-    );
-  }).toList();
+        final rawSchema = row['schema'];
+        final schema = rawSchema is List
+            ? rawSchema.whereType<Map>().map(_stringKeyedMap).toList()
+            : <Map<String, dynamic>>[];
+        return EmployeeReportFormDetail(
+          snapshot: <String, dynamic>{'title': row['title']},
+          schema: schema,
+          values: _stringKeyedMap(row['values']),
+          status: 'approved',
+          submittedAt: row['submitted_at'] == null
+              ? null
+              : '${row['submitted_at']}',
+          isDraft: false,
+        );
+      })
+      .toList();
 }
 
 /// Reads the immutable report-form snapshot and its latest submitted answers.
@@ -111,12 +124,13 @@ List<EmployeeReportFormDetail> employeeReportFormsFromApprovedBatch(
 List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {
   final details = _stringKeyedMap(raw);
   final task = _stringKeyedMap(details['task']);
-  if ('${task['report_flow'] ?? ''}' != 'multi_form') {
+  final snapshots = _mapList(details['snapshots']);
+  if (!taskHasSnapshotReport(task, hasSnapshotRows: snapshots.isNotEmpty)) {
     return const <EmployeeReportFormDetail>[];
   }
 
   final taskId = '${task['id'] ?? ''}';
-  final snapshots = _mapList(details['snapshots'])
+  final taskSnapshots = snapshots
       .where(
         (snapshot) =>
             taskId.isNotEmpty && '${snapshot['task_id'] ?? ''}' == taskId,
@@ -125,7 +139,7 @@ List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {
   final reports = _mapList(details['reports']);
   final drafts = _mapList(details['drafts']);
 
-  return snapshots.map((snapshot) {
+  return taskSnapshots.map((snapshot) {
     final snapshotId = '${snapshot['id'] ?? ''}';
     final reportRows = reports.where(
       (row) => '${row['report_form_snapshot_id'] ?? ''}' == snapshotId,

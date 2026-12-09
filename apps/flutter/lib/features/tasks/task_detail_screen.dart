@@ -21,6 +21,7 @@ import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/task_time_format.dart';
 import '../../shared/report_pdf_theme.dart';
+import 'task_report_display.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({super.key, required this.taskId});
@@ -84,6 +85,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return rolloverCount > 0 &&
         ['late', 'on_hold'].contains('${_task?['status']}');
   }
+
+  bool get _usesSnapshotReports => taskHasSnapshotReport(
+    _task ?? const <String, dynamic>{},
+    hasSnapshotRows: _forms.isNotEmpty,
+  );
 
   String _priorityLabel(Object? value) => const {
     'low': 'منخفضة',
@@ -211,8 +217,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       _fields = mapList(details['fields']);
       _steps = mapList(details['steps']);
       _forms = [];
-      if (_task!['report_flow'] == 'multi_form') {
-        final snapshots = mapList(details['snapshots']);
+      final snapshots = mapList(details['snapshots']);
+      if (taskHasSnapshotReport(_task!, hasSnapshotRows: snapshots.isNotEmpty)) {
         final reportRows = mapList(details['reports']);
         final draftRows = mapList(details['drafts']);
         // Keep a second client-side guard as defense in depth. A report form
@@ -433,7 +439,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       await _status('submitted');
       return;
     }
-    if (_task?['report_flow'] == 'multi_form' && _forms.isEmpty) {
+    if (_usesSnapshotReports && _forms.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -499,8 +505,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       _error = null;
     });
     try {
-      final reportFlow = '${_task!['report_flow'] ?? ''}';
-      if (reportFlow == 'multi_form') {
+      if (_usesSnapshotReports) {
         final submittedForm = _forms.where(
           (form) => form['status'] == 'submitted' &&
               '${form['report_id'] ?? ''}'.isNotEmpty,
@@ -2975,7 +2980,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget? _taskReportTitleActions(BuildContext context) {
     final hasMultiForm =
         _task?['report_required'] == true &&
-        _task?['report_flow'] == 'multi_form' &&
+        _usesSnapshotReports &&
         _forms.isNotEmpty;
     final canStart = [
       'pending',
@@ -3167,20 +3172,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   ),
                 ),
               if (_task?['report_required'] == true &&
-                  _task?['report_flow'] == 'multi_form' &&
+                _usesSnapshotReports &&
                   _forms.isEmpty)
                 const SectionCard(
-                  title: 'التقرير الموحد',
+                  title: 'نموذج التقرير',
                   child: Padding(
                     padding: EdgeInsets.all(12),
                     child: Text(
-                      'نموذج التقرير غير متاح لهذه المهمة حاليًا. لن يتم إرسال المهمة دون التقرير؛ تواصل مع الإدارة لإعادة إرفاق النموذج.',
+                      'نموذج التقرير المختار غير متاح لهذه المهمة حاليًا. لن يتم إرسال المهمة دون التقرير؛ تواصل مع الإدارة لإعادة إرفاق النموذج.',
                       textAlign: TextAlign.right,
                     ),
                   ),
                 ),
-              if (_task?['report_required'] == true &&
-                  _task?['report_flow'] == 'multi_form')
+              if (_usesSnapshotReports)
                 for (final form in _forms)
                   Builder(
                     builder: (context) {
@@ -3317,7 +3321,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     },
                   ),
               if (_task?['report_required'] == true &&
-                  _task?['report_flow'] != 'multi_form' &&
+                  !_usesSnapshotReports &&
                   _fields.isNotEmpty)
                 SectionCard(
                   title: 'تقرير المهمة',

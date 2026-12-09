@@ -51,6 +51,9 @@ def main() -> None:
         "supabase/migrations/20261207182500_aggregate_approved_employee_report_fields.sql"
     )
     employee_report_display = read("apps/flutter/lib/features/tasks/task_report_display.dart")
+    task_report_workflow_migration = read(
+        "supabase/migrations/20261209163900_fix_task_snapshot_report_workflow.sql"
+    )
     router = read("apps/flutter/lib/core/router.dart")
 
     require(detail_migration, r"create or replace function public\.get_visible_task_details", "detail RPC")
@@ -141,8 +144,11 @@ def main() -> None:
     require(admin_screen, r"if \(_isConsolidatedReportTask\(task\)\) return false", "group report is not routed through unified table delete RPC")
     require(admin_screen, r"'report_task_id'", "report-task IDs are distinguished from source task IDs")
     require(admin_screen, r"ستبقى المهام الأصلية للمجموعة كما هي", "deleting a group report explicitly preserves source tasks")
-    require(detail_screen, r"report_flow'\] == 'multi_form' && _forms\.isEmpty[\s\S]{0,500}إعادة إرفاق النموذج قبل الإرسال", "required multi-form task cannot submit without its snapshot")
-    require(detail_screen, r"title: 'التقرير الموحد'[\s\S]{0,300}نموذج التقرير غير متاح", "employee sees an explicit missing unified report form state")
+    require(detail_screen, r"_usesSnapshotReports && _forms\.isEmpty[\s\S]{0,500}إعادة إرفاق النموذج قبل الإرسال", "required snapshot task cannot submit without its attached form")
+    require(detail_screen, r"title: 'نموذج التقرير'[\s\S]{0,300}نموذج التقرير المختار غير متاح", "employee sees an explicit missing selected report form state")
+    require(detail_screen, r"taskHasSnapshotReport\(_task!, hasSnapshotRows: snapshots\.isNotEmpty\)", "task details render attached snapshots even when report_flow is legacy")
+    require(task_report_workflow_migration, r"v_template\.title,0,coalesce\(p_report_required", "new snapshots persist the selected report template name")
+    require(task_report_workflow_migration, r"'title', coalesce\(s\.title, t\.title\)[\s\S]{0,250}left join public\.report_form_templates t", "older snapshots resolve the selected report name without rewriting task rows")
     require(admin_screen, r"title: 'المهام',[\s\S]{0,100}إنشاء ومتابعة جميع المهام وتقاريرها من مكان واحد", "task management uses one unified page title")
     require(router, r"path: '/admin/tasks',[\s\S]{0,500}initialTaskFilter: state\.uri\.queryParameters\['status'\] \?\? 'all'", "canonical task route includes every status and type")
     require(router, r"path: '/admin/task-management',[\s\S]{0,250}redirect:[\s\S]{0,250}Uri\(path: '/admin/tasks'", "legacy management route redirects to canonical task page")
