@@ -260,7 +260,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(textDirection: TextDirection.rtl, children: [
             const Icon(Icons.table_chart_outlined, color: AppColors.green), const SizedBox(width: 8),
-            Expanded(child: Text(AppCustomizer.instance.unifiedLabel('screenTitle'), textAlign: TextAlign.right, style: TextStyle(fontSize: 16 * AppCustomizer.instance.unifiedFontScale, fontWeight: FontWeight.w900, color: AppColors.navy))),
+            Expanded(child: Text(widget.approvedCycleCustomization ? 'تخصيص الإصدار القادم' : AppCustomizer.instance.unifiedLabel('screenTitle'), textAlign: TextAlign.right, style: TextStyle(fontSize: 16 * AppCustomizer.instance.unifiedFontScale, fontWeight: FontWeight.w900, color: AppColors.navy))),
             IconButton(onPressed: () => setState(() => _expanded = !_expanded), icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more), tooltip: _expanded ? 'طي تفاصيل المهمة' : 'إظهار تفاصيل المهمة'),
           ]),
           if (_expanded) ...[

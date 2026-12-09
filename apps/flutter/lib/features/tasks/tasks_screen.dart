@@ -1969,44 +1969,26 @@ class _TasksScreenState extends State<TasksScreen>
                       onPressed: null,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                      icon: SizedBox(
+                      icon: Container(
                         width: 36,
                         height: 36,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Icon(
-                              Icons.sync,
-                              size: 32,
-                              color: active ? Colors.green : AppColors.muted,
-                            ),
-                            Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 17,
-                                minHeight: 17,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: active ? Colors.green : AppColors.muted,
-                                  width: 1,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                issueCount,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: active ? Colors.green : AppColors.muted,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1,
-                                ),
-                              ),
-                            ),
-                          ],
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: active ? Colors.green : AppColors.muted,
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Text(
+                          issueCount,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: active ? Colors.green : AppColors.muted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
                         ),
                       ),
                     ),
@@ -2039,7 +2021,12 @@ class _TasksScreenState extends State<TasksScreen>
         .map((entry) => '${entry.key}: ${entry.value}')
         .join(' · ');
     final hasLate = statusCounts.containsKey('متأخرة');
-    final groupStatusColor = hasLate ? const Color(0xFFB3261E) : AppColors.green;
+    final allPaused = statusCounts.length == 1 && statusCounts.containsKey('متوقفة');
+    final groupStatusColor = hasLate
+        ? const Color(0xFFB3261E)
+        : allPaused
+            ? AppColors.muted
+            : AppColors.green;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       color: Colors.white,
@@ -2060,49 +2047,80 @@ class _TasksScreenState extends State<TasksScreen>
               }
             }),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-              child: Row(
-                textDirection: TextDirection.rtl,
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    hasLate ? Icons.schedule_outlined : Icons.task_alt,
-                    color: groupStatusColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF4F5F8),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
                       children: [
-                        Text(
-                          title,
-                          textAlign: TextAlign.right,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.navy,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: hasLate
+                                ? const Color(0xFFFFE9E7)
+                                : allPaused
+                                    ? const Color(0xFFEFF1F4)
+                                    : const Color(0xFFE8F5EE),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Text(
+                            hasLate ? 'متأخرة' : allPaused ? 'متوقفة' : 'جديدة',
+                            style: TextStyle(
+                              color: groupStatusColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
-                        Text(
-                          'الحالات: $statusSummary · عدد المهام: ${tasks.length} · الموظف: $employee',
-                          textAlign: TextAlign.right,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: groupStatusColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.navy,
+                              height: 1.25,
+                            ),
                           ),
                         ),
-                        const Text(
-                          'اضغط لعرض تواريخ وإجراءات كل مهمة',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(fontSize: 10, color: AppColors.muted),
-                        ),
+                        Icon(expanded ? Icons.expand_less : Icons.expand_more),
                       ],
                     ),
                   ),
-                  Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                  const SizedBox(height: 7),
+                  Text(
+                    'الموظف: $employee · عدد المهام: ${tasks.length}',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'الحالات: $statusSummary',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: groupStatusColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Text(
+                    'اضغط لعرض تواريخ وإجراءات كل مهمة',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 10, color: AppColors.muted),
+                  ),
                 ],
               ),
             ),
@@ -2276,19 +2294,9 @@ class _TasksScreenState extends State<TasksScreen>
     }
     return Column(
       children: [
-        if (rolledTasks.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
-            child: Text(
-              'مهام الجدول الموحد المرحّلة لإعادة الإتاحة',
-              textAlign: TextAlign.right,
-              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-            ),
-          ),
-          ...rolledBuckets.map((bucket) => bucket.groupId == null
-              ? _rolledUnifiedTaskCard(bucket.tasks.single)
-              : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks)),
-        ],
+        ...rolledBuckets.map((bucket) => bucket.groupId == null
+            ? _rolledUnifiedTaskCard(bucket.tasks.single)
+            : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks)),
         ...cycles.map((cycle) {
         final active = cycle['active'] == true;
         final title = '${cycle['title'] ?? 'مهمة'}'.trim();
@@ -2316,12 +2324,35 @@ class _TasksScreenState extends State<TasksScreen>
                     color: const Color(0xFFF4F5F8),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                  child: Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F5EE),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Text(
+                          'معتمدة',
+                          style: TextStyle(
+                            color: AppColors.green,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const Padding(
@@ -2397,44 +2428,26 @@ class _TasksScreenState extends State<TasksScreen>
                           onPressed: null,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: SizedBox(
+                          icon: Container(
                             width: 36,
                             height: 36,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Icon(
-                                  Icons.sync,
-                                  size: 32,
-                                  color: active ? Colors.green : AppColors.muted,
-                                ),
-                                Container(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 17,
-                                    minHeight: 17,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: active ? Colors.green : AppColors.muted,
-                                      width: 1,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    count,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      color: active ? Colors.green : AppColors.muted,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w900,
-                                      height: 1,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: active ? Colors.green : AppColors.muted,
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Text(
+                              count,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: active ? Colors.green : AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                height: 1,
+                              ),
                             ),
                           ),
                         ),
