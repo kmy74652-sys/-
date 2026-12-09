@@ -1,3 +1,4 @@
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -730,9 +731,9 @@ class _AdminScreenState extends State<AdminScreen> {
           row['action'] ??
           row['id'],
     );
-    final headline = _section == 'activity'
-        ? uiActivityLabel(rawHeadline)
-        : rawHeadline;
+    final headline = taskDisplayText(
+      _section == 'activity' ? uiActivityLabel(rawHeadline) : rawHeadline,
+    );
     final details = <String>[];
     for (final key in [
       'status',

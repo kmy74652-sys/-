@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class NotificationsRuntime {
   NotificationsRuntime._();
@@ -59,8 +61,8 @@ class NotificationsRuntime {
           callback: (payload) {
             final row = payload.newRecord;
             final id = row['id']?.toString();
-            final title = row['title']?.toString() ?? 'تنبيه جديد';
-            final body = row['body']?.toString() ?? '';
+            final title = taskDisplayText(row['title'], fallback: 'تنبيه جديد');
+            final body = taskDisplayText(row['body']);
             final taskId = row['task_id']?.toString();
             if (id == null) return;
             unawaited(_show(id, title, body, taskId));

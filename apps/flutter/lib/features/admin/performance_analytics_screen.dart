@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -355,7 +356,7 @@ class _PerformanceAnalyticsScreenState
         if (taskCountsAsDelayed(task)) employee.delayed++;
         final item = _Task(
           id: _str(task['id']),
-          title: _str(task['title'], 'مهمة بلا عنوان'),
+          title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
           priority: priority,
           status: status,
           dueAt: _str(task['due_at']),

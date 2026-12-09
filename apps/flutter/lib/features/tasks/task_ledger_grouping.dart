@@ -1,3 +1,5 @@
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
+
 class TaskLedgerBucket {
   const TaskLedgerBucket({required this.tasks, this.groupId});
 
@@ -11,10 +13,7 @@ bool taskLedgerStatusCanGroup(String normalizedStatus) =>
 /// Builds a stable display grouping key for repeated tasks belonging to the
 /// same employee and organization. Callers decide which statuses to group.
 String taskNameGroupingKey(Map<String, dynamic> task) {
-  var title = '${task['title'] ?? ''}'.trim();
-  title = title.replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '').trim();
-  final separator = RegExp(r'\s*[·•]\s*').firstMatch(title);
-  if (separator != null) title = title.substring(separator.end).trim();
+  var title = taskDisplayText(task['title']);
   title = title.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
   final employeeId = '${task['assigned_to'] ?? ''}'.trim();
   final organizationId = '${task['organization_id'] ?? ''}'.trim();

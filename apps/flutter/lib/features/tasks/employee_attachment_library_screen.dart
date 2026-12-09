@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
@@ -72,7 +73,7 @@ class _EmployeeAttachmentLibraryScreenState
         final id = '${task['id'] ?? ''}';
         if (id.isEmpty) continue;
         taskIds.add(id);
-        titles[id] = '${task['title'] ?? 'مهمة'}';
+        titles[id] = taskDisplayText(task['title'], fallback: 'مهمة');
       }
       final attachments = <Map<String, dynamic>>[];
       if (taskIds.isNotEmpty) {

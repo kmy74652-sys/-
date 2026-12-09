@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -696,13 +697,7 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   String _taskTitle(Map<String, dynamic> task) {
-    final raw = '${task['title'] ?? 'مهمة'}'.trim();
-    final withoutPrefix = raw.replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '').trim();
-    final separator = RegExp(r'\s*[·•]\s*').firstMatch(withoutPrefix);
-    return (separator == null
-            ? withoutPrefix
-            : withoutPrefix.substring(separator.end))
-        .trim();
+    return taskDisplayText(task['title'], fallback: 'مهمة');
   }
 
   String _taskTitlePreview(Map<String, dynamic> task) {
@@ -2222,7 +2217,7 @@ class _TasksScreenState extends State<TasksScreen>
             : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks)),
         ...cycles.map((cycle) {
         final active = cycle['active'] == true;
-        final title = '${cycle['title'] ?? 'مهمة'}'.trim();
+        final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
         final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
         final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
         final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
@@ -2888,7 +2883,7 @@ class _TasksScreenState extends State<TasksScreen>
             'taskId': '${task['id'] ?? ''}',
             '_task': task,
             'time': _displayTaskTableTime(timeLine.replaceFirst('الوقت المحدد:', '').trim()),
-            'title': '${task['title'] ?? 'مهمة'}',
+            'title': taskDisplayText(task['title'], fallback: 'مهمة'),
             'output': _cleanOfficialOutput(
               '${task['title'] ?? 'مهمة'}',
               outputLine.replaceFirst('المخرج المطلوب:', ''),

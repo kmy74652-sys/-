@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
@@ -446,7 +447,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _snapshotTitle(Map<String, dynamic> row) {
     final snapshotId = row['report_form_snapshot_id']?.toString();
     final snapshot = snapshotId == null ? null : _snapshotsById[snapshotId];
-    final title = snapshot?['title']?.toString().trim() ?? '';
+    final title = taskDisplayText(snapshot?['title']);
     return title.isEmpty ? 'تقرير المهمة' : title;
   }
 
@@ -465,9 +466,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ? 'تقرير مستقل'
           : 'تقرير المهمة ${_safeId(row['task_id'])}';
     }
-    return task['title']?.toString().trim().isNotEmpty == true
-        ? task['title'].toString()
-        : 'مهمة ${_safeId(row['task_id'])}';
+    return taskDisplayText(
+      task['title'],
+      fallback: 'مهمة ${_safeId(row['task_id'])}',
+    );
   }
 
   String _statusLabel(String status) => UiLabels.reportStatus(status);

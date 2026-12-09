@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -105,13 +106,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   String _taskTitle() {
-    final raw = '${_task?['title'] ?? 'مهمة'}'.trim();
-    final withoutPrefix = raw.replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '').trim();
-    final separator = RegExp(r'\s*[·•]\s*').firstMatch(withoutPrefix);
-    return (separator == null
-            ? withoutPrefix
-            : withoutPrefix.substring(separator.end))
-        .trim();
+    return taskDisplayText(_task?['title'], fallback: 'مهمة');
   }
 
   String _reportCardTitle(Map<String, dynamic> form) {

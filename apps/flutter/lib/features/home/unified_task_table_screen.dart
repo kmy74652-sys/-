@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -411,10 +412,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
       multiLine: true,
     ).firstMatch(description);
-    final taskTitle = _text(task['title'])
-        .replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '')
-        .replaceFirst(RegExp(r'^.*?\s*[·•]\s*'), '')
-        .trim();
+    final taskTitle = taskDisplayText(task['title'], fallback: 'مهمة');
     final row = UnifiedTaskRowData(
       time: rowMatch?.group(1)?.trim() ?? '',
       task: rowMatch?.group(2)?.trim().isNotEmpty == true
@@ -885,7 +883,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           ? [
               [
                 _lineValue(description, 'الوقت المحدد'),
-                _text(task['title'], 'مهمة'),
+                taskDisplayText(task['title'], fallback: 'مهمة'),
               ],
             ]
           : matches

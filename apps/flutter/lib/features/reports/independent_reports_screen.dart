@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mime/mime.dart';
@@ -667,7 +668,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
   Widget _historyCard(Map<String, dynamic> row) {
     if (row['source'] == 'task_group') return _taskReportGroupCard(row);
     final status = row['status']?.toString() ?? '';
-    final title = row['title']?.toString().trim();
+    final title = taskDisplayText(row['title']);
     final reportDate = row['report_date']?.toString() ?? '—';
       return Card(
         margin: const EdgeInsets.only(top: 10),
@@ -729,9 +730,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           children: [
             Expanded(
               child: Text(
-                row['title']?.toString().trim().isNotEmpty == true
-                    ? row['title'].toString()
-                    : 'تقارير المهام',
+                taskDisplayText(row['title'], fallback: 'تقارير المهام'),
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1209,7 +1208,9 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     try {
       final bytes = await _buildHistoryPdf(row);
       if (!mounted) return;
-      final fileName = _historyPdfFileName(row['title']?.toString() ?? 'تقرير');
+      final fileName = _historyPdfFileName(
+        taskDisplayText(row['title'], fallback: 'تقرير'),
+      );
       if (preview) {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(

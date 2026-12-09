@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class AppNotification {
   const AppNotification({
@@ -37,8 +39,8 @@ class AppNotification {
   static AppNotification fromRow(Map<String, dynamic> row) => AppNotification(
         id: '${row['id'] ?? ''}',
         taskId: row['task_id']?.toString(),
-        title: '${row['title'] ?? 'تنبيه'}',
-        body: row['body']?.toString(),
+        title: taskDisplayText(row['title'], fallback: 'تنبيه'),
+        body: taskDisplayText(row['body']),
         severity: row['severity']?.toString(),
         readAt: DateTime.tryParse('${row['read_at'] ?? ''}'),
         createdAt: DateTime.tryParse('${row['created_at'] ?? ''}'),

@@ -1,3 +1,4 @@
+import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -119,13 +120,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
   }
 
   String _taskTitle(Map<String, dynamic> task) {
-    final raw = _s(task['title'], 'مهمة').trim();
-    final withoutPrefix = raw.replaceFirst(RegExp(r'^الجدول الموحد\s*-\s*'), '').trim();
-    final separator = RegExp(r'\s*[·•]\s*').firstMatch(withoutPrefix);
-    return (separator == null
-            ? withoutPrefix
-            : withoutPrefix.substring(separator.end))
-        .trim();
+    return taskDisplayText(task['title'], fallback: 'مهمة');
   }
 
   String _priority(dynamic value) => const {
@@ -574,7 +569,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
 
   Future<void> _saveTask({Map<String, dynamic>? existing}) async {
     final isUnifiedExisting = existing != null && _isUnifiedTask(existing);
-    final title = TextEditingController(text: _s(existing?['title']));
+    final title = TextEditingController(
+      text: taskDisplayText(existing?['title'], fallback: ''),
+    );
     final description = TextEditingController(text: _s(existing?['description']));
     final descriptionCards = <TextEditingController>[description];
     final parsedDue = DateTime.tryParse(_s(existing?['due_at']));
@@ -822,8 +819,8 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         ),
         content: Text(
           isGroupReport
-              ? 'سيتم حذف التقرير الموحد «${_s(task['title'], 'بدون عنوان')}» من الإدارة ومن عرض الموظف. ستبقى المهام الأصلية للمجموعة كما هي.'
-              : 'سيتم حذف المهمة «${_s(task['title'], 'بدون عنوان')}» من قائمة الإدارة ومن عرض الموظف. لا يمكن التراجع عن هذا الإجراء.',
+              ? 'سيتم حذف التقرير الموحد «${taskDisplayText(task['title'], fallback: 'بدون عنوان')}» من الإدارة ومن عرض الموظف. ستبقى المهام الأصلية للمجموعة كما هي.'
+              : 'سيتم حذف المهمة «${taskDisplayText(task['title'], fallback: 'بدون عنوان')}» من قائمة الإدارة ومن عرض الموظف. لا يمكن التراجع عن هذا الإجراء.',
           textAlign: TextAlign.right,
         ),
         actionsAlignment: MainAxisAlignment.start,
