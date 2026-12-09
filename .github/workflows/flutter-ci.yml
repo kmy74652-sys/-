@@ -38,33 +38,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: gradle
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-36 build-tools;35.0.0
-          accept-android-sdk-licenses: true
-
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-${ANDROID_API_LEVEL}" "build-tools;${ANDROID_BUILD_TOOLS}"
-
-      - name: Flutter doctor
-        run: flutter doctor -v
 
       - name: Cache Dart pub packages
         uses: actions/cache@v4
@@ -112,7 +91,9 @@ jobs:
 
   build-apk:
     name: Build release APK
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # APK building runs only for the release branch or an explicit manual dispatch.
+    # Feature-branch pushes keep the fast analysis/test check without rebuilding APKs.
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/feat/hr-agreements-parity'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -126,7 +107,19 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-          cache: gradle
+
+      - name: Prepare Gradle dependency cache paths
+        run: mkdir -p ~/.gradle/wrapper/dists ~/.gradle/caches/modules-2
+
+      - name: Cache Gradle dependencies only
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+          key: gradle-modules-${{ runner.os }}-${{ hashFiles('apps/flutter/pubspec.lock', 'apps/flutter/android/gradle/wrapper/gradle-wrapper.properties', 'apps/flutter/android/**/build.gradle*', 'apps/flutter/android/**/settings.gradle*') }}
+          restore-keys: |
+            gradle-modules-${{ runner.os }}-
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

@@ -6,7 +6,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
-import '../../shared/ui_labels.dart';
 import 'unified_task_table_editor.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
@@ -907,27 +906,15 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                       },
                     ),
                   ),
-                  DataCell(Text(
-                    uiStatusLabel(_text(task['status'], 'new')),
-                    textAlign: TextAlign.right,
-              )),
-              DataCell(Text(
-                _branchName(_text(task['branch_id'])).isEmpty
-                    ? '—'
-                    : _branchName(_text(task['branch_id'])),
-                textAlign: TextAlign.right,
-              )),
-              DataCell(Text(
-                _employeeName(_text(task['assigned_to'])).isEmpty
-                    ? 'مهام مشتركة'
-                    : _employeeName(_text(task['assigned_to'])),
-                textAlign: TextAlign.right,
-              )),
-              DataCell(Text(row[1].isEmpty ? '—' : row[1], textAlign: TextAlign.right)),
-              DataCell(Text(row[0].isEmpty ? '—' : row[0], textAlign: TextAlign.right)),
-            ],
-          ),
-        );
+                  DataCell(
+                    Text(row[1].isEmpty ? '—' : row[1], textAlign: TextAlign.right),
+                  ),
+                  DataCell(
+                    Text(row[0].isEmpty ? '—' : row[0], textAlign: TextAlign.right),
+                  ),
+                ],
+              ),
+            );
       }
     }
     return Card(
@@ -943,19 +930,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'المهام السابقة في الجدول الموحد',
+              'المهام الحالية في الجدول الموحد',
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontWeight: FontWeight.w900,
                 color: Color(0xFF0B3458),
                 fontSize: 16,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'تم العثور على ${rows.length} صف سابق. يمكن إنشاء مهمة جديدة دون حذف هذه البيانات.',
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.black54, fontSize: 12),
             ),
             const SizedBox(height: 8),
             SingleChildScrollView(
@@ -964,9 +945,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 headingRowColor: WidgetStatePropertyAll(Color(0xFFEAF1EF)),
                 columns: const [
                   DataColumn(label: Text('إجراء')),
-                  DataColumn(label: Text('الحالة')),
-                  DataColumn(label: Text('الفرع')),
-                  DataColumn(label: Text('الموظف')),
                   DataColumn(label: Text('المهمة')),
                   DataColumn(label: Text('وقت التنفيذ')),
                 ],
