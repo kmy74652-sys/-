@@ -126,12 +126,19 @@ def main() -> None:
     require(tasks_screen, r"_employeeReportTaskSetKeyByEmployee[\s\S]{0,400}taskSetKey", "report detail cache is keyed to the currently filtered task set")
     current_filter = tasks_screen.split("List<Map<String, dynamic>> get _filteredTasks", 1)[1].split("void _resetFilters", 1)[0]
     require(current_filter, r"_employeeNameForTask\(task\)", "current task search includes employee name")
+    require(tasks_screen, r"عدد الدورات والمهام المعتمدة المعروضة: \$approvedDisplayCount", "approved tab count describes its visible cycle and rolled-task cards")
+    require(tasks_screen, r"int _approvedCyclesDisplayCount\(\)[\s\S]{0,3200}return cycleCount \+ rolledBuckets\.length", "approved tab count includes filtered cycles and grouped rolled tasks")
     require(tasks_screen, r"عدد التقارير المعتمدة: جارٍ الحساب", "report count does not temporarily show the number of tasks as the report total")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
     require(tasks_screen, r"final filename = groups\.length == 1[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: filename", "employee can print and share the filtered report bundle")
     pdf_filename = tasks_screen.split("String _employeeReportsPdfFileName(", 1)[1].split("Future<void> _openEmployeeReportLogPdf", 1)[0]
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
+    pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
+    require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,250}pw\.Align\([\s\S]{0,100}Alignment\.centerRight", "PDF report title background wraps the right-aligned title")
+    require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: 9", "PDF report titles use a compact light background")
+    require(pdf_builder, r"pw\.Widget fieldLabel\([\s\S]{0,700}fontSize: 8\.5[\s\S]{0,300}FontWeight\.bold", "PDF field labels are visually emphasized")
+    require(pdf_builder, r"fieldLabel\(label\)[\s\S]{0,400}formatEmployeeReportValue\(value\)", "PDF field labels and details are rendered separately")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):

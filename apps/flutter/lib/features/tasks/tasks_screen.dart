@@ -1107,6 +1107,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
+                final approvedDisplayCount = _view == 'approved_cycles'
+                    ? _approvedCyclesDisplayCount()
+                    : 0;
                 final reportGroups = _view == 'report_log'
                     ? _employeeReportGroups()
                     : <MapEntry<String, List<Map<String, dynamic>>>>[];
@@ -1407,7 +1410,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         if (_view != 'report_log')
                           Expanded(
                             child: Text(
-                              'المعروض ${visibleTasks.length} من ${_tasks.length}',
+                              _view == 'approved_cycles'
+                                  ? _cyclesLoading
+                                        ? 'جارٍ تحميل المهام المعتمدة…'
+                                        : 'عدد الدورات والمهام المعتمدة المعروضة: $approvedDisplayCount'
+                                  : 'المعروض ${visibleTasks.length} من ${_tasks.length}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 color: AppColors.muted,
@@ -2568,6 +2575,57 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  int _approvedCyclesDisplayCount() {
+    final query = _search.trim().toLowerCase();
+    final rolledTasks = _tasks.where((task) {
+      if (_isUnifiedGroupReportTask(task)) return false;
+      if (!taskIsOpenRolledUnifiedScheduleDispatch(task)) return false;
+      final employeeId = '${task['assigned_to'] ?? ''}';
+      final employee = _employeeNameForTask(task);
+      final title = '${task['title'] ?? ''}';
+      final description = '${task['description'] ?? ''}';
+      final priority = _taskPriorityKey(task['priority']);
+      final statusMatches = _statusFilter == 'all' || _statusFilter == 'in_progress';
+      final searchable = '$title $description $employee'.toLowerCase();
+      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+          (_priorityFilter == 'all' || priority == _priorityFilter) &&
+          (query.isEmpty || searchable.contains(query)) &&
+          statusMatches;
+    }).toList();
+    final rolledBuckets = groupTaskLedgerEntries(
+      rolledTasks,
+      const {},
+      groupSimilarTasks: true,
+      fallbackGroupIdByTask: {
+        for (final task in rolledTasks)
+          if (taskNameGroupingKey(task).isNotEmpty)
+            '${task['id'] ?? ''}': taskNameGroupingKey(task),
+      },
+    );
+    final cycleCount = _approvedCycles.where((cycle) {
+      if (_isUnifiedGroupReportTask(cycle)) return false;
+      final employeeId = '${cycle['employee_user_id'] ?? ''}';
+      final title = '${cycle['title'] ?? ''}';
+      final description = '${cycle['description'] ?? ''}';
+      final employee = '${cycle['employee_name'] ?? ''}';
+      final branch = '${cycle['branch_name'] ?? ''}';
+      final priority = _taskPriorityKey(cycle['priority']);
+      final active = cycle['active'] == true;
+      final searchable = '$title $description $employee $branch'.toLowerCase();
+      final statusMatches = switch (_statusFilter) {
+        'all' || 'approved' => true,
+        'in_progress' => active,
+        'rejected' => !active,
+        _ => false,
+      };
+      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+          (_priorityFilter == 'all' || priority == _priorityFilter) &&
+          (query.isEmpty || searchable.contains(query)) &&
+          statusMatches;
+    }).length;
+    return cycleCount + rolledBuckets.length;
   }
 
   Widget _approvedCyclesCard() {
@@ -4240,35 +4298,86 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final naskhFont = await ReportPdfTheme.naskhFont();
 
+    pw.Widget fieldLabel(String label) => pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#EAF3FA'),
+        border: pw.Border.all(color: PdfColor.fromHex('#C8D8E7'), width: .5),
+        borderRadius: pw.BorderRadius.circular(3),
+      ),
+      child: pw.Text(
+        reportPdfSafeText(label),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        style: pw.TextStyle(
+          font: naskhFont,
+          fontSize: 8.5,
+          fontWeight: pw.FontWeight.bold,
+          color: ReportPdfTheme.officialNavy,
+        ),
+      ),
+    );
+
+    pw.Widget sectionTitle(String title) => pw.Align(
+      alignment: pw.Alignment.centerRight,
+      child: pw.Container(
+        margin: const pw.EdgeInsets.only(top: 4, bottom: 5),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: pw.BoxDecoration(
+          color: PdfColor.fromHex('#EAF3FA'),
+          border: pw.Border.all(color: PdfColor.fromHex('#B8D0E3'), width: .6),
+          borderRadius: pw.BorderRadius.circular(4),
+        ),
+        child: pw.Text(
+          reportPdfSafeText(title),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            font: naskhFont,
+            fontSize: 9,
+            fontWeight: pw.FontWeight.bold,
+            color: ReportPdfTheme.officialNavy,
+          ),
+        ),
+      ),
+    );
+
     pw.Widget answer(String label, dynamic value) => pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 4),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Text(
-            reportPdfSafeText(label),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(
-              font: naskhFont,
-              fontSize: 10,
-              fontWeight: pw.FontWeight.bold,
+      padding: const pw.EdgeInsets.symmetric(vertical: 2),
+      child: pw.Container(
+        width: double.infinity,
+        padding: const pw.EdgeInsets.all(4),
+        decoration: pw.BoxDecoration(
+          color: PdfColor.fromHex('#FBFCFD'),
+          border: pw.Border.all(color: PdfColor.fromHex('#D7E1EC'), width: .5),
+          borderRadius: pw.BorderRadius.circular(4),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            fieldLabel(label),
+            pw.SizedBox(height: 3),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 3),
+              child: pw.Text(
+                reportPdfSafeText(formatEmployeeReportValue(value)),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: naskhFont,
+                  fontSize: 9,
+                  color: PdfColor.fromHex('#253746'),
+                ),
+              ),
             ),
-          ),
-          pw.SizedBox(height: 2),
-          pw.Text(
-            reportPdfSafeText(formatEmployeeReportValue(value)),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(font: naskhFont, fontSize: 10),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
     List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
       final widgets = <pw.Widget>[
-        reportTheme.sectionHeader(form.title),
+        sectionTitle(form.title),
         pw.SizedBox(height: 5),
       ];
       final renderedKeys = <String>{};
@@ -4289,16 +4398,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  pw.Text(
-                    reportPdfSafeText(label),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      font: naskhFont,
-                      fontSize: 10,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
+                  fieldLabel(label),
+                  pw.SizedBox(height: 3),
                   if (rows.isEmpty || columns.isEmpty)
                     pw.Text(
                       'لا توجد صفوف قابلة للعرض.',
