@@ -970,13 +970,13 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           autofocus: true,
           textDirection: TextDirection.rtl,
           textAlign: TextAlign.right,
-          decoration: const InputDecoration(
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
             hintText: _view == 'report_log'
                 ? 'اسم الموظف أو عنوان المهمة'
                 : 'عنوان المهمة أو وصفها أو اسم الموظف',
-            textInputAction: TextInputAction.search,
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.search),
+            border: const OutlineInputBorder(),
           ),
           onSubmitted: (query) => Navigator.of(dialogContext).pop(query),
         ),
