@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
+import 'report_template_filter.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/user_error_messages.dart';
@@ -31,6 +32,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   final Map<String, FocusNode> _fieldFocusNodes = {};
   int _fieldEditorGeneration = 0;
   int? _selected;
+  String _roleFilter = 'all';
+  bool _roleFilterExpanded = false;
 
   static const _roles = <String, String>{
     'owner': 'صاحب المؤسسة',
@@ -784,126 +787,207 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       style: TextStyle(color: error ? Colors.red.shade800 : AppColors.green),
     ),
   );
-  Widget _library() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
+  Widget _roleFilterCard() {
+    final selectedRole = _roleFilter == 'all'
+        ? 'كل الأدوار'
+        : (_roles[_roleFilter] ?? 'دور غير محدد');
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        initiallyExpanded: _roleFilterExpanded,
+        onExpansionChanged: (expanded) =>
+            setState(() => _roleFilterExpanded = expanded),
+        leading: const Icon(Icons.filter_list, color: AppColors.navy),
+        title: const Text(
+          'تصفية حسب الدور',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
+        ),
+        subtitle: Text(selectedRole, textAlign: TextAlign.right),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Expanded(
-            child: Text(
-              'مكتبة التقارير',
-              style: TextStyle(
-                color: AppColors.navy,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+          DropdownButtonFormField<String>(
+            value: _roleFilter,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'الدور الوظيفي',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
-          ),
-          FilledButton.icon(
-            onPressed: _newTemplate,
-            icon: const Icon(Icons.add),
-            label: const Text('نموذج جديد'),
+            items: [
+              const DropdownMenuItem(value: 'all', child: Text('كل الأدوار')),
+              ..._roles.entries.map(
+                (role) => DropdownMenuItem(
+                  value: role.key,
+                  child: Text(role.value, textAlign: TextAlign.right),
+                ),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _roleFilter = value);
+            },
           ),
         ],
       ),
-      const SizedBox(height: 8),
-      if (_templates.isEmpty)
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'لا توجد قوالب نشطة. أنشئ نموذجًا جديدًا للبدء.',
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ),
-      for (final t in _templates)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    );
+  }
+
+  Widget _templateCard(Map<String, dynamic> template) {
+    final description = template['description']?.toString().trim() ?? '';
+    final role = template['role_code']?.toString() ?? '';
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              textDirection: Directionality.of(context),
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  textDirection: Directionality.of(context),
-                  children: [
-                    Expanded(
-                      child: Text(
-                        t['title']?.toString() ?? '',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.navy,
-                          fontSize: 16,
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
+                Expanded(
+                  child: Text(
+                    template['title']?.toString() ?? '',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.navy,
+                      fontSize: 16,
                     ),
-                    const SizedBox(width: 8),
-                    Chip(
-                      label: Text(_templateKind(t)),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                    ),
-                  ],
-                ),
-                Text(
-                  'الدور: ${_roles[t['role_code']] ?? t['role_code'] ?? 'غير محدد'}  ·  آخر تعديل: ${_formatTimestamp(t['updated_at'] ?? t['created_at'])}',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: AppColors.muted),
-                ),
-                if ((t['description']?.toString() ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    t['description'].toString(),
                     textAlign: TextAlign.right,
-                    softWrap: true,
                   ),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _busy ? null : () => _open(t),
-                        child: const Text('تعديل / إصدار جديد'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _busy ? null : () => _open(t, copy: true),
-                        child: const Text('نسخ'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _deleteTemplate(t),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red.shade700,
-                          side: BorderSide(color: Colors.red.shade300),
-                        ),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('حذف'),
-                      ),
-                    ),
-                  ],
+                ),
+                const SizedBox(width: 8),
+                Chip(
+                  label: Text(_templateKind(template)),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
                 ),
               ],
             ),
-          ),
-        ),
-      const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.center,
-        child: OutlinedButton.icon(
-          onPressed: _busy ? null : _loadTemplates,
-          icon: const Icon(Icons.refresh),
-          label: const Text('تحديث المكتبة'),
+            const SizedBox(height: 4),
+            Text(
+              'الدور: ${_roles[role] ?? (role.isEmpty ? 'غير محدد' : role)}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'آخر تعديل: ${_formatTimestamp(template['updated_at'] ?? template['created_at'])}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+            if (description.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(description, textAlign: TextAlign.right, softWrap: true),
+            ],
+            const Divider(height: 20),
+            Row(
+              textDirection: Directionality.of(context),
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                IconButton(
+                  tooltip: 'تعديل القالب / إصدار جديد',
+                  onPressed: _busy ? null : () => _open(template),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: 'نسخ القالب',
+                  onPressed: _busy ? null : () => _open(template, copy: true),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.content_copy_outlined),
+                ),
+                IconButton(
+                  tooltip: 'حذف القالب',
+                  onPressed: _busy ? null : () => _deleteTemplate(template),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.delete_outline, color: Colors.red.shade700),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-    ],
-  );
+    );
+  }
+
+  Widget _library() {
+    final visibleTemplates =
+        filterReportTemplatesByRole(_templates, _roleFilter);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'مكتبة التقارير',
+                style: const TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: _newTemplate,
+              icon: const Icon(Icons.add),
+              label: const Text('نموذج جديد'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _roleFilterCard(),
+        if (_templates.isEmpty)
+          const Card(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'لا توجد قوالب نشطة. أنشئ نموذجًا جديدًا للبدء.',
+                textAlign: TextAlign.right,
+              ),
+            ),
+          )
+        else if (visibleTemplates.isEmpty)
+          const Card(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'لا توجد قوالب مرتبطة بهذا الدور.',
+                textAlign: TextAlign.right,
+              ),
+            ),
+          )
+        else
+          for (final template in visibleTemplates) _templateCard(template),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.center,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : _loadTemplates,
+            icon: const Icon(Icons.refresh),
+            label: const Text('تحديث المكتبة'),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _editor() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
