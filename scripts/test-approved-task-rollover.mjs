@@ -37,6 +37,10 @@ const autoReissuePath = new URL(
   '../supabase/migrations/20261207090000_auto_reissue_rolled_unified_tasks.sql',
   import.meta.url,
 );
+const executionRolloverSchedulePath = new URL(
+  '../supabase/migrations/20261209125000_schedule_unified_rollovers_by_execution_time.sql',
+  import.meta.url,
+);
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
 const targetFix = readFileSync(targetFixPath, 'utf8').toLowerCase();
 const guardFix = readFileSync(guardFixPath, 'utf8').toLowerCase();
@@ -46,6 +50,7 @@ const taskActions = readFileSync(taskActionsPath, 'utf8').toLowerCase();
 const lockFix = readFileSync(lockFixPath, 'utf8').toLowerCase();
 const dailyIssueFix = readFileSync(dailyIssueFixPath, 'utf8').toLowerCase();
 const autoReissue = readFileSync(autoReissuePath, 'utf8').toLowerCase();
+const executionRolloverSchedule = readFileSync(executionRolloverSchedulePath, 'utf8').toLowerCase();
 const functionStart = sql.indexOf('create or replace function public.issue_approved_task_cycle(');
 const functionEnd = sql.indexOf('\n$$;', functionStart);
 assert(functionStart >= 0 && functionEnd > functionStart, 'issue function exists');
@@ -171,5 +176,8 @@ const dailyAutoFunction = autoReissue.slice(dailyAutoStart, dailyAutoEnd);
 assert.match(dailyAutoFunction, /issue_daily_approved_task_cycles\(\)/, 'daily cycles run before auto-reissue');
 assert.match(dailyAutoFunction, /reissue_rolled_unified_tasks\(null\)/, 'daily auto-reissue preserves the rolled due date');
 assert.match(autoReissue, /cron\.schedule\([\s\S]*'0 23 \* \* \*'[\s\S]*issue_daily_approved_task_cycles_with_auto_reissue/, 'daily auto-reissue remains scheduled at 02:00 Asia/Aden');
+assert.match(executionRolloverSchedule, /cron\.schedule\([\s\S]*'\* \* \* \* \*'[\s\S]*public\.rollover_overdue_unified_tasks\(\)/, 'unified tasks are rolled on a separate per-minute execution-time schedule');
+assert.match(executionRolloverSchedule, /alshaari-unified-task-execution-rollover/, 'execution-time rollover uses a stable named cron job');
+assert.doesNotMatch(executionRolloverSchedule, /reissue_rolled_unified_tasks/, 'execution-time rollover does not auto-reissue tasks');
 
 console.log('Approved and unified task rollover SQL contract: PASS');
