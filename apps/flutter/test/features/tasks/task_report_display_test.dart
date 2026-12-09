@@ -124,6 +124,17 @@ void main() {
   });
 
   group('approved employee report aggregation', () {
+    test('creates a stable cache key for the same task ID set', () {
+      expect(
+        employeeReportTaskSetKey(['task-2', '', 'task-1', 'task-2']),
+        employeeReportTaskSetKey(['task-1', 'task-2']),
+      );
+      expect(
+        employeeReportTaskSetKey(['task-1', 'task-2']),
+        isNot(employeeReportTaskSetKey(['task-1', 'task-3'])),
+      );
+    });
+
     test(
       'identifies consolidated report rows without hiding ordinary tasks',
       () {
@@ -214,6 +225,20 @@ void main() {
         ),
         isTrue,
       );
+    });
+
+    test('counts all four approved form rows for an employee', () {
+      final forms = employeeReportFormsFromApprovedBatch([
+        for (var index = 1; index <= 4; index++)
+          {
+            'title': 'تقرير $index',
+            'schema': [],
+            'values': {'result': 'معتمد'},
+            'status': 'approved',
+          },
+      ]);
+
+      expect(forms, hasLength(4));
     });
 
     test('uses the task title and falls back when it is not returned', () {

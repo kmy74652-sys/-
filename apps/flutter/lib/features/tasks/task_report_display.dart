@@ -25,6 +25,17 @@ class EmployeeReportFormDetail {
   }
 }
 
+String employeeReportTaskSetKey(Iterable<String> taskIds) {
+  final normalized =
+      taskIds
+          .map((taskId) => taskId.trim())
+          .where((taskId) => taskId.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+  return normalized.join('\u001f');
+}
+
 Map<String, dynamic> _stringKeyedMap(dynamic value) {
   if (value is! Map) return <String, dynamic>{};
   return <String, dynamic>{

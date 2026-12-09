@@ -25,32 +25,43 @@ String _displayTaskTableTime(Object? raw) {
   final value = raw?.toString().trim() ?? '';
   if (value.isEmpty || value == '—' || value == 'غير محدد') return value;
   String one(String input) {
-    final match = RegExp(r'^(\d{1,2}):(\d{2})\s*([صم]|am|pm)?$', caseSensitive: false).firstMatch(input.trim());
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})\s*([صم]|am|pm)?$',
+      caseSensitive: false,
+    ).firstMatch(input.trim());
     if (match == null) return input.trim();
     var hour = int.tryParse(match.group(1)!) ?? 0;
     final minute = match.group(2)!;
     final marker = match.group(3)?.toLowerCase();
-    final isPm = marker == 'م' || marker == 'pm' || (marker == null && hour >= 12);
+    final isPm =
+        marker == 'م' || marker == 'pm' || (marker == null && hour >= 12);
     if (marker != null) hour = hour % 12;
     final displayHour = hour % 12 == 0 ? 12 : hour % 12;
     return '$displayHour:$minute ${isPm ? 'م' : 'ص'}';
   }
+
   final parts = value
       .replaceAll('إلى', '-')
       .replaceAll('الى', '-')
       .replaceAll('–', '-')
       .split(RegExp(r'\s*-\s*'));
-  return parts.length > 1 ? '${one(parts.first)} - ${one(parts.last)}' : one(value);
+  return parts.length > 1
+      ? '${one(parts.first)} - ${one(parts.last)}'
+      : one(value);
 }
 
 String _taskPriorityKey(Object? value) {
   switch ('$value'.trim().toLowerCase()) {
-    case 'low': return 'low';
+    case 'low':
+      return 'low';
     case 'high':
-    case 'important': return 'high';
+    case 'important':
+      return 'high';
     case 'urgent':
-    case 'critical': return 'urgent';
-    default: return 'normal';
+    case 'critical':
+      return 'urgent';
+    default:
+      return 'normal';
   }
 }
 
@@ -82,8 +93,7 @@ class _TasksScreenSnapshot {
   final bool hasLoadedOnce;
 }
 
-class _TasksScreenState extends State<TasksScreen>
-    with WidgetsBindingObserver {
+class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   static final Map<String, Map<String, String>> _rememberedStatusFilters = {};
   static final Map<String, _TasksScreenSnapshot> _rememberedScreens = {};
   String? _filterStorageKey;
@@ -95,7 +105,8 @@ class _TasksScreenState extends State<TasksScreen>
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
   final Map<String, Future<List<EmployeeReportFormDetail>>>
-      _employeeReportDetailsByEmployee = {};
+  _employeeReportDetailsByEmployee = {};
+  final Map<String, String> _employeeReportTaskSetKeyByEmployee = {};
   final Map<String, int> _employeeApprovedFormCounts = {};
   final Set<String> _expandedLedgerGroups = {};
   final Set<String> _expandedRolledUnifiedTaskGroups = {};
@@ -151,6 +162,7 @@ class _TasksScreenState extends State<TasksScreen>
     if (raw == 'report_submitted') return 'التقرير بانتظار المراجعة';
     return _statusLabels[_normalizedStatus(task)] ?? 'جديدة';
   }
+
   static const Map<String, String> _priorityLabels = {
     'low': 'منخفضة',
     'normal': 'عادية',
@@ -184,38 +196,48 @@ class _TasksScreenState extends State<TasksScreen>
     if (rememberedFilters != null) {
       _statusFilterByView.addAll(rememberedFilters);
     }
-    const supportedStatuses = {'all', 'pending', 'in_progress', 'submitted', 'approved', 'rejected', 'late'};
-    if (rememberedScreen == null && supportedStatuses.contains(widget.initialStatus)) {
+    const supportedStatuses = {
+      'all',
+      'pending',
+      'in_progress',
+      'submitted',
+      'approved',
+      'rejected',
+      'late',
+    };
+    if (rememberedScreen == null &&
+        supportedStatuses.contains(widget.initialStatus)) {
       _statusFilterByView['tasks'] = widget.initialStatus!;
     }
     WidgetsBinding.instance.addObserver(this);
     _load();
     _loadTaskEditIdentity();
-    _tasksChannel = Supabase.instance.client
-        .channel('tasks-screen-${identityHashCode(this)}')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'tasks',
-          callback: (_) {
-            if (mounted) {
-              _approvedCyclesLoaded = false;
-              _scheduleTaskReload();
-            }
-          },
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'task_reports',
-          callback: (_) {
-            if (mounted) {
-              _approvedCyclesLoaded = false;
-              _scheduleTaskReload();
-            }
-          },
-        )
-      ..subscribe();
+    _tasksChannel =
+        Supabase.instance.client
+            .channel('tasks-screen-${identityHashCode(this)}')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'tasks',
+              callback: (_) {
+                if (mounted) {
+                  _approvedCyclesLoaded = false;
+                  _scheduleTaskReload();
+                }
+              },
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'task_reports',
+              callback: (_) {
+                if (mounted) {
+                  _approvedCyclesLoaded = false;
+                  _scheduleTaskReload();
+                }
+              },
+            )
+          ..subscribe();
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((
       results,
     ) {
@@ -292,7 +314,9 @@ class _TasksScreenState extends State<TasksScreen>
       if (cached != null && mounted && _tasks.isEmpty) {
         setState(() {
           _tasks = _deduplicateVisibleTasks(
-            cached.tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
+            cached.tasks
+                .where((task) => !_isStandaloneReportTask(task))
+                .toList(),
           );
           _showingCachedTasks = true;
           _hasLoadedOnce = true;
@@ -327,40 +351,43 @@ class _TasksScreenState extends State<TasksScreen>
       // القائمة. هذا الحارس الإضافي يمنع ظهور استجابة قديمة محفوظة مؤقتًا؛
       // ولا يحذف السجلات أو الروابط أو التقارير التاريخية.
       final visibleRows = rows
-          .where((task) =>
-              !_isStandaloneReportTask(task) &&
-              !_isUnifiedGroupReportTask(task))
+          .where(
+            (task) =>
+                !_isStandaloneReportTask(task) &&
+                !_isUnifiedGroupReportTask(task),
+          )
           .toList();
       _tasks = _deduplicateVisibleTasks(visibleRows);
       _reportByTask
         ..clear()
         ..addEntries(
           rows
-              .where((row) =>
-                  row['report_id'] != null &&
-                  !_isUnifiedGroupReportTask(row))
+              .where(
+                (row) =>
+                    row['report_id'] != null && !_isUnifiedGroupReportTask(row),
+              )
               .map(
-                (row) => MapEntry(
-                  '${row['id'] ?? ''}',
-                  <String, dynamic>{
-                    'id': row['report_id'],
-                    'task_id': row['id'],
-                    'status': row['report_status'],
-                    'submitted_at': row['report_submitted_at'],
-                    'reviewed_at': row['report_reviewed_at'],
-                    'review_note': row['report_review_note'],
-                  },
-                ),
+                (row) => MapEntry('${row['id'] ?? ''}', <String, dynamic>{
+                  'id': row['report_id'],
+                  'task_id': row['id'],
+                  'status': row['report_status'],
+                  'submitted_at': row['report_submitted_at'],
+                  'reviewed_at': row['report_reviewed_at'],
+                  'review_note': row['report_review_note'],
+                }),
               )
               .where((entry) => entry.key.isNotEmpty),
         );
       _employeeReportDetailsByEmployee.clear();
+      _employeeReportTaskSetKeyByEmployee.clear();
       _employeeApprovedFormCounts.clear();
       _cycleByTask.clear();
       try {
         final links = await client.rpc(
           'list_visible_task_ledger_groups',
-          params: {'p_task_ids': _tasks.map((task) => '${task['id']}').toList()},
+          params: {
+            'p_task_ids': _tasks.map((task) => '${task['id']}').toList(),
+          },
         );
         for (final row in (links as List).whereType<Map>()) {
           final taskId = '${row['task_id'] ?? ''}';
@@ -445,7 +472,8 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   List<Map<String, dynamic>> _deduplicateVisibleTasks(
-      List<Map<String, dynamic>> tasks) {
+    List<Map<String, dynamic>> tasks,
+  ) {
     final byKey = <String, Map<String, dynamic>>{};
     for (final task in tasks) {
       final title = '${task['title'] ?? ''}'.trim().toLowerCase();
@@ -466,11 +494,16 @@ class _TasksScreenState extends State<TasksScreen>
         continue;
       }
       final currentDescription = '${current['description'] ?? ''}';
-      final currentUnified = currentDescription.contains('الجدول الموحد الرسمي:');
-      final incomingUpdated = '${task['updated_at'] ?? task['created_at'] ?? ''}';
-      final currentUpdated = '${current['updated_at'] ?? current['created_at'] ?? ''}';
+      final currentUnified = currentDescription.contains(
+        'الجدول الموحد الرسمي:',
+      );
+      final incomingUpdated =
+          '${task['updated_at'] ?? task['created_at'] ?? ''}';
+      final currentUpdated =
+          '${current['updated_at'] ?? current['created_at'] ?? ''}';
       if ((unified && !currentUnified) ||
-          (unified == currentUnified && incomingUpdated.compareTo(currentUpdated) > 0)) {
+          (unified == currentUnified &&
+              incomingUpdated.compareTo(currentUpdated) > 0)) {
         byKey[key] = task;
       }
     }
@@ -495,12 +528,14 @@ class _TasksScreenState extends State<TasksScreen>
       final permissions = profile['permissions'] is List
           ? (profile['permissions'] as List).map((value) => '$value').toSet()
           : <String>{};
-      final organization = (profile['institutionId'] ??
-              profile['institution_id'] ??
-              profile['organization_id'])
-          ?.toString();
+      final organization =
+          (profile['institutionId'] ??
+                  profile['institution_id'] ??
+                  profile['organization_id'])
+              ?.toString();
       var employees = <Map<String, dynamic>>[];
-      final canFilter = permissions.contains('tasks.manage') ||
+      final canFilter =
+          permissions.contains('tasks.manage') ||
           permissions.contains('tasks.review') ||
           permissions.contains('reports.read_all');
       if (canFilter && organization != null && organization.isNotEmpty) {
@@ -537,7 +572,9 @@ class _TasksScreenState extends State<TasksScreen>
     if (!force && (_cyclesLoading || _approvedCyclesLoaded)) return;
     setState(() => _cyclesLoading = _approvedCycles.isEmpty);
     try {
-      final raw = await Supabase.instance.client.rpc('list_approved_task_cycles');
+      final raw = await Supabase.instance.client.rpc(
+        'list_approved_task_cycles',
+      );
       final rows = raw is List
           ? _deduplicateApprovedCycles(
               raw
@@ -565,10 +602,10 @@ class _TasksScreenState extends State<TasksScreen>
   ) {
     final canonical = <String, Map<String, dynamic>>{};
     for (final cycle in cycles) {
-      final title = '${cycle['title'] ?? ''}'
-          .trim()
-          .toLowerCase()
-          .replaceAll(RegExp(r'\s+'), ' ');
+      final title = '${cycle['title'] ?? ''}'.trim().toLowerCase().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
       final key = [
         '${cycle['organization_id'] ?? ''}',
         '${cycle['employee_user_id'] ?? ''}',
@@ -577,7 +614,9 @@ class _TasksScreenState extends State<TasksScreen>
       ].join('|');
       final current = canonical[key];
       if (current == null ||
-          _approvedCycleSortKey(cycle).compareTo(_approvedCycleSortKey(current)) < 0) {
+          _approvedCycleSortKey(cycle)
+                  .compareTo(_approvedCycleSortKey(current)) <
+              0) {
         canonical[key] = cycle;
       }
     }
@@ -628,14 +667,16 @@ class _TasksScreenState extends State<TasksScreen>
       await Future.wait([_load(), _loadApprovedCycles(force: true)]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم إصدار مهمة اليوم من الدورة المعتمدة')),
+          const SnackBar(
+            content: Text('تم إصدار مهمة اليوم من الدورة المعتمدة'),
+          ),
         );
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر إصدار المهمة الآن: $error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('تعذر إصدار المهمة الآن: $error')));
     }
   }
 
@@ -678,7 +719,8 @@ class _TasksScreenState extends State<TasksScreen>
 
   String _normalizedStatus(Map<String, dynamic> task) {
     final status = '${task['status'] ?? 'pending'}';
-    final normalized = const {
+    final normalized =
+        const {
           'new': 'pending',
           'received': 'pending',
           'on_hold': 'in_progress',
@@ -690,10 +732,7 @@ class _TasksScreenState extends State<TasksScreen>
         }[status] ??
         status;
     if (_view == 'ledger' &&
-        taskShouldDisplayAsLate(
-          task,
-          includeOverdueBeforeRollover: true,
-        ) &&
+        taskShouldDisplayAsLate(task, includeOverdueBeforeRollover: true) &&
         const {'pending', 'in_progress', 'late'}.contains(normalized)) {
       return 'late';
     }
@@ -735,8 +774,10 @@ class _TasksScreenState extends State<TasksScreen>
       if (_view == 'tasks' && _normalizedStatus(task) == 'approved') {
         return false;
       }
-      final text = '${task['title'] ?? ''} ${task['description'] ?? ''}'
-          .toLowerCase();
+      final employeeName = _employeeNameForTask(task).toLowerCase();
+      final text =
+          '${task['title'] ?? ''} ${task['description'] ?? ''} $employeeName'
+              .toLowerCase();
       final priority = _taskPriorityKey(task['priority']);
       return (query.isEmpty || text.contains(query)) &&
           _matchesStatus(task, now) &&
@@ -770,7 +811,11 @@ class _TasksScreenState extends State<TasksScreen>
     if (picked == null || !mounted) return;
     setState(() {
       _employeeReportDateRange = DateTimeRange(
-        start: DateTime(picked.start.year, picked.start.month, picked.start.day),
+        start: DateTime(
+          picked.start.year,
+          picked.start.month,
+          picked.start.day,
+        ),
         end: DateTime(picked.end.year, picked.end.month, picked.end.day),
       );
     });
@@ -812,21 +857,30 @@ class _TasksScreenState extends State<TasksScreen>
                       children: [
                         ListTile(
                           leading: const Icon(Icons.groups_outlined),
-                          title: const Text('كل الموظفين', textAlign: TextAlign.right),
+                          title: const Text(
+                            'كل الموظفين',
+                            textAlign: TextAlign.right,
+                          ),
                           onTap: () => Navigator.of(dialogContext).pop('all'),
                         ),
                         ...filtered.map((employee) {
-                          final name = '${employee['display_name'] ?? 'موظف'}'.trim();
+                          final name = '${employee['display_name'] ?? 'موظف'}'
+                              .trim();
                           return ListTile(
                             leading: const Icon(Icons.person_outline),
                             title: Text(name, textAlign: TextAlign.right),
-                            onTap: () => Navigator.of(dialogContext).pop('${employee['user_id']}'),
+                            onTap: () =>
+                                Navigator.of(dialogContext)
+                                    .pop('${employee['user_id']}'),
                           );
                         }),
                         if (filtered.isEmpty)
                           const Padding(
                             padding: EdgeInsets.all(20),
-                            child: Text('لا يوجد موظف بهذا الاسم.', textAlign: TextAlign.center),
+                            child: Text(
+                              'لا يوجد موظف بهذا الاسم.',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                       ],
                     ),
@@ -867,18 +921,26 @@ class _TasksScreenState extends State<TasksScreen>
           Expanded(
             child: OutlinedButton.icon(
               onPressed: _selectEmployeeReportDateRange,
-              icon: const Icon(Icons.calendar_month_outlined, color: AppColors.navy),
+              icon: const Icon(
+                Icons.calendar_month_outlined,
+                color: AppColors.navy,
+              ),
               label: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  color: AppColors.navy,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: Color(0xFFD8DEE8)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
           ),
@@ -899,14 +961,20 @@ class _TasksScreenState extends State<TasksScreen>
     final value = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('البحث في المهام', textAlign: TextAlign.right),
+        title: Text(
+          _view == 'report_log' ? 'البحث في سجل التقارير' : 'البحث في المهام',
+          textAlign: TextAlign.right,
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
           textDirection: TextDirection.rtl,
           textAlign: TextAlign.right,
           decoration: const InputDecoration(
-            hintText: 'عنوان المهمة أو وصفها أو اسم الموظف',
+            hintText: _view == 'report_log'
+                ? 'اسم الموظف أو عنوان المهمة'
+                : 'عنوان المهمة أو وصفها أو اسم الموظف',
+            textInputAction: TextInputAction.search,
             prefixIcon: Icon(Icons.search),
             border: OutlineInputBorder(),
           ),
@@ -927,8 +995,12 @@ class _TasksScreenState extends State<TasksScreen>
     controller.dispose();
     if (!mounted || value == null) return;
     setState(() {
-      _search = value;
-      _searchController.value = TextEditingValue(text: value);
+      final query = value.trim();
+      _search = query;
+      _searchController.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
     });
   }
 
@@ -937,28 +1009,27 @@ class _TasksScreenState extends State<TasksScreen>
     required String value,
     required List<DropdownMenuItem<String>> items,
     required ValueChanged<String?> onChanged,
-  }) =>
-      DropdownButtonFormField<String>(
-        value: value,
-        isExpanded: true,
-        iconSize: 18,
-        style: const TextStyle(fontSize: 11, color: AppColors.navy),
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: const TextStyle(fontSize: 10, color: AppColors.muted),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
-          isDense: true,
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-          ),
-        ),
-        items: items,
-        onChanged: onChanged,
-      );
+  }) => DropdownButtonFormField<String>(
+    value: value,
+    isExpanded: true,
+    iconSize: 18,
+    style: const TextStyle(fontSize: 11, color: AppColors.navy),
+    decoration: InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(fontSize: 10, color: AppColors.muted),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
+      ),
+    ),
+    items: items,
+    onChanged: onChanged,
+  );
 
   Widget _sectionTab({
     required String value,
@@ -1040,270 +1111,396 @@ class _TasksScreenState extends State<TasksScreen>
                     ? _employeeReportGroups()
                     : <MapEntry<String, List<Map<String, dynamic>>>>[];
                 final headerChildren = <Widget>[
-                    if (_refreshing) const LinearProgressIndicator(minHeight: 2),
-                    if (_showingCachedTasks)
-                      Card(
-                        color: Colors.amber.shade50,
-                        child: const ListTile(
-                          dense: true,
-                          leading: Icon(Icons.cloud_off),
-                          title: Text(
-                            'تُعرض آخر نسخة محفوظة من المهام',
-                            textAlign: TextAlign.right,
-                          ),
-                          subtitle: Text(
-                            'ستتم المزامنة تلقائيًا عند عودة الاتصال.',
-                            textAlign: TextAlign.right,
-                          ),
-                        ),
-                      ),
-                    if (_pendingCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'لديك $_pendingCount طلبات بانتظار المزامنة',
+                  if (_refreshing) const LinearProgressIndicator(minHeight: 2),
+                  if (_showingCachedTasks)
+                    Card(
+                      color: Colors.amber.shade50,
+                      child: const ListTile(
+                        dense: true,
+                        leading: Icon(Icons.cloud_off),
+                        title: Text(
+                          'تُعرض آخر نسخة محفوظة من المهام',
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 12,
-                          ),
+                        ),
+                        subtitle: Text(
+                          'ستتم المزامنة تلقائيًا عند عودة الاتصال.',
+                          textAlign: TextAlign.right,
                         ),
                       ),
-                    if (_failedCount > 0)
-                      Card(
-                        color: Colors.orange.shade50,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                          ),
-                          title: Text(
-                            '$_failedCount عمليات تحتاج مراجعة أو إعادة محاولة',
-                            textAlign: TextAlign.right,
-                          ),
-                          subtitle: const Text(
-                            'تم إيقاف المحاولة التلقائية لخطأ غير متعلق بالشبكة.',
-                            textAlign: TextAlign.right,
-                          ),
-                          trailing: TextButton(
-                            onPressed: _queueBusy
-                                ? null
-                                : () async {
-                                    await OfflineQueue.retryFailed();
-                                    await _flushQueue();
-                                  },
-                            child: const Text('إعادة المحاولة'),
-                          ),
+                    ),
+                  if (_pendingCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'لديك $_pendingCount طلبات بانتظار المزامنة',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
                         ),
                       ),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAFD),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFD7E1EC)),
+                    ),
+                  if (_failedCount > 0)
+                    Card(
+                      color: Colors.orange.shade50,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                        ),
+                        title: Text(
+                          '$_failedCount عمليات تحتاج مراجعة أو إعادة محاولة',
+                          textAlign: TextAlign.right,
+                        ),
+                        subtitle: const Text(
+                          'تم إيقاف المحاولة التلقائية لخطأ غير متعلق بالشبكة.',
+                          textAlign: TextAlign.right,
+                        ),
+                        trailing: TextButton(
+                          onPressed: _queueBusy
+                              ? null
+                              : () async {
+                                  await OfflineQueue.retryFailed();
+                                  await _flushQueue();
+                                },
+                          child: const Text('إعادة المحاولة'),
+                        ),
                       ),
-                      child: Row(
-                        textDirection: TextDirection.rtl,
-                        children: [
-                          if (_canFilterEmployees && _employees.isNotEmpty) ...[
-                            Expanded(
-                              child: InkWell(
-                                onTap: _pickEmployee,
-                                borderRadius: BorderRadius.circular(14),
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'الموظف',
-                                    prefixIcon: Icon(Icons.person_outline, size: 18),
-                                    suffixIcon: Icon(Icons.keyboard_arrow_down, size: 18),
-                                    prefixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 40),
-                                    suffixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 40),
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 10),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(14)),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(14)),
-                                      borderSide: BorderSide(color: Color(0xFFD8DEE8)),
-                                    ),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: Colors.white,
+                    ),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7FAFD),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFD7E1EC)),
+                    ),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        if (_canFilterEmployees && _employees.isNotEmpty) ...[
+                          Expanded(
+                            child: InkWell(
+                              onTap: _pickEmployee,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  labelText: 'الموظف',
+                                  prefixIcon: Icon(
+                                    Icons.person_outline,
+                                    size: 18,
                                   ),
-                                  child: Text(
-                                    _selectedEmployeeLabel(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textDirection: TextDirection.rtl,
-                                    style: const TextStyle(fontSize: 11, color: AppColors.navy),
+                                  suffixIcon: Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 18,
+                                  ),
+                                  prefixIconConstraints: BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 40,
+                                  ),
+                                  suffixIconConstraints: BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 40,
+                                  ),
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(14),
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(14),
+                                    ),
+                                    borderSide: BorderSide(
+                                      color: Color(0xFFD8DEE8),
+                                    ),
+                                  ),
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                ),
+                                child: Text(
+                                  _selectedEmployeeLabel(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textDirection: TextDirection.rtl,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.navy,
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 7),
-                          ],
-                          Expanded(
-                            child: _filterDropdown(
-                              label: 'الحالة',
-                              value: _statusFilter,
-                              items: _view == 'approved_cycles'
-                                  ? const [
-                                      DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      DropdownMenuItem(value: 'in_progress', child: Text('نشطة', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      DropdownMenuItem(value: 'rejected', child: Text('متوقفة', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                    ]
-                                  : _view == 'report_log'
-                                  ? const [
-                                      DropdownMenuItem(value: 'all', child: Text('كل التقارير', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      DropdownMenuItem(value: 'approved', child: Text('معتمدة', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                    ]
-                                  : [
-                                      const DropdownMenuItem(value: 'all', child: Text('كل الحالات', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      ..._statusLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
-                                    ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() => _statusFilterByView[_view] = value);
-                                }
-                              },
                             ),
                           ),
                           const SizedBox(width: 7),
-                          Expanded(
-                            child: _filterDropdown(
-                              label: 'الأولوية',
-                              value: _priorityFilter,
-                              items: [
-                                const DropdownMenuItem(value: 'all', child: Text('كل الأولويات', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                ..._priorityLabels.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis))),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) setState(() => _priorityFilter = value);
-                              },
-                            ),
-                          ),
                         ],
-                      ),
-                    ),
-                    if (_view == 'report_log') _employeeReportDateFilter(),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAFD),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFD7E1EC)),
-                      ),
-                      child: Row(
-                        textDirection: TextDirection.rtl,
-                        children: [
-                          _sectionTab(value: 'tasks', label: 'المهام الحالية'),
-                          _sectionTab(value: 'ledger', label: 'سجل المهام'),
-                          if (_canFilterEmployees)
-                            _sectionTab(
-                              value: 'report_log',
-                              label: 'سجل التقارير',
-                            ),
-                          if (_canFilterEmployees)
-                            _sectionTab(
-                              value: 'approved_cycles',
-                              label: 'المهام المعتمدة',
-                              loadCycles: true,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: _view == 'report_log'
-                          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
-                          : EdgeInsets.zero,
-                      decoration: _view == 'report_log'
-                          ? BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFD8E4E0)),
-                            )
-                          : null,
-                      child: Row(
-                        textDirection: TextDirection.rtl,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (_view != 'report_log') ...[
-                            const Icon(Icons.view_list_outlined, size: 18, color: AppColors.navy),
-                            const SizedBox(width: 5),
-                          ],
-                          if (_view != 'report_log')
-                            Expanded(
-                              child: Text(
-                                'المعروض ${visibleTasks.length} من ${_tasks.length}',
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          IconButton(
-                            tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(_search.isEmpty ? Icons.search : Icons.search_off, size: 21),
-                            onPressed: _search.isEmpty
-                                ? _openTaskSearch
-                                : () => setState(() {
-                                      _search = '';
-                                      _searchController.clear();
-                                    }),
-                          ),
-                          IconButton(
-                            tooltip: _view == 'report_log' ? 'تحديث سجل التقارير' : 'تحديث المهام',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.refresh, size: 21),
-                            onPressed: () async {
-                              if (_view == 'approved_cycles') {
-                                await Future.wait([_load(), _loadApprovedCycles(force: true)]);
-                              } else {
-                                await _load();
+                        Expanded(
+                          child: _filterDropdown(
+                            label: 'الحالة',
+                            value: _statusFilter,
+                            items: _view == 'approved_cycles'
+                                ? const [
+                                    DropdownMenuItem(
+                                      value: 'all',
+                                      child: Text(
+                                        'كل الحالات',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'in_progress',
+                                      child: Text(
+                                        'نشطة',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'rejected',
+                                      child: Text(
+                                        'متوقفة',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ]
+                                : _view == 'report_log'
+                                ? const [
+                                    DropdownMenuItem(
+                                      value: 'all',
+                                      child: Text(
+                                        'كل التقارير',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'approved',
+                                      child: Text(
+                                        'معتمدة',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ]
+                                : [
+                                    const DropdownMenuItem(
+                                      value: 'all',
+                                      child: Text(
+                                        'كل الحالات',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    ..._statusLabels.entries.map(
+                                      (entry) => DropdownMenuItem(
+                                        value: entry.key,
+                                        child: Text(
+                                          entry.value,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(
+                                  () => _statusFilterByView[_view] = value,
+                                );
                               }
                             },
                           ),
-                          IconButton(
-                            tooltip: 'إعادة تعيين الفلاتر',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.restart_alt, size: 21),
-                            onPressed: _resetFilters,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: _filterDropdown(
+                            label: 'الأولوية',
+                            value: _priorityFilter,
+                            items: [
+                              const DropdownMenuItem(
+                                value: 'all',
+                                child: Text(
+                                  'كل الأولويات',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ..._priorityLabels.entries.map(
+                                (entry) => DropdownMenuItem(
+                                  value: entry.key,
+                                  child: Text(
+                                    entry.value,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null)
+                                setState(() => _priorityFilter = value);
+                            },
                           ),
-                          if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
-                            const SizedBox(width: 4),
-                            IconButton(
-                              tooltip: 'تصدير PDF',
-                              onPressed: () => _exportCurrentTasksPdf(visibleTasks),
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(
-                                Icons.picture_as_pdf_outlined,
-                                color: Color(0xFFC51F4B),
-                                size: 22,
-                              ),
-                            ),
-                          ],
-                          if (_view == 'tasks' && _canEditOfficialTasks) ...[
-                            const SizedBox(width: 6),
-                            IconButton(
-                              tooltip: 'إضافة مهمة',
-                              onPressed: _addOfficialTask,
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(
-                                Icons.add,
-                                color: Color(0xFF087E82),
-                                size: 24,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-
-];
+                  ),
+                  if (_view == 'report_log') _employeeReportDateFilter(),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7FAFD),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFD7E1EC)),
+                    ),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        _sectionTab(value: 'tasks', label: 'المهام الحالية'),
+                        _sectionTab(value: 'ledger', label: 'سجل المهام'),
+                        if (_canFilterEmployees)
+                          _sectionTab(
+                            value: 'report_log',
+                            label: 'سجل التقارير',
+                          ),
+                        if (_canFilterEmployees)
+                          _sectionTab(
+                            value: 'approved_cycles',
+                            label: 'المهام المعتمدة',
+                            loadCycles: true,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: _view == 'report_log'
+                        ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
+                        : EdgeInsets.zero,
+                    decoration: _view == 'report_log'
+                        ? BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFD8E4E0)),
+                          )
+                        : null,
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (_view != 'report_log') ...[
+                          const Icon(
+                            Icons.view_list_outlined,
+                            size: 18,
+                            color: AppColors.navy,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        if (_view != 'report_log')
+                          Expanded(
+                            child: Text(
+                              'المعروض ${visibleTasks.length} من ${_tasks.length}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: _search.isEmpty ? 'بحث' : 'مسح البحث',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            _search.isEmpty ? Icons.search : Icons.search_off,
+                            size: 21,
+                          ),
+                          onPressed: _search.isEmpty
+                              ? _openTaskSearch
+                              : () => setState(() {
+                                  _search = '';
+                                  _searchController.clear();
+                                }),
+                        ),
+                        IconButton(
+                          tooltip: _view == 'report_log'
+                              ? 'تحديث سجل التقارير'
+                              : 'تحديث المهام',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.refresh, size: 21),
+                          onPressed: () async {
+                            if (_view == 'approved_cycles') {
+                              await Future.wait([
+                                _load(),
+                                _loadApprovedCycles(force: true),
+                              ]);
+                            } else {
+                              await _load();
+                            }
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'إعادة تعيين الفلاتر',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.restart_alt, size: 21),
+                          onPressed: _resetFilters,
+                        ),
+                        if (_view == 'report_log' &&
+                            reportGroups.isNotEmpty) ...[
+                          IconButton(
+                            tooltip: 'طباعة سجل التقارير',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () =>
+                                _openEmployeeReportLogPdf(preview: true),
+                            icon: const Icon(Icons.print_outlined, size: 21),
+                          ),
+                          IconButton(
+                            tooltip: 'مشاركة سجل التقارير',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () =>
+                                _openEmployeeReportLogPdf(preview: false),
+                            icon: const Icon(Icons.share_outlined, size: 21),
+                          ),
+                        ],
+                        if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'تصدير PDF',
+                            onPressed: () =>
+                                _exportCurrentTasksPdf(visibleTasks),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              color: Color(0xFFC51F4B),
+                              size: 22,
+                            ),
+                          ),
+                        ],
+                        if (_view == 'tasks' && _canEditOfficialTasks) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: 'إضافة مهمة',
+                            onPressed: _addOfficialTask,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.add,
+                              color: Color(0xFF087E82),
+                              size: 24,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ];
                 if (_view == 'ledger') {
                   return CustomScrollView(
                     key: const PageStorageKey<String>('tasks-ledger'),
@@ -1323,7 +1520,9 @@ class _TasksScreenState extends State<TasksScreen>
                         const SliverToBoxAdapter(
                           child: Padding(
                             padding: EdgeInsets.only(top: 72),
-                            child: Center(child: Text('لا توجد مهام متاحة حاليًا')),
+                            child: Center(
+                              child: Text('لا توجد مهام متاحة حاليًا'),
+                            ),
                           ),
                         )
                       else if (visibleTasks.isEmpty)
@@ -1332,7 +1531,11 @@ class _TasksScreenState extends State<TasksScreen>
                             padding: const EdgeInsets.only(top: 44),
                             child: Column(
                               children: [
-                                const Icon(Icons.filter_alt_off, size: 34, color: AppColors.muted),
+                                const Icon(
+                                  Icons.filter_alt_off,
+                                  size: 34,
+                                  color: AppColors.muted,
+                                ),
                                 const SizedBox(height: 8),
                                 const Text(
                                   'لا توجد مهام تطابق البحث والمرشحات',
@@ -1370,7 +1573,9 @@ class _TasksScreenState extends State<TasksScreen>
                           child: Padding(
                             padding: EdgeInsets.only(top: 72),
                             child: Center(
-                              child: Text('لا توجد تقارير موظفين معتمدة حاليًا'),
+                              child: Text(
+                                'لا توجد تقارير موظفين معتمدة حاليًا',
+                              ),
                             ),
                           ),
                         ),
@@ -1413,7 +1618,7 @@ class _TasksScreenState extends State<TasksScreen>
                             ),
                           ],
                         ),
-                      )
+                      ),
                   ],
                 );
               },
@@ -1433,25 +1638,23 @@ class _TasksScreenState extends State<TasksScreen>
     double horizontalPadding = 5,
     double verticalPadding = 5,
   }) => pw.Padding(
-        padding: pw.EdgeInsets.symmetric(
-          horizontal: horizontalPadding,
-          vertical: verticalPadding,
-        ),
-        child: pw.Text(
-          reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
-          textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(
-            font: font,
-            fontSize: fontSize,
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-          ),
-        ),
-      );
+    padding: pw.EdgeInsets.symmetric(
+      horizontal: horizontalPadding,
+      vertical: verticalPadding,
+    ),
+    child: pw.Text(
+      reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(
+        font: font,
+        fontSize: fontSize,
+        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
 
-  List<Map<String, dynamic>> _tasksPdfRows(
-    List<Map<String, dynamic>> tasks,
-  ) {
+  List<Map<String, dynamic>> _tasksPdfRows(List<Map<String, dynamic>> tasks) {
     final rows = <Map<String, dynamic>>[];
     final rowPattern = RegExp(
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
@@ -1461,11 +1664,15 @@ class _TasksScreenState extends State<TasksScreen>
       final description = '${task['description'] ?? ''}';
       final matches = rowPattern.allMatches(description).toList();
       if (matches.isEmpty) {
-        final timeLine = description.split('\n').firstWhere(
+        final timeLine = description
+            .split('\n')
+            .firstWhere(
               (line) => line.startsWith('الوقت المحدد:'),
               orElse: () => 'الوقت المحدد: —',
             );
-        final outputLine = description.split('\n').firstWhere(
+        final outputLine = description
+            .split('\n')
+            .firstWhere(
               (line) => line.startsWith('المخرج المطلوب:'),
               orElse: () => 'المخرج المطلوب: —',
             );
@@ -1502,21 +1709,24 @@ class _TasksScreenState extends State<TasksScreen>
     for (final task in tasks) {
       final description = '${task['description'] ?? ''}';
       for (final label in const ['التوصيات الإدارية']) {
-        final line = description.split('\n').firstWhere(
-              (item) => item.startsWith('$label:'),
-              orElse: () => '',
-            );
-        final value = line.isEmpty ? '' : line.substring(label.length + 1).trim();
+        final line = description
+            .split('\n')
+            .firstWhere((item) => item.startsWith('$label:'), orElse: () => '');
+        final value = line.isEmpty
+            ? ''
+            : line.substring(label.length + 1).trim();
         if (value.isNotEmpty && value != '—' && !candidates.contains(value)) {
           candidates.add(value);
         }
       }
     }
     return candidates
-        .expand((value) => value
-            .split(RegExp(r'\r?\n'))
-            .map((item) => item.trim())
-            .where((item) => item.isNotEmpty))
+        .expand(
+          (value) => value
+              .split(RegExp(r'\r?\n'))
+              .map((item) => item.trim())
+              .where((item) => item.isNotEmpty),
+        )
         .toSet()
         .toList();
   }
@@ -1536,11 +1746,15 @@ class _TasksScreenState extends State<TasksScreen>
       for (final task in tasks) {
         final description = '${task['description'] ?? ''}';
         for (final label in field.$2) {
-          final line = description.split('\n').firstWhere(
+          final line = description
+              .split('\n')
+              .firstWhere(
                 (item) => item.startsWith('$label:'),
                 orElse: () => '',
               );
-          final value = line.isEmpty ? '' : line.substring(label.length + 1).trim();
+          final value = line.isEmpty
+              ? ''
+              : line.substring(label.length + 1).trim();
           if (value.isNotEmpty && value != '—' && !values.contains(value)) {
             values.add(value);
           }
@@ -1582,9 +1796,9 @@ class _TasksScreenState extends State<TasksScreen>
                     ],
                   ),
                   ...values.map(
-                    (value) => pw.TableRow(children: [
-                      _tasksPdfCell(value, font: naskhFont),
-                    ]),
+                    (value) => pw.TableRow(
+                      children: [_tasksPdfCell(value, font: naskhFont)],
+                    ),
                   ),
                 ],
               ),
@@ -1592,6 +1806,7 @@ class _TasksScreenState extends State<TasksScreen>
           ],
         );
       }
+
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -1599,7 +1814,9 @@ class _TasksScreenState extends State<TasksScreen>
           build: (_) => [
             reportTheme.header(
               'كشف المهام الحالية',
-              employee: employee.isEmpty || employee == 'كل الموظفين' ? null : employee,
+              employee: employee.isEmpty || employee == 'كل الموظفين'
+                  ? null
+                  : employee,
             ),
             pw.Container(
               width: double.infinity,
@@ -1633,12 +1850,25 @@ class _TasksScreenState extends State<TasksScreen>
                       _tasksPdfCell('الوقت', bold: true, font: naskhFont),
                     ],
                   ),
-                  ...rows.map((row) => pw.TableRow(children: [
-                        _tasksPdfCell('${row['status'] ?? 'جديدة'}', font: naskhFont),
-                        _tasksPdfCell('${row['output'] ?? '—'}', font: naskhFont),
-                        _tasksPdfCell('${row['title'] ?? '—'}', font: naskhFont),
+                  ...rows.map(
+                    (row) => pw.TableRow(
+                      children: [
+                        _tasksPdfCell(
+                          '${row['status'] ?? 'جديدة'}',
+                          font: naskhFont,
+                        ),
+                        _tasksPdfCell(
+                          '${row['output'] ?? '—'}',
+                          font: naskhFont,
+                        ),
+                        _tasksPdfCell(
+                          '${row['title'] ?? '—'}',
+                          font: naskhFont,
+                        ),
                         _tasksPdfCell('${row['time'] ?? '—'}', font: naskhFont),
-                      ])),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1651,7 +1881,10 @@ class _TasksScreenState extends State<TasksScreen>
           footer: (context) => reportTheme.footer(context),
         ),
       );
-      await Printing.sharePdf(bytes: await document.save(), filename: _tasksPdfFileName());
+      await Printing.sharePdf(
+        bytes: await document.save(),
+        filename: _tasksPdfFileName(),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1678,9 +1911,10 @@ class _TasksScreenState extends State<TasksScreen>
     String? priority,
   }) async {
     final taskId = '${task['id'] ?? ''}'.trim();
-    final organizationId =
-        '${task['organization_id'] ?? _organizationId ?? ''}'.trim();
-    if (!_canEditOfficialTasks || taskId.isEmpty || organizationId.isEmpty) return;
+    final organizationId = '${task['organization_id'] ?? _organizationId ?? ''}'
+        .trim();
+    if (!_canEditOfficialTasks || taskId.isEmpty || organizationId.isEmpty)
+      return;
     try {
       await Supabase.instance.client.rpc(
         'admin_manage_rolled_unified_task',
@@ -1714,12 +1948,14 @@ class _TasksScreenState extends State<TasksScreen>
       task,
       action: 'issue_now',
       dueAt: DateTime.now().toUtc().toIso8601String(),
-      successMessage: 'تم تحديث موعد المهمة نفسها إلى الآن دون إصدار نسخة جديدة.',
+      successMessage:
+          'تم تحديث موعد المهمة نفسها إلى الآن دون إصدار نسخة جديدة.',
     );
   }
 
   Future<void> _customizeRolledUnifiedTask(Map<String, dynamic> task) async {
-    var dueAt = DateTime.tryParse('${task['due_at'] ?? ''}')?.toLocal() ??
+    var dueAt =
+        DateTime.tryParse('${task['due_at'] ?? ''}')?.toLocal() ??
         DateTime.now();
     var priority = _taskPriorityKey(task['priority']);
     final result = await showDialog<Map<String, dynamic>>(
@@ -1812,9 +2048,7 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Future<void> _toggleRolledUnifiedTaskPause(
-    Map<String, dynamic> task,
-  ) async {
+  Future<void> _toggleRolledUnifiedTaskPause(Map<String, dynamic> task) async {
     final paused = '${task['status'] ?? ''}' == 'on_hold';
     await _manageRolledUnifiedTask(
       task,
@@ -1836,16 +2070,18 @@ class _TasksScreenState extends State<TasksScreen>
     final statusColor = late
         ? const Color(0xFFB3261E)
         : paused
-            ? AppColors.muted
-            : AppColors.green;
+        ? AppColors.muted
+        : AppColors.green;
     final statusBackground = late
         ? const Color(0xFFFFE9E7)
         : paused
-            ? const Color(0xFFEFF1F4)
-            : const Color(0xFFE8F5EE);
+        ? const Color(0xFFEFF1F4)
+        : const Color(0xFFE8F5EE);
     final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
     const issueCount = '1';
-    final lastIssued = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
+    final lastIssued = _formatLedgerDate(
+      task['assigned_at'] ?? task['created_at'],
+    );
     final nextAvailable = _formatLedgerDate(task['due_at']);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1873,7 +2109,10 @@ class _TasksScreenState extends State<TasksScreen>
                   textDirection: TextDirection.rtl,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: statusBackground,
                         borderRadius: BorderRadius.circular(18),
@@ -1885,8 +2124,8 @@ class _TasksScreenState extends State<TasksScreen>
                             late
                                 ? Icons.schedule_outlined
                                 : paused
-                                    ? Icons.pause_circle_outline
-                                    : Icons.task_alt,
+                                ? Icons.pause_circle_outline
+                                : Icons.task_alt,
                             size: 14,
                             color: statusColor,
                           ),
@@ -1909,7 +2148,10 @@ class _TasksScreenState extends State<TasksScreen>
                         textAlign: TextAlign.center,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          height: 1.25,
+                        ),
                       ),
                     ),
                   ],
@@ -1932,7 +2174,11 @@ class _TasksScreenState extends State<TasksScreen>
                         textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.25),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
                       ),
                       Text(
                         'الأخير: $lastIssued',
@@ -1969,36 +2215,57 @@ class _TasksScreenState extends State<TasksScreen>
                   textDirection: TextDirection.rtl,
                   children: [
                     IconButton(
-                      tooltip: active ? 'إصدار الآن على المهمة نفسها' : 'المهمة متوقفة مؤقتًا',
+                      tooltip: active
+                          ? 'إصدار الآن على المهمة نفسها'
+                          : 'المهمة متوقفة مؤقتًا',
                       onPressed: canManage && active
                           ? () => _issueRolledUnifiedTaskNow(task)
                           : null,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 42,
+                        height: 44,
+                      ),
                       icon: Icon(
                         Icons.add_task,
                         size: 30,
-                        color: active && canManage ? AppColors.navy : AppColors.muted,
+                        color: active && canManage
+                            ? AppColors.navy
+                            : AppColors.muted,
                       ),
                     ),
                     IconButton(
-                      tooltip: active ? 'تخصيص المهمة نفسها' : 'استأنف المهمة لتخصيصها',
+                      tooltip: active
+                          ? 'تخصيص المهمة نفسها'
+                          : 'استأنف المهمة لتخصيصها',
                       onPressed: canManage && active
                           ? () => _customizeRolledUnifiedTask(task)
                           : null,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 42,
+                        height: 44,
+                      ),
                       icon: Icon(
                         Icons.edit_note,
                         size: 31,
-                        color: active && canManage ? AppColors.navy : AppColors.muted,
+                        color: active && canManage
+                            ? AppColors.navy
+                            : AppColors.muted,
                       ),
                     ),
                     IconButton(
-                      tooltip: paused ? 'استئناف المهمة' : 'إيقاف المهمة مؤقتًا',
-                      onPressed: canManage ? () => _toggleRolledUnifiedTaskPause(task) : null,
+                      tooltip: paused
+                          ? 'استئناف المهمة'
+                          : 'إيقاف المهمة مؤقتًا',
+                      onPressed: canManage
+                          ? () => _toggleRolledUnifiedTaskPause(task)
+                          : null,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 42,
+                        height: 44,
+                      ),
                       icon: Icon(
                         paused ? Icons.play_arrow : Icons.pause,
                         size: 30,
@@ -2009,7 +2276,10 @@ class _TasksScreenState extends State<TasksScreen>
                       tooltip: 'عدد الإصدارات: $issueCount',
                       onPressed: null,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 42, height: 44),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 42,
+                        height: 44,
+                      ),
                       icon: Container(
                         width: 36,
                         height: 36,
@@ -2062,12 +2332,13 @@ class _TasksScreenState extends State<TasksScreen>
         .map((entry) => '${entry.key}: ${entry.value}')
         .join(' · ');
     final hasLate = statusCounts.containsKey('متأخرة');
-    final allPaused = statusCounts.length == 1 && statusCounts.containsKey('متوقفة');
+    final allPaused =
+        statusCounts.length == 1 && statusCounts.containsKey('متوقفة');
     final groupStatusColor = hasLate
         ? const Color(0xFFB3261E)
         : allPaused
-            ? AppColors.muted
-            : AppColors.green;
+        ? AppColors.muted
+        : AppColors.green;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       color: Colors.white,
@@ -2093,7 +2364,10 @@ class _TasksScreenState extends State<TasksScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF4F5F8),
                       borderRadius: BorderRadius.circular(14),
@@ -2102,17 +2376,24 @@ class _TasksScreenState extends State<TasksScreen>
                       textDirection: TextDirection.rtl,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: hasLate
                                 ? const Color(0xFFFFE9E7)
                                 : allPaused
-                                    ? const Color(0xFFEFF1F4)
-                                    : const Color(0xFFE8F5EE),
+                                ? const Color(0xFFEFF1F4)
+                                : const Color(0xFFE8F5EE),
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: Text(
-                            hasLate ? 'متأخرة' : allPaused ? 'متوقفة' : 'جديدة',
+                            hasLate
+                                ? 'متأخرة'
+                                : allPaused
+                                ? 'متوقفة'
+                                : 'جديدة',
                             style: TextStyle(
                               color: groupStatusColor,
                               fontSize: 10,
@@ -2144,7 +2425,10 @@ class _TasksScreenState extends State<TasksScreen>
                     textAlign: TextAlign.right,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   Text(
                     'الحالات: $statusSummary',
@@ -2176,10 +2460,7 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Widget _rolledUnifiedTaskGroupMember(
-    int index,
-    Map<String, dynamic> task,
-  ) {
+  Widget _rolledUnifiedTaskGroupMember(int index, Map<String, dynamic> task) {
     final taskId = '${task['id'] ?? ''}';
     final rawStatus = '${task['status'] ?? ''}';
     final paused = rawStatus == 'on_hold';
@@ -2188,8 +2469,8 @@ class _TasksScreenState extends State<TasksScreen>
     final statusColor = rawStatus == 'late'
         ? const Color(0xFFB3261E)
         : paused
-            ? AppColors.muted
-            : AppColors.green;
+        ? AppColors.muted
+        : AppColors.green;
     final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
     final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
     final dueAt = _formatLedgerDate(task['due_at']);
@@ -2228,7 +2509,9 @@ class _TasksScreenState extends State<TasksScreen>
             children: [
               Expanded(
                 child: TextButton.icon(
-                  onPressed: taskId.isEmpty ? null : () => _openLedgerDetails(taskId),
+                  onPressed: taskId.isEmpty
+                      ? null
+                      : () => _openLedgerDetails(taskId),
                   icon: const Icon(Icons.open_in_new, size: 16),
                   label: const Text('عرض المهمة'),
                 ),
@@ -2239,24 +2522,46 @@ class _TasksScreenState extends State<TasksScreen>
                     ? () => _issueRolledUnifiedTaskNow(task)
                     : null,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
-                icon: Icon(Icons.add_task, color: active ? AppColors.navy : AppColors.muted),
+                constraints: const BoxConstraints.tightFor(
+                  width: 38,
+                  height: 40,
+                ),
+                icon: Icon(
+                  Icons.add_task,
+                  color: active ? AppColors.navy : AppColors.muted,
+                ),
               ),
               IconButton(
-                tooltip: active ? 'تخصيص المهمة نفسها' : 'استأنف المهمة لتخصيصها',
+                tooltip: active
+                    ? 'تخصيص المهمة نفسها'
+                    : 'استأنف المهمة لتخصيصها',
                 onPressed: canManage && active
                     ? () => _customizeRolledUnifiedTask(task)
                     : null,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
-                icon: Icon(Icons.edit_note, color: active ? AppColors.navy : AppColors.muted),
+                constraints: const BoxConstraints.tightFor(
+                  width: 38,
+                  height: 40,
+                ),
+                icon: Icon(
+                  Icons.edit_note,
+                  color: active ? AppColors.navy : AppColors.muted,
+                ),
               ),
               IconButton(
                 tooltip: paused ? 'استئناف المهمة' : 'إيقاف المهمة مؤقتًا',
-                onPressed: canManage ? () => _toggleRolledUnifiedTaskPause(task) : null,
+                onPressed: canManage
+                    ? () => _toggleRolledUnifiedTaskPause(task)
+                    : null,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
-                icon: Icon(paused ? Icons.play_arrow : Icons.pause, color: paused ? AppColors.green : AppColors.navy),
+                constraints: const BoxConstraints.tightFor(
+                  width: 38,
+                  height: 40,
+                ),
+                icon: Icon(
+                  paused ? Icons.play_arrow : Icons.pause,
+                  color: paused ? AppColors.green : AppColors.navy,
+                ),
               ),
             ],
           ),
@@ -2267,23 +2572,25 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _approvedCyclesCard() {
     final query = _search.trim().toLowerCase();
-    final rolledTasks = _tasks.where((task) {
-      if (_isUnifiedGroupReportTask(task)) return false;
-      if (!taskIsOpenRolledUnifiedScheduleDispatch(task)) return false;
-      final employeeId = '${task['assigned_to'] ?? ''}';
-      final employee = _employeeNameForTask(task);
-      final title = '${task['title'] ?? ''}';
-      final description = '${task['description'] ?? ''}';
-      final priority = _taskPriorityKey(task['priority']);
-      final statusMatches = _statusFilter == 'all' || _statusFilter == 'in_progress';
-      final searchable = '$title $description $employee'.toLowerCase();
-      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
-          (_priorityFilter == 'all' || priority == _priorityFilter) &&
-          (query.isEmpty || searchable.contains(query)) &&
-          statusMatches;
-    }).toList()
-      ..sort((a, b) =>
-          '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'));
+    final rolledTasks =
+        _tasks.where((task) {
+          if (_isUnifiedGroupReportTask(task)) return false;
+          if (!taskIsOpenRolledUnifiedScheduleDispatch(task)) return false;
+          final employeeId = '${task['assigned_to'] ?? ''}';
+          final employee = _employeeNameForTask(task);
+          final title = '${task['title'] ?? ''}';
+          final description = '${task['description'] ?? ''}';
+          final priority = _taskPriorityKey(task['priority']);
+          final statusMatches =
+              _statusFilter == 'all' || _statusFilter == 'in_progress';
+          final searchable = '$title $description $employee'.toLowerCase();
+          return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+              (_priorityFilter == 'all' || priority == _priorityFilter) &&
+              (query.isEmpty || searchable.contains(query)) &&
+              statusMatches;
+        }).toList()..sort(
+          (a, b) => '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'),
+        );
     final rolledBuckets = groupTaskLedgerEntries(
       rolledTasks,
       const {},
@@ -2335,171 +2642,229 @@ class _TasksScreenState extends State<TasksScreen>
     }
     return Column(
       children: [
-        ...rolledBuckets.map((bucket) => bucket.groupId == null
-            ? _rolledUnifiedTaskCard(bucket.tasks.single)
-            : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks)),
+        ...rolledBuckets.map(
+          (bucket) => bucket.groupId == null
+              ? _rolledUnifiedTaskCard(bucket.tasks.single)
+              : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks),
+        ),
         ...cycles.map((cycle) {
-        final active = cycle['active'] == true;
-        final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
-        final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
-        final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
-        final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
-        final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
-        final count = '${cycle['issued_count'] ?? 0}';
-        return Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFFDCE2E8)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF4F5F8),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    textDirection: TextDirection.rtl,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5EE),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: const Text(
-                          'معتمدة',
-                          style: TextStyle(
-                            color: AppColors.green,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w900, height: 1.25),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 7),
-                  child: Divider(height: 1),
-                ),
-                Row(
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'الموظف: $employee',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.25),
-                          ),
-                          Text(
-                            'الفرع: $branch',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10, height: 1.25),
-                          ),
-                          Text(
-                            'الأخير: $last',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10, height: 1.25),
-                          ),
-                          Text(
-                            'القادم: $next',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10, height: 1.25),
-                          ),
-                        ],
-                      ),
+          final active = cycle['active'] == true;
+          final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
+          final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
+          final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
+          final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
+          final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
+          final count = '${cycle['issued_count'] ?? 0}';
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            color: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Color(0xFFDCE2E8)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
                     ),
-                    const SizedBox(width: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF4F5F8),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
                       textDirection: TextDirection.rtl,
                       children: [
-                        IconButton(
-                          tooltip: active ? 'إصدار مهمة الآن' : 'الدورة متوقفة',
-                          onPressed: active ? () => _issueApprovedCycleNow(cycle) : null,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: Icon(Icons.add_task, size: 30, color: active ? AppColors.navy : AppColors.muted),
-                        ),
-                        IconButton(
-                          tooltip: 'تخصيص الإصدار القادم',
-                          onPressed: active ? () => _openApprovedCycleEditor(cycle) : null,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: Icon(Icons.edit_note, size: 31, color: active ? AppColors.navy : AppColors.muted),
-                        ),
-                        IconButton(
-                          tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
-                          onPressed: () => _toggleApprovedCycle(cycle),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: Icon(active ? Icons.pause : Icons.play_arrow, size: 30, color: active ? AppColors.navy : AppColors.green),
-                        ),
-                        IconButton(
-                          tooltip: 'عدد الإصدارات: $count',
-                          onPressed: null,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 42, height: 44),
-                          icon: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: active ? Colors.green : AppColors.muted,
-                                width: 1.2,
-                              ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5EE),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Text(
+                            'معتمدة',
+                            style: TextStyle(
+                              color: AppColors.green,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
                             ),
-                            child: Text(
-                              count,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: active ? Colors.green : AppColors.muted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                height: 1,
-                              ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              height: 1.25,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 7),
+                    child: Divider(height: 1),
+                  ),
+                  Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'الموظف: $employee',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                              ),
+                            ),
+                            Text(
+                              'الفرع: $branch',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                height: 1.25,
+                              ),
+                            ),
+                            Text(
+                              'الأخير: $last',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                height: 1.25,
+                              ),
+                            ),
+                            Text(
+                              'القادم: $next',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                height: 1.25,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          IconButton(
+                            tooltip: active
+                                ? 'إصدار مهمة الآن'
+                                : 'الدورة متوقفة',
+                            onPressed: active
+                                ? () => _issueApprovedCycleNow(cycle)
+                                : null,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 42,
+                              height: 44,
+                            ),
+                            icon: Icon(
+                              Icons.add_task,
+                              size: 30,
+                              color: active ? AppColors.navy : AppColors.muted,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تخصيص الإصدار القادم',
+                            onPressed: active
+                                ? () => _openApprovedCycleEditor(cycle)
+                                : null,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 42,
+                              height: 44,
+                            ),
+                            icon: Icon(
+                              Icons.edit_note,
+                              size: 31,
+                              color: active ? AppColors.navy : AppColors.muted,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
+                            onPressed: () => _toggleApprovedCycle(cycle),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 42,
+                              height: 44,
+                            ),
+                            icon: Icon(
+                              active ? Icons.pause : Icons.play_arrow,
+                              size: 30,
+                              color: active ? AppColors.navy : AppColors.green,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'عدد الإصدارات: $count',
+                            onPressed: null,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 42,
+                              height: 44,
+                            ),
+                            icon: Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: active
+                                      ? Colors.green
+                                      : AppColors.muted,
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Text(
+                                count,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: active
+                                      ? Colors.green
+                                      : AppColors.muted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
+          );
         }),
       ],
     );
@@ -2511,23 +2876,22 @@ class _TasksScreenState extends State<TasksScreen>
     Color? background,
     bool singleLine = false,
     int? maxLines,
-  }) =>
-      Container(
-        color: background,
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        alignment: Alignment.centerRight,
-        child: Text(
-          text.trim().isEmpty ? '—' : text,
-          textAlign: TextAlign.right,
-          softWrap: !singleLine,
-          maxLines: singleLine ? 1 : maxLines,
-          overflow: singleLine || maxLines != null
-              ? TextOverflow.ellipsis
-              : TextOverflow.clip,
-          style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.normal),
-        ),
-      );
+  }) => Container(
+    color: background,
+    constraints: const BoxConstraints(minHeight: 48),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+    alignment: Alignment.centerRight,
+    child: Text(
+      text.trim().isEmpty ? '—' : text,
+      textAlign: TextAlign.right,
+      softWrap: !singleLine,
+      maxLines: singleLine ? 1 : maxLines,
+      overflow: singleLine || maxLines != null
+          ? TextOverflow.ellipsis
+          : TextOverflow.clip,
+      style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.normal),
+    ),
+  );
 
   String _cleanOfficialOutput(String title, String output) {
     final cleanTitle = title.trim();
@@ -2538,11 +2902,31 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _officialStatusChip(String statusKey, String label) {
     final style = switch (statusKey) {
-      'in_progress' => (Icons.autorenew, const Color(0xff9a6700), const Color(0xfffff4cc)),
-      'submitted' => (Icons.fact_check_outlined, const Color(0xff1565c0), const Color(0xffe5f0ff)),
-      'approved' => (Icons.verified_outlined, const Color(0xff137333), const Color(0xffe5f5e9)),
-      'rejected' => (Icons.replay_outlined, const Color(0xffb3261e), const Color(0xffffe9e7)),
-      'late' => (Icons.schedule_outlined, const Color(0xffb3261e), const Color(0xffffe9e7)),
+      'in_progress' => (
+        Icons.autorenew,
+        const Color(0xff9a6700),
+        const Color(0xfffff4cc),
+      ),
+      'submitted' => (
+        Icons.fact_check_outlined,
+        const Color(0xff1565c0),
+        const Color(0xffe5f0ff),
+      ),
+      'approved' => (
+        Icons.verified_outlined,
+        const Color(0xff137333),
+        const Color(0xffe5f5e9),
+      ),
+      'rejected' => (
+        Icons.replay_outlined,
+        const Color(0xffb3261e),
+        const Color(0xffffe9e7),
+      ),
+      'late' => (
+        Icons.schedule_outlined,
+        const Color(0xffb3261e),
+        const Color(0xffffe9e7),
+      ),
       _ => (Icons.fiber_new_outlined, AppColors.navy, const Color(0xffeaf1f8)),
     };
     return Container(
@@ -2564,7 +2948,11 @@ class _TasksScreenState extends State<TasksScreen>
               textAlign: TextAlign.right,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: style.$2, fontSize: 11, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: style.$2,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -2578,14 +2966,17 @@ class _TasksScreenState extends State<TasksScreen>
     required String title,
     required String output,
   }) {
-    final row = 'صف الجدول: ${time.trim()} | ${title.trim()} | ${output.trim()}';
+    final row =
+        'صف الجدول: ${time.trim()} | ${title.trim()} | ${output.trim()}';
     final rowPattern = RegExp(r'^صف الجدول:\s*.*$', multiLine: true);
     if (rowPattern.hasMatch(description)) {
       return description.replaceFirst(rowPattern, row);
     }
     final lines = description.split('\n').map((line) {
-      if (line.startsWith('الوقت المحدد:')) return 'الوقت المحدد: ${time.trim()}';
-      if (line.startsWith('المخرج المطلوب:')) return 'المخرج المطلوب: ${output.trim()}';
+      if (line.startsWith('الوقت المحدد:'))
+        return 'الوقت المحدد: ${time.trim()}';
+      if (line.startsWith('المخرج المطلوب:'))
+        return 'المخرج المطلوب: ${output.trim()}';
       return line;
     }).toList();
     return lines.join('\n');
@@ -2594,8 +2985,12 @@ class _TasksScreenState extends State<TasksScreen>
   Future<Map<String, String>?> _editOfficialRowDialog(
     Map<String, dynamic> row,
   ) async {
-    final timeController = TextEditingController(text: _displayTaskTableTime(row['time']));
-    final titleController = TextEditingController(text: '${row['title'] ?? ''}');
+    final timeController = TextEditingController(
+      text: _displayTaskTableTime(row['time']),
+    );
+    final titleController = TextEditingController(
+      text: '${row['title'] ?? ''}',
+    );
     final outputController = TextEditingController(
       text: row['output'] == '—' ? '' : '${row['output'] ?? ''}',
     );
@@ -2660,7 +3055,8 @@ class _TasksScreenState extends State<TasksScreen>
   Future<void> _editOfficialRow(Map<String, dynamic> row) async {
     if (!_canEditOfficialTasks) return;
     final task = row['_task'];
-    final organizationId = '${task is Map ? task['organization_id'] ?? _organizationId ?? '' : _organizationId ?? ''}';
+    final organizationId =
+        '${task is Map ? task['organization_id'] ?? _organizationId ?? '' : _organizationId ?? ''}';
     final taskId = '${row['taskId'] ?? ''}';
     if (taskId.isEmpty || organizationId.isEmpty) return;
     final values = await _editOfficialRowDialog(row);
@@ -2680,7 +3076,9 @@ class _TasksScreenState extends State<TasksScreen>
           'p_title': values['title'],
           'p_description': description,
           'p_due_at': null,
-          'p_priority': task is Map ? '${task['priority'] ?? 'normal'}' : 'normal',
+          'p_priority': task is Map
+              ? '${task['priority'] ?? 'normal'}'
+              : 'normal',
         },
       );
       await _load();
@@ -2691,8 +3089,10 @@ class _TasksScreenState extends State<TasksScreen>
       }
     } catch (error) {
       if (!mounted) return;
-      final message = 'تعذر حفظ التعديل: ${userErrorMessage(error, fallback: 'تحقق من البيانات والصلاحية ثم حاول مرة أخرى.')}';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      final message =
+          'تعذر حفظ التعديل: ${userErrorMessage(error, fallback: 'تحقق من البيانات والصلاحية ثم حاول مرة أخرى.')}';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -2725,7 +3125,10 @@ class _TasksScreenState extends State<TasksScreen>
                   color: AppColors.navy,
                   child: Row(
                     children: [
-                      const Icon(Icons.description_outlined, color: Colors.white),
+                      const Icon(
+                        Icons.description_outlined,
+                        color: Colors.white,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -2746,12 +3149,19 @@ class _TasksScreenState extends State<TasksScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      const Icon(Icons.schedule_outlined, size: 17, color: AppColors.muted),
+                      const Icon(
+                        Icons.schedule_outlined,
+                        size: 17,
+                        color: AppColors.muted,
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         'الوقت: ${_displayTaskTableTime(time.trim().isEmpty ? 'غير محدد' : time.trim())}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
@@ -2767,7 +3177,11 @@ class _TasksScreenState extends State<TasksScreen>
                   child: Text(
                     clean,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 16, height: 1.65, color: AppColors.navy),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.65,
+                      color: AppColors.navy,
+                    ),
                   ),
                 ),
                 Padding(
@@ -2785,7 +3199,8 @@ class _TasksScreenState extends State<TasksScreen>
                             label: const Text('تعديل'),
                           ),
                         ),
-                      if (_canEditOfficialTasks && row != null) const SizedBox(width: 8),
+                      if (_canEditOfficialTasks && row != null)
+                        const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton.icon(
                           onPressed: () => Navigator.of(dialogContext).pop(),
@@ -2814,7 +3229,12 @@ class _TasksScreenState extends State<TasksScreen>
     return InkWell(
       onTap: preview == '—'
           ? null
-          : () => _showOfficialTextCard(section: section, time: time, text: text, row: row),
+          : () => _showOfficialTextCard(
+              section: section,
+              time: time,
+              text: text,
+              row: row,
+            ),
       child: _officialCell(preview, maxLines: 2),
     );
   }
@@ -2823,7 +3243,9 @@ class _TasksScreenState extends State<TasksScreen>
     if (!_canEditOfficialTasks) return;
     if (_employeeFilter == 'all') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.')),
+        const SnackBar(
+          content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.'),
+        ),
       );
       return;
     }
@@ -2837,13 +3259,22 @@ class _TasksScreenState extends State<TasksScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               const ListTile(
-                title: Text('إضافة إلى مهام الموظف', textAlign: TextAlign.right),
-                subtitle: Text('اختر نوع الإضافة المطلوبة', textAlign: TextAlign.right),
+                title: Text(
+                  'إضافة إلى مهام الموظف',
+                  textAlign: TextAlign.right,
+                ),
+                subtitle: Text(
+                  'اختر نوع الإضافة المطلوبة',
+                  textAlign: TextAlign.right,
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.add_task_outlined),
                 title: const Text('مهمة جديدة', textAlign: TextAlign.right),
-                subtitle: const Text('إنشاء مهمة مستقلة للموظف', textAlign: TextAlign.right),
+                subtitle: const Text(
+                  'إنشاء مهمة مستقلة للموظف',
+                  textAlign: TextAlign.right,
+                ),
                 onTap: () => Navigator.of(sheetContext).pop('task'),
               ),
               const SizedBox(height: 8),
@@ -2886,24 +3317,28 @@ class _TasksScreenState extends State<TasksScreen>
           (description.contains('الاستراحة:') ? 2 : 0) +
           (description.contains('الفترة الثانية:') ? 2 : 0);
     }
+
     final orderedSources = [...tasks]
       ..sort((a, b) => completeness(b).compareTo(completeness(a)));
-    final sourceTask = orderedSources.isEmpty ? <String, dynamic>{} : orderedSources.first;
+    final sourceTask = orderedSources.isEmpty
+        ? <String, dynamic>{}
+        : orderedSources.first;
     final firstDescription = '${sourceTask['description'] ?? ''}';
     String value(String label) {
-      final line = firstDescription.split('\n').firstWhere(
-        (item) => item.startsWith('$label:'),
-        orElse: () => '',
-      );
+      final line = firstDescription
+          .split('\n')
+          .firstWhere((item) => item.startsWith('$label:'), orElse: () => '');
       return line.isEmpty ? '—' : line.substring(label.length + 1).trim();
     }
+
     final workHours = value('ساعات الدوام')
         .split('·')
         .map((item) => item.trim())
         .toList();
-    String workHour(int index) => index < workHours.length ? workHours[index] : '—';
-    final legacyWorkHours = workHours.length < 6 ||
-        !workHour(2).startsWith('الفترة الأولى:');
+    String workHour(int index) =>
+        index < workHours.length ? workHours[index] : '—';
+    final legacyWorkHours =
+        workHours.length < 6 || !workHour(2).startsWith('الفترة الأولى:');
     final firstPeriod = legacyWorkHours
         ? '—'
         : workHour(2).replaceFirst('الفترة الأولى:', '').trim();
@@ -2917,30 +3352,34 @@ class _TasksScreenState extends State<TasksScreen>
         ? workHour(2).replaceFirst('الاستثناء الأسبوعي:', '').trim()
         : workHour(5).replaceFirst('الاستثناء الأسبوعي:', '').trim();
     Widget compactField(String label, String fieldValue) => Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-          color: const Color(0xFFF8FBFA),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.navy),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                fieldValue.trim().isEmpty ? '—' : fieldValue,
-                textAlign: TextAlign.right,
-                softWrap: true,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      color: const Color(0xFFF8FBFA),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        );
+          const SizedBox(height: 2),
+          Text(
+            fieldValue.trim().isEmpty ? '—' : fieldValue,
+            textAlign: TextAlign.right,
+            softWrap: true,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+    );
 
     Widget compactGrid(List<(String, String)> fields) {
       final items = [...fields];
@@ -2971,9 +3410,12 @@ class _TasksScreenState extends State<TasksScreen>
       ('نوع الدوام', workHour(0)),
       ('الأيام', workHour(1)),
       ('الاستثناء الأسبوعي', weeklyException),
-      if (firstPeriod != '—' && firstPeriod.isNotEmpty) ('الفترة الأولى', firstPeriod),
-      if (breakPeriod != '—' && breakPeriod.isNotEmpty) ('الاستراحة', breakPeriod),
-      if (secondPeriod != '—' && secondPeriod.isNotEmpty) ('الفترة الثانية', secondPeriod),
+      if (firstPeriod != '—' && firstPeriod.isNotEmpty)
+        ('الفترة الأولى', firstPeriod),
+      if (breakPeriod != '—' && breakPeriod.isNotEmpty)
+        ('الاستراحة', breakPeriod),
+      if (secondPeriod != '—' && secondPeriod.isNotEmpty)
+        ('الفترة الثانية', secondPeriod),
     ];
     final recommendations = value('التوصيات الإدارية') != '—'
         ? value('التوصيات الإدارية')
@@ -2994,26 +3436,32 @@ class _TasksScreenState extends State<TasksScreen>
       final description = '${task['description'] ?? ''}';
       final matches = rowPattern.allMatches(description).toList();
       if (matches.isEmpty) {
-        final timeLine = description.split('\n').firstWhere(
-          (line) => line.startsWith('الوقت المحدد:'),
-          orElse: () => 'الوقت المحدد: —',
-        );
-        final outputLine = description.split('\n').firstWhere(
-          (line) => line.startsWith('المخرج المطلوب:'),
-          orElse: () => 'المخرج المطلوب: —',
-        );
-          officialRows.add({
-            'taskId': '${task['id'] ?? ''}',
-            '_task': task,
-            'time': _displayTaskTableTime(timeLine.replaceFirst('الوقت المحدد:', '').trim()),
-            'title': taskDisplayText(task['title'], fallback: 'مهمة'),
-            'output': _cleanOfficialOutput(
-              '${task['title'] ?? 'مهمة'}',
-              outputLine.replaceFirst('المخرج المطلوب:', ''),
-            ),
-            'statusKey': _normalizedStatus(task),
-            'status': _taskStatusDisplayLabel(task),
-          });
+        final timeLine = description
+            .split('\n')
+            .firstWhere(
+              (line) => line.startsWith('الوقت المحدد:'),
+              orElse: () => 'الوقت المحدد: —',
+            );
+        final outputLine = description
+            .split('\n')
+            .firstWhere(
+              (line) => line.startsWith('المخرج المطلوب:'),
+              orElse: () => 'المخرج المطلوب: —',
+            );
+        officialRows.add({
+          'taskId': '${task['id'] ?? ''}',
+          '_task': task,
+          'time': _displayTaskTableTime(
+            timeLine.replaceFirst('الوقت المحدد:', '').trim(),
+          ),
+          'title': taskDisplayText(task['title'], fallback: 'مهمة'),
+          'output': _cleanOfficialOutput(
+            '${task['title'] ?? 'مهمة'}',
+            outputLine.replaceFirst('المخرج المطلوب:', ''),
+          ),
+          'statusKey': _normalizedStatus(task),
+          'status': _taskStatusDisplayLabel(task),
+        });
       } else {
         for (final match in matches) {
           officialRows.add({
@@ -3052,7 +3500,10 @@ class _TasksScreenState extends State<TasksScreen>
                   child: Text(
                     'المهام الحالية',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.navy),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.navy,
+                    ),
                   ),
                 ),
               ],
@@ -3065,65 +3516,107 @@ class _TasksScreenState extends State<TasksScreen>
                   child: Text(
                     'قائمة المهام',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
                   ),
                 ),
                 IconButton(
-                  tooltip: _officialTasksCollapsed ? 'إظهار المهام' : 'إخفاء المهام',
-                  onPressed: () => setState(() => _officialTasksCollapsed = !_officialTasksCollapsed),
-                  icon: Icon(_officialTasksCollapsed ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
-                ),
-              ],
-            ),
-            if (!_officialTasksCollapsed) Table(
-              textDirection: Directionality.of(context),
-              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-              columnWidths: const {
-                0: FlexColumnWidth(0.9),
-                1: FlexColumnWidth(1.3),
-                2: FlexColumnWidth(1.8),
-                3: FlexColumnWidth(1.1),
-              },
-              border: TableBorder(
-                horizontalInside: BorderSide(color: Color(0xFFD8E4E0), width: 0.8),
-              ),
-              children: [
-                TableRow(
-                  decoration: const BoxDecoration(color: Color(0xFFEAF1EF)),
-                  children: [
-                    _officialCell('الوقت', bold: true, background: const Color(0xFFEAF1EF), singleLine: true),
-                    _officialCell('المهمة', bold: true, background: const Color(0xFFEAF1EF)),
-                    _officialCell('المخرج', bold: true, background: const Color(0xFFEAF1EF)),
-                    _officialCell('الحالة', bold: true, background: const Color(0xFFEAF1EF)),
-                  ],
-                ),
-                ...officialRows.map(
-                  (row) => TableRow(
-                    children: [
-                      _officialCell(_displayTaskTableTime(row['time']), singleLine: true),
-                      _officialTextCell(
-                        section: 'المهمة',
-                        time: row['time'] ?? '—',
-                        text: row['title'] ?? '—',
-                        row: row,
-                      ),
-                      _officialTextCell(
-                        section: 'المخرج',
-                        time: row['time'] ?? '—',
-                        text: row['output'] ?? '—',
-                        row: row,
-                      ),
-                      Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-                        alignment: Alignment.center,
-                        child: _officialStatusChip(row['statusKey'] ?? 'pending', row['status'] ?? 'جديدة'),
-                      ),
-                    ],
+                  tooltip: _officialTasksCollapsed
+                      ? 'إظهار المهام'
+                      : 'إخفاء المهام',
+                  onPressed: () => setState(
+                    () => _officialTasksCollapsed = !_officialTasksCollapsed,
+                  ),
+                  icon: Icon(
+                    _officialTasksCollapsed
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
                   ),
                 ),
               ],
             ),
+            if (!_officialTasksCollapsed)
+              Table(
+                textDirection: Directionality.of(context),
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                columnWidths: const {
+                  0: FlexColumnWidth(0.9),
+                  1: FlexColumnWidth(1.3),
+                  2: FlexColumnWidth(1.8),
+                  3: FlexColumnWidth(1.1),
+                },
+                border: TableBorder(
+                  horizontalInside: BorderSide(
+                    color: Color(0xFFD8E4E0),
+                    width: 0.8,
+                  ),
+                ),
+                children: [
+                  TableRow(
+                    decoration: const BoxDecoration(color: Color(0xFFEAF1EF)),
+                    children: [
+                      _officialCell(
+                        'الوقت',
+                        bold: true,
+                        background: const Color(0xFFEAF1EF),
+                        singleLine: true,
+                      ),
+                      _officialCell(
+                        'المهمة',
+                        bold: true,
+                        background: const Color(0xFFEAF1EF),
+                      ),
+                      _officialCell(
+                        'المخرج',
+                        bold: true,
+                        background: const Color(0xFFEAF1EF),
+                      ),
+                      _officialCell(
+                        'الحالة',
+                        bold: true,
+                        background: const Color(0xFFEAF1EF),
+                      ),
+                    ],
+                  ),
+                  ...officialRows.map(
+                    (row) => TableRow(
+                      children: [
+                        _officialCell(
+                          _displayTaskTableTime(row['time']),
+                          singleLine: true,
+                        ),
+                        _officialTextCell(
+                          section: 'المهمة',
+                          time: row['time'] ?? '—',
+                          text: row['title'] ?? '—',
+                          row: row,
+                        ),
+                        _officialTextCell(
+                          section: 'المخرج',
+                          time: row['time'] ?? '—',
+                          text: row['output'] ?? '—',
+                          row: row,
+                        ),
+                        Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 7,
+                          ),
+                          alignment: Alignment.center,
+                          child: _officialStatusChip(
+                            row['statusKey'] ?? 'pending',
+                            row['status'] ?? 'جديدة',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 8),
             Row(
               textDirection: Directionality.of(context),
@@ -3162,7 +3655,10 @@ class _TasksScreenState extends State<TasksScreen>
               const Text(
                 'ساعات الدوام والاستثناء الأسبوعي',
                 textAlign: TextAlign.right,
-                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
               ),
               const SizedBox(height: 5),
               compactGrid(workFields),
@@ -3175,11 +3671,16 @@ class _TasksScreenState extends State<TasksScreen>
                   child: const Text(
                     'التفاصيل الإدارية',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
                   ),
                 ),
                 IconButton(
-                  tooltip: _administrativeDetailsCollapsed ? 'إظهار التفاصيل' : 'إخفاء التفاصيل',
+                  tooltip: _administrativeDetailsCollapsed
+                      ? 'إظهار التفاصيل'
+                      : 'إخفاء التفاصيل',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(
                     _administrativeDetailsCollapsed
@@ -3189,7 +3690,8 @@ class _TasksScreenState extends State<TasksScreen>
                     color: AppColors.navy,
                   ),
                   onPressed: () => setState(() {
-                    _administrativeDetailsCollapsed = !_administrativeDetailsCollapsed;
+                    _administrativeDetailsCollapsed =
+                        !_administrativeDetailsCollapsed;
                   }),
                 ),
               ],
@@ -3213,9 +3715,13 @@ class _TasksScreenState extends State<TasksScreen>
   List<Widget> _taskLedgerSlivers(List<Map<String, dynamic>> tasks) {
     final ordered = [...tasks]
       ..sort((a, b) {
-        final left = '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
-        final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
-        return _ledgerOrder == 'oldest' ? left.compareTo(right) : right.compareTo(left);
+        final left =
+            '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
+        final right =
+            '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
+        return _ledgerOrder == 'oldest'
+            ? left.compareTo(right)
+            : right.compareTo(left);
       });
     final buckets = _ledgerBuckets(ordered);
     return [
@@ -3232,7 +3738,9 @@ class _TasksScreenState extends State<TasksScreen>
                 isDense: true,
                 filled: true,
                 fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
@@ -3240,7 +3748,10 @@ class _TasksScreenState extends State<TasksScreen>
               ),
               items: const [
                 DropdownMenuItem(value: 'oldest', child: Text('الأقدم أولًا')),
-                DropdownMenuItem(value: 'latest', child: Text('الأحدث تحديثًا أولًا')),
+                DropdownMenuItem(
+                  value: 'latest',
+                  child: Text('الأحدث تحديثًا أولًا'),
+                ),
               ],
               onChanged: (value) {
                 if (value != null) setState(() => _ledgerOrder = value);
@@ -3250,26 +3761,26 @@ class _TasksScreenState extends State<TasksScreen>
         ),
       if (buckets.isNotEmpty)
         SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final bucket = buckets[index];
-              final key = bucket.groupId ?? 'task:${bucket.tasks.single['id'] ?? index}';
-              return KeyedSubtree(
-                key: ValueKey('ledger-entry-$key'),
-                child: bucket.groupId == null
-                    ? _ledgerEntry(bucket.tasks.single)
-                    : _ledgerGroupEntry(bucket.groupId!, bucket.tasks),
-              );
-            },
-            childCount: buckets.length,
-          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final bucket = buckets[index];
+            final key =
+                bucket.groupId ?? 'task:${bucket.tasks.single['id'] ?? index}';
+            return KeyedSubtree(
+              key: ValueKey('ledger-entry-$key'),
+              child: bucket.groupId == null
+                  ? _ledgerEntry(bucket.tasks.single)
+                  : _ledgerGroupEntry(bucket.groupId!, bucket.tasks),
+            );
+          }, childCount: buckets.length),
         ),
       if (ordered.isEmpty)
         const SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.all(28),
             child: Center(
-              child: Text('لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.'),
+              child: Text(
+                'لا توجد سجلات في كشف المهام المطابق للبحث والمرشحات.',
+              ),
             ),
           ),
         ),
@@ -3325,10 +3836,16 @@ class _TasksScreenState extends State<TasksScreen>
           )) {
         continue;
       }
-      final employeeMatches =
-          _employeeName(employeeId).toLowerCase().contains(query);
-      final taskMatches = _taskTitle(task).toLowerCase().contains(query);
-      if (query.isNotEmpty && !employeeMatches && !taskMatches) continue;
+      final employee = _employeeName(employeeId);
+      final taskText = [
+        _taskTitle(task),
+        task['description']?.toString() ?? '',
+        task['employee_no']?.toString() ?? '',
+        _reportByTask[taskId]?['status']?.toString() ?? '',
+      ].join(' ').toLowerCase();
+      final employeeMatches = employee.toLowerCase().contains(query);
+      if (query.isNotEmpty && !employeeMatches && !taskText.contains(query))
+        continue;
       reportsByEmployee.putIfAbsent(employeeId, () => []).add(task);
     }
     final employeeIds = reportsByEmployee.keys.toList()
@@ -3336,8 +3853,10 @@ class _TasksScreenState extends State<TasksScreen>
     return employeeIds.map((employeeId) {
       final employeeTasks = reportsByEmployee[employeeId]!;
       employeeTasks.sort((a, b) {
-        final left = '${_reportByTask['${a['id'] ?? ''}']?['submitted_at'] ?? ''}';
-        final right = '${_reportByTask['${b['id'] ?? ''}']?['submitted_at'] ?? ''}';
+        final left =
+            '${_reportByTask['${a['id'] ?? ''}']?['submitted_at'] ?? ''}';
+        final right =
+            '${_reportByTask['${b['id'] ?? ''}']?['submitted_at'] ?? ''}';
         return left.compareTo(right);
       });
       return MapEntry(employeeId, employeeTasks);
@@ -3360,41 +3879,61 @@ class _TasksScreenState extends State<TasksScreen>
     String employeeId,
     List<Map<String, dynamic>> tasks,
   ) {
-    final cached = _employeeReportDetailsByEmployee[employeeId];
-    if (cached != null) return cached;
     final taskIds = tasks
         .map((task) => '${task['id'] ?? ''}')
         .where((taskId) => taskId.isNotEmpty)
         .toList();
-    final future = _loadEmployeeReportDetails(employeeId, taskIds);
+    final taskSetKey = employeeReportTaskSetKey(taskIds);
+    final cached = _employeeReportDetailsByEmployee[employeeId];
+    if (cached != null &&
+        _employeeReportTaskSetKeyByEmployee[employeeId] == taskSetKey) {
+      return cached;
+    }
+    _employeeReportTaskSetKeyByEmployee[employeeId] = taskSetKey;
+    _employeeApprovedFormCounts.remove(employeeId);
+    final future = _loadEmployeeReportDetails(
+      employeeId,
+      taskIds,
+      taskSetKey: taskSetKey,
+    );
     _employeeReportDetailsByEmployee[employeeId] = future;
     return future;
   }
 
   Future<List<EmployeeReportFormDetail>> _loadEmployeeReportDetails(
     String employeeId,
-    List<String> taskIds,
-  ) async {
+    List<String> taskIds, {
+    required String taskSetKey,
+  }) async {
     if (taskIds.isEmpty) return const <EmployeeReportFormDetail>[];
     final chunks = employeeReportTaskIdChunks(taskIds);
     final forms = <EmployeeReportFormDetail>[];
-    for (var offset = 0; offset < chunks.length; offset += 3) {
-      final currentBatch = chunks.skip(offset).take(3);
-      final responses = await Future.wait<dynamic>(
-        currentBatch.map(
-          (chunk) => Supabase.instance.client
-              .rpc(
-                'get_visible_approved_employee_report_fields',
-                params: {'p_task_ids': chunk},
-              )
-              .timeout(const Duration(seconds: 25)),
-        ),
-      );
-      for (final response in responses) {
-        forms.addAll(employeeReportFormsFromApprovedBatch(response));
+    try {
+      for (var offset = 0; offset < chunks.length; offset += 3) {
+        final currentBatch = chunks.skip(offset).take(3);
+        final responses = await Future.wait<dynamic>(
+          currentBatch.map(
+            (chunk) => Supabase.instance.client
+                .rpc(
+                  'get_visible_approved_employee_report_fields',
+                  params: {'p_task_ids': chunk},
+                )
+                .timeout(const Duration(seconds: 25)),
+          ),
+        );
+        for (final response in responses) {
+          forms.addAll(employeeReportFormsFromApprovedBatch(response));
+        }
       }
+    } catch (_) {
+      if (mounted &&
+          _employeeReportTaskSetKeyByEmployee[employeeId] == taskSetKey) {
+        setState(() => _employeeApprovedFormCounts[employeeId] = -1);
+      }
+      rethrow;
     }
-    if (mounted) {
+    if (mounted &&
+        _employeeReportTaskSetKeyByEmployee[employeeId] == taskSetKey) {
       setState(() => _employeeApprovedFormCounts[employeeId] = forms.length);
     }
     return forms;
@@ -3409,36 +3948,41 @@ class _TasksScreenState extends State<TasksScreen>
         .map((task) => '${task['id'] ?? ''}')
         .where((taskId) => taskId.isNotEmpty)
         .toList();
+    final taskSetKey = employeeReportTaskSetKey(taskIds);
     setState(() {
       _employeeApprovedFormCounts.remove(employeeId);
-      _employeeReportDetailsByEmployee[employeeId] =
-          _loadEmployeeReportDetails(employeeId, taskIds);
+      _employeeReportTaskSetKeyByEmployee[employeeId] = taskSetKey;
+      _employeeReportDetailsByEmployee[employeeId] = _loadEmployeeReportDetails(
+        employeeId,
+        taskIds,
+        taskSetKey: taskSetKey,
+      );
     });
   }
 
   Widget _employeeReportAnswer(String label, dynamic value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              label,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.navy,
-              ),
-            ),
-            const SizedBox(height: 2),
-            SelectableText(
-              formatEmployeeReportValue(value),
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 12, color: AppColors.navy),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.right,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.navy,
+          ),
         ),
-      );
+        const SizedBox(height: 2),
+        SelectableText(
+          formatEmployeeReportValue(value),
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontSize: 12, color: AppColors.navy),
+        ),
+      ],
+    ),
+  );
 
   String _employeeReportCellText(dynamic value) {
     if (value == null) return '—';
@@ -3578,21 +4122,25 @@ class _TasksScreenState extends State<TasksScreen>
     }
     for (final entry in form.values.entries) {
       if (!renderedKeys.contains(entry.key)) {
-        children.add(_employeeReportAnswer(
-          employeeReportExtraFieldLabel(entry.key, renderedKeys.length),
-          entry.value,
-        ));
+        children.add(
+          _employeeReportAnswer(
+            employeeReportExtraFieldLabel(entry.key, renderedKeys.length),
+            entry.value,
+          ),
+        );
       }
     }
     if (form.schema.isEmpty && form.values.isEmpty) {
-      children.add(const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          'لا توجد حقول محفوظة في هذا التقرير.',
-          textAlign: TextAlign.right,
-          style: TextStyle(color: AppColors.muted),
+      children.add(
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            'لا توجد حقول محفوظة في هذا التقرير.',
+            textAlign: TextAlign.right,
+            style: TextStyle(color: AppColors.muted),
+          ),
         ),
-      ));
+      );
     }
     return Container(
       margin: const EdgeInsets.only(top: 8),
@@ -3654,7 +4202,8 @@ class _TasksScreenState extends State<TasksScreen>
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
-                    onPressed: () => _retryEmployeeReportDetails(employeeId, tasks),
+                    onPressed: () =>
+                        _retryEmployeeReportDetails(employeeId, tasks),
                     icon: const Icon(Icons.refresh),
                     label: const Text('إعادة المحاولة'),
                   ),
@@ -3685,118 +4234,196 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Future<Uint8List> _buildApprovedEmployeeReportsPdf(
-    String employeeId,
-    List<EmployeeReportFormDetail> forms,
+    Map<String, List<EmployeeReportFormDetail>> reportsByEmployee,
   ) async {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final naskhFont = await ReportPdfTheme.naskhFont();
-    final employeeName = _employeeName(employeeId);
 
     pw.Widget answer(String label, dynamic value) => pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(vertical: 4),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                pw.Text(
-                  reportPdfSafeText(label),
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: pw.TextStyle(font: naskhFont, fontSize: 10, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  reportPdfSafeText(formatEmployeeReportValue(value)),
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: pw.TextStyle(font: naskhFont, fontSize: 10),
-                ),
-              ],
+      padding: const pw.EdgeInsets.symmetric(vertical: 4),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Text(
+            reportPdfSafeText(label),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              font: naskhFont,
+              fontSize: 10,
+              fontWeight: pw.FontWeight.bold,
             ),
-          );
+          ),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            reportPdfSafeText(formatEmployeeReportValue(value)),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(font: naskhFont, fontSize: 10),
+          ),
+        ],
+      ),
+    );
 
     List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
-        final widgets = <pw.Widget>[
-          reportTheme.sectionHeader(form.title),
-          pw.SizedBox(height: 5),
-        ];
-        final renderedKeys = <String>{};
-        for (var index = 0; index < form.schema.length; index++) {
-          final field = form.schema[index];
-          final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
-          final label = employeeReportFieldLabel(field, index);
-          if (key.isNotEmpty) renderedKeys.add(key);
-          final value = key.isEmpty ? null : form.values[key];
-          final type = '${field['field_type'] ?? field['type'] ?? ''}'.toLowerCase();
-          if (type == 'table') {
-            final rows = employeeReportTableRows(value);
-            final columns = employeeReportTableColumns(field, rows);
-            widgets.add(pw.Padding(
+      final widgets = <pw.Widget>[
+        reportTheme.sectionHeader(form.title),
+        pw.SizedBox(height: 5),
+      ];
+      final renderedKeys = <String>{};
+      for (var index = 0; index < form.schema.length; index++) {
+        final field = form.schema[index];
+        final key = '${field['key'] ?? field['field_key'] ?? ''}'.trim();
+        final label = employeeReportFieldLabel(field, index);
+        if (key.isNotEmpty) renderedKeys.add(key);
+        final value = key.isEmpty ? null : form.values[key];
+        final type = '${field['field_type'] ?? field['type'] ?? ''}'
+            .toLowerCase();
+        if (type == 'table') {
+          final rows = employeeReportTableRows(value);
+          final columns = employeeReportTableColumns(field, rows);
+          widgets.add(
+            pw.Padding(
               padding: const pw.EdgeInsets.symmetric(vertical: 4),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  pw.Text(reportPdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    reportPdfSafeText(label),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                   if (rows.isEmpty || columns.isEmpty)
-                    pw.Text('لا توجد صفوف قابلة للعرض.', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 9))
+                    pw.Text(
+                      'لا توجد صفوف قابلة للعرض.',
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(font: naskhFont, fontSize: 9),
+                    )
                   else
                     pw.Table(
-                      border: pw.TableBorder.all(color: PdfColor.fromHex('#D7E1EC'), width: 0.5),
-                      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                      border: pw.TableBorder.all(
+                        color: PdfColor.fromHex('#D7E1EC'),
+                        width: 0.5,
+                      ),
+                      defaultVerticalAlignment:
+                          pw.TableCellVerticalAlignment.middle,
                       children: [
                         pw.TableRow(
-                          decoration: pw.BoxDecoration(color: PdfColor.fromInt(0xFFF2F7FA)),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColor.fromInt(0xFFF2F7FA),
+                          ),
                           children: [
-                            for (var columnIndex = columns.length - 1; columnIndex >= 0; columnIndex--)
-                              pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(reportPdfSafeText(employeeReportTableColumnLabel(columns[columnIndex], columnIndex)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 8, fontWeight: pw.FontWeight.bold))),
+                            for (
+                              var columnIndex = columns.length - 1;
+                              columnIndex >= 0;
+                              columnIndex--
+                            )
+                              pw.Padding(
+                                padding: const pw.EdgeInsets.all(5),
+                                child: pw.Text(
+                                  reportPdfSafeText(
+                                    employeeReportTableColumnLabel(
+                                      columns[columnIndex],
+                                      columnIndex,
+                                    ),
+                                  ),
+                                  textDirection: pw.TextDirection.rtl,
+                                  textAlign: pw.TextAlign.right,
+                                  style: pw.TextStyle(
+                                    font: naskhFont,
+                                    fontSize: 8,
+                                    fontWeight: pw.FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                         for (final row in rows)
-                          pw.TableRow(children: [
-                            for (var columnIndex = columns.length - 1; columnIndex >= 0; columnIndex--)
-                              pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(reportPdfSafeText(_employeeReportCellText(row['${columns[columnIndex]['key'] ?? ''}'])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: naskhFont, fontSize: 8))),
-                          ]),
+                          pw.TableRow(
+                            children: [
+                              for (
+                                var columnIndex = columns.length - 1;
+                                columnIndex >= 0;
+                                columnIndex--
+                              )
+                                pw.Padding(
+                                  padding: const pw.EdgeInsets.all(5),
+                                  child: pw.Text(
+                                    reportPdfSafeText(
+                                      _employeeReportCellText(
+                                        row['${columns[columnIndex]['key'] ?? ''}'],
+                                      ),
+                                    ),
+                                    textDirection: pw.TextDirection.rtl,
+                                    textAlign: pw.TextAlign.right,
+                                    style: pw.TextStyle(
+                                      font: naskhFont,
+                                      fontSize: 8,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                       ],
                     ),
                 ],
               ),
-            ));
-          } else {
-            widgets.add(answer(label, formatEmployeeReportFieldValue(field, value)));
-          }
+            ),
+          );
+        } else {
+          widgets.add(
+            answer(label, formatEmployeeReportFieldValue(field, value)),
+          );
         }
-        for (final entry in form.values.entries) {
-          if (!renderedKeys.contains(entry.key)) {
-            widgets.add(answer(
+      }
+      for (final entry in form.values.entries) {
+        if (!renderedKeys.contains(entry.key)) {
+          widgets.add(
+            answer(
               employeeReportExtraFieldLabel(entry.key, renderedKeys.length),
               entry.value,
-            ));
-          }
+            ),
+          );
         }
-        if (form.schema.isEmpty && form.values.isEmpty) {
-          widgets.add(pw.Text(
+      }
+      if (form.schema.isEmpty && form.values.isEmpty) {
+        widgets.add(
+          pw.Text(
             reportPdfSafeText('لا توجد حقول محفوظة في هذا التقرير.'),
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.right,
             style: pw.TextStyle(font: naskhFont, fontSize: 10),
-          ));
-        }
-        widgets.add(pw.SizedBox(height: 12));
-        return widgets;
+          ),
+        );
       }
+      widgets.add(pw.SizedBox(height: 12));
+      return widgets;
+    }
 
     document.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(28),
-          build: (_) => [
-            reportTheme.header('حقول تقارير الموظف المعتمدة', employee: employeeName),
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (_) => [
+          for (final entry in reportsByEmployee.entries) ...[
+            reportTheme.header(
+              'حقول تقارير الموظف المعتمدة',
+              employee: _employeeName(entry.key),
+            ),
             pw.SizedBox(height: 12),
-            for (final form in forms) ...formWidgets(form),
+            for (final form in entry.value) ...formWidgets(form),
           ],
-          footer: (context) => reportTheme.footer(context),
-        ),
-      );
+        ],
+        footer: (context) => reportTheme.footer(context),
+      ),
+    );
     return document.save();
   }
 
@@ -3808,35 +4435,48 @@ class _TasksScreenState extends State<TasksScreen>
     return 'employee-approved-reports-${safeName.isEmpty ? 'موظف' : safeName}.pdf';
   }
 
-  Future<void> _openEmployeeReportsPdf(
-    String employeeId,
-    List<Map<String, dynamic>> tasks, {
-    required bool preview,
-  }) async {
+  Future<void> _openEmployeeReportLogPdf({required bool preview}) async {
     try {
-      final forms = await _ensureEmployeeReportDetails(employeeId, tasks);
-      if (forms.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('لا توجد تقارير معتمدة للتصدير.')),
-          );
-        }
+      final groups = _employeeReportGroups();
+      if (groups.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لا توجد تقارير مطابقة للطباعة أو المشاركة.'),
+          ),
+        );
         return;
       }
-      final bytes = await _buildApprovedEmployeeReportsPdf(employeeId, forms);
-      final fileName = _employeeReportsPdfFileName(employeeId);
-      if (preview) {
-        await Printing.layoutPdf(
-          name: fileName,
-          onLayout: (_) async => bytes,
+      final reportsByEmployee = <String, List<EmployeeReportFormDetail>>{};
+      for (final group in groups) {
+        final forms = await _ensureEmployeeReportDetails(
+          group.key,
+          group.value,
         );
+        if (forms.isNotEmpty) reportsByEmployee[group.key] = forms;
+      }
+      if (reportsByEmployee.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لا توجد تقارير معتمدة للطباعة أو المشاركة.'),
+          ),
+        );
+        return;
+      }
+      final bytes = await _buildApprovedEmployeeReportsPdf(reportsByEmployee);
+      final filename = groups.length == 1
+          ? _employeeReportsPdfFileName(groups.single.key)
+          : 'employee-approved-reports.pdf';
+      if (preview) {
+        await Printing.layoutPdf(name: filename, onLayout: (_) async => bytes);
       } else {
-        await Printing.sharePdf(bytes: bytes, filename: fileName);
+        await Printing.sharePdf(bytes: bytes, filename: filename);
       }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تجهيز ملف تقارير الموظف. حاول مرة أخرى.')),
+        const SnackBar(
+          content: Text('تعذر تجهيز ملف تقارير الموظفين. حاول مرة أخرى.'),
+        ),
       );
     }
   }
@@ -3846,7 +4486,7 @@ class _TasksScreenState extends State<TasksScreen>
     List<Map<String, dynamic>> tasks,
   ) {
     final name = _employeeName(employeeId);
-    final approvedCount = _employeeApprovedFormCounts[employeeId] ?? tasks.length;
+    final approvedCount = _employeeApprovedFormCounts[employeeId];
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
       color: Colors.white,
@@ -3867,7 +4507,11 @@ class _TasksScreenState extends State<TasksScreen>
                   Semantics(
                     label: 'تقارير الموظف: $name',
                     child: Text(
-                      'عدد التقارير المعتمدة: $approvedCount',
+                      approvedCount == null
+                          ? 'عدد التقارير المعتمدة: جارٍ الحساب…'
+                          : approvedCount < 0
+                          ? 'تعذر تحميل عدد التقارير المعتمدة'
+                          : 'عدد التقارير المعتمدة: $approvedCount',
                       textAlign: TextAlign.right,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
@@ -3880,24 +4524,15 @@ class _TasksScreenState extends State<TasksScreen>
                   Text(
                     'الموظف: $name',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.muted,
+                    ),
                   ),
                   const Divider(height: 14),
                   _employeeReportDetailsContent(employeeId, tasks),
                 ],
               ),
-            ),
-            IconButton(
-              tooltip: 'معاينة التقارير',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _openEmployeeReportsPdf(employeeId, tasks, preview: true),
-              icon: const Icon(Icons.visibility_outlined, color: AppColors.navy),
-            ),
-            IconButton(
-              tooltip: 'تصدير التقارير إلى PDF',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _openEmployeeReportsPdf(employeeId, tasks, preview: false),
-              icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.navy),
             ),
           ],
         ),
@@ -3905,9 +4540,7 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  List<TaskLedgerBucket> _ledgerBuckets(
-    List<Map<String, dynamic>> ordered,
-  ) {
+  List<TaskLedgerBucket> _ledgerBuckets(List<Map<String, dynamic>> ordered) {
     final groupingIdByTask = <String, String>{};
     final fallbackGroupIdByTask = <String, String>{};
     for (final task in ordered) {
@@ -3944,18 +4577,23 @@ class _TasksScreenState extends State<TasksScreen>
 
   Widget _ledgerGroupEntry(String cycleId, List<Map<String, dynamic>> members) {
     final expanded = _expandedLedgerGroups.contains(cycleId);
-    final orderedMembers = [...members]..sort((a, b) {
-      final left = '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
-      final right = '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
-      return left.compareTo(right);
-    });
+    final orderedMembers = [...members]
+      ..sort((a, b) {
+        final left =
+            '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
+        final right =
+            '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
+        return left.compareTo(right);
+      });
     final statusCounts = <String, int>{};
     for (final task in members) {
       final status = _normalizedStatus(task);
       statusCounts.update(status, (count) => count + 1, ifAbsent: () => 1);
     }
     final statusSummary = statusCounts.entries
-        .map((entry) => '${_statusLabels[entry.key] ?? entry.key}: ${entry.value}')
+        .map(
+          (entry) => '${_statusLabels[entry.key] ?? entry.key}: ${entry.value}',
+        )
         .join(' · ');
     final hasLate = statusCounts.containsKey('late');
     final hasApproved = statusCounts.containsKey('approved');
@@ -3971,27 +4609,31 @@ class _TasksScreenState extends State<TasksScreen>
     final employeeLabel = employeeIds.length > 1
         ? 'عدة موظفين'
         : employeeIds.isEmpty
-            ? ''
-            : (() {
-                final employeeId = employeeIds.single;
-                final employee = _employees.cast<Map<String, dynamic>?>().firstWhere(
+        ? ''
+        : (() {
+            final employeeId = employeeIds.single;
+            final employee = _employees
+                .cast<Map<String, dynamic>?>()
+                .firstWhere(
                   (row) => '${row?['user_id'] ?? ''}' == employeeId,
                   orElse: () => null,
                 );
-                return '${employee?['display_name'] ?? employee?['employee_no'] ?? 'موظف'}';
-              })();
+            return '${employee?['display_name'] ?? employee?['employee_no'] ?? 'موظف'}';
+          })();
     final taskDisplayBuckets = groupSimilarTaskRowsForDisplay(orderedMembers);
     final parentTitleKey = taskNameGroupingKey(orderedMembers.first);
     final title = _taskTitlePreview(orderedMembers.first);
-    final latestApproval = latest.isEmpty ? 'غير محدد' : _formatLedgerDate(latest.last);
+    final latestApproval = latest.isEmpty
+        ? 'غير محدد'
+        : _formatLedgerDate(latest.last);
     final hasPending = statusCounts.containsKey('pending');
     final latestLabel = hasLate && hasApproved
         ? 'آخر تاريخ للمجموعة'
         : hasLate
-            ? 'آخر استحقاق'
-            : hasApproved && !hasPending
-                ? 'آخر اعتماد'
-                : 'آخر تحديث';
+        ? 'آخر استحقاق'
+        : hasApproved && !hasPending
+        ? 'آخر اعتماد'
+        : 'آخر تحديث';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -4018,22 +4660,59 @@ class _TasksScreenState extends State<TasksScreen>
                   child: Row(
                     textDirection: TextDirection.rtl,
                     children: [
-                      const Icon(Icons.folder_copy_outlined, color: AppColors.green),
+                      const Icon(
+                        Icons.folder_copy_outlined,
+                        color: AppColors.green,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                            Text(
+                              title,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                              ),
+                            ),
                             if (employeeLabel.isNotEmpty)
-                              Text('الموظف: $employeeLabel', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                              Text(
+                                'الموظف: $employeeLabel',
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.muted,
+                                ),
+                              ),
                             const SizedBox(height: 4),
-                            Text('عدد المهام: ${members.length}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                            Text('الحالة: $statusSummary · $latestLabel: $latestApproval', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hasLate ? const Color(0xFFB3261E) : AppColors.green)),
+                            Text(
+                              'عدد المهام: ${members.length}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                            Text(
+                              'الحالة: $statusSummary · $latestLabel: $latestApproval',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: hasLate
+                                    ? const Color(0xFFB3261E)
+                                    : AppColors.green,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.navy),
+                      Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        color: AppColors.navy,
+                      ),
                     ],
                   ),
                 ),
@@ -4043,8 +4722,10 @@ class _TasksScreenState extends State<TasksScreen>
                 for (final bucket in taskDisplayBuckets)
                   _ledgerGroupTaskBucketEntry(
                     bucket.tasks,
-                    showTitle: taskNameGroupingKey(bucket.tasks.first).isEmpty ||
-                        taskNameGroupingKey(bucket.tasks.first) != parentTitleKey,
+                    showTitle:
+                        taskNameGroupingKey(bucket.tasks.first).isEmpty ||
+                        taskNameGroupingKey(bucket.tasks.first) !=
+                            parentTitleKey,
                   ),
                 const SizedBox(height: 6),
               ],
@@ -4059,7 +4740,8 @@ class _TasksScreenState extends State<TasksScreen>
     List<Map<String, dynamic>> tasks, {
     required bool showTitle,
   }) {
-    final orderedTasks = [...tasks]..sort((a, b) {
+    final orderedTasks = [...tasks]
+      ..sort((a, b) {
         final left = '${a['assigned_at'] ?? a['created_at'] ?? ''}';
         final right = '${b['assigned_at'] ?? b['created_at'] ?? ''}';
         return left.compareTo(right);
@@ -4108,7 +4790,9 @@ class _TasksScreenState extends State<TasksScreen>
     final status = _normalizedStatus(task);
     final isLate = status == 'late';
     final sentAt = _formatLedgerDate(task['assigned_at'] ?? task['created_at']);
-    final updatedAt = _formatLedgerDate(task['updated_at'] ?? task['created_at']);
+    final updatedAt = _formatLedgerDate(
+      task['updated_at'] ?? task['created_at'],
+    );
     final priority = _priorityLabels['${task['priority'] ?? ''}'] ?? 'عادية';
     final statusLabel = _ledgerInstanceStatusLabel(task);
     return Column(
@@ -4123,8 +4807,16 @@ class _TasksScreenState extends State<TasksScreen>
             color: isLate ? const Color(0xFFB3261E) : AppColors.green,
           ),
         ),
-        Text('تاريخ الإرسال: $sentAt · آخر تحديث: $updatedAt', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-        Text('موعد المهمة: ${_formatLedgerDate(task['due_at'])}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        Text(
+          'تاريخ الإرسال: $sentAt · آخر تحديث: $updatedAt',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontSize: 11, color: AppColors.muted),
+        ),
+        Text(
+          'موعد المهمة: ${_formatLedgerDate(task['due_at'])}',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontSize: 11, color: AppColors.muted),
+        ),
         Wrap(
           alignment: WrapAlignment.start,
           textDirection: TextDirection.rtl,
@@ -4157,12 +4849,15 @@ class _TasksScreenState extends State<TasksScreen>
     final parsedDueAt = DateTime.tryParse('${dueAt ?? ''}');
     final parsedCreatedAt = DateTime.tryParse('${createdAt ?? ''}');
     final parsedUpdatedAt = DateTime.tryParse('${updatedAt ?? ''}');
-    final showLastUpdated = parsedUpdatedAt != null &&
+    final showLastUpdated =
+        parsedUpdatedAt != null &&
         (parsedCreatedAt == null ||
             !parsedUpdatedAt.isAtSameMomentAs(parsedCreatedAt)) &&
         (parsedDueAt == null || !parsedUpdatedAt.isAtSameMomentAs(parsedDueAt));
     final dateLabel = parsedDueAt != null ? 'موعد الاستحقاق' : 'تاريخ الإنشاء';
-    final dateValue = _formatLedgerDate(parsedDueAt != null ? dueAt : createdAt);
+    final dateValue = _formatLedgerDate(
+      parsedDueAt != null ? dueAt : createdAt,
+    );
     return InkWell(
       onTap: () => _openLedgerDetails('${task['id'] ?? ''}'),
       child: Container(
@@ -4176,10 +4871,7 @@ class _TasksScreenState extends State<TasksScreen>
         child: Row(
           textDirection: TextDirection.rtl,
           children: [
-            Icon(
-              Icons.receipt_long_outlined,
-              color: AppColors.green,
-            ),
+            Icon(Icons.receipt_long_outlined, color: AppColors.green),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -4188,19 +4880,28 @@ class _TasksScreenState extends State<TasksScreen>
                   Text(
                     _taskTitlePreview(task),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     '$dateLabel: $dateValue',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
                   ),
                   if (showLastUpdated)
                     Text(
                       'آخر تحديث: ${_formatLedgerDate(updatedAt)}',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
                     ),
                   Text(
                     'المهمة: ${_taskStatusDisplayLabel(task)} · التقرير: ${_reportStatusLabel(report?['status'])}',

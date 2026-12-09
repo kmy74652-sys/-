@@ -114,11 +114,21 @@ def main() -> None:
     employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
     require(tasks_screen, r"get_visible_approved_employee_report_fields[\s\S]{0,250}employeeReportFormsFromApprovedBatch", "employee card loads one approved report-fields bundle")
+    require(tasks_screen, r"_view == 'report_log'[\s\S]{0,1200}Icons\.print_outlined[\s\S]{0,400}Icons\.share_outlined", "print and share actions are in the report toolbar")
     require(tasks_screen, r"employeeReportTaskIdChunks\(taskIds\)", "large employee histories are sent in bounded RPC batches")
     require(employee_report_display, r"chunkSize = 50", "client batch size matches the RPC limit")
+    legacy_report_migration = (ROOT / "supabase/migrations/20261209200000_include_legacy_snapshot_reports.sql").read_text()
+    detail_rpc = legacy_report_migration.split("create or replace function public.get_visible_task_details", 1)[1].split("create or replace function public.get_visible_approved_employee_report_fields", 1)[0]
+    require(detail_rpc, r"if coalesce\(v_task\.report_flow, ''\) = 'multi_form'\s+or v_task\.report_form_snapshot_id is not null then[\s\S]{0,500}into v_snapshots", "legacy snapshot tasks load their report snapshots")
+    require(detail_rpc, r"'report_form_snapshot_id', v_task\.report_form_snapshot_id", "task details expose the snapshot ID to the approved-history RPC")
+    require(legacy_report_migration, r"report_form_snapshot_id[\s\S]{0,220}jsonb_array_length[\s\S]{0,200}snapshots", "approved history RPC includes legacy snapshot report history")
+    require(tasks_screen, r"_employeeReportTaskSetKeyByEmployee[\s\S]{0,400}taskSetKey", "report detail cache is keyed to the currently filtered task set")
+    current_filter = tasks_screen.split("List<Map<String, dynamic>> get _filteredTasks", 1)[1].split("void _resetFilters", 1)[0]
+    require(current_filter, r"_employeeNameForTask\(task\)", "current task search includes employee name")
+    require(tasks_screen, r"عدد التقارير المعتمدة: جارٍ الحساب", "report count does not temporarily show the number of tasks as the report total")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
-    require(tasks_screen, r"final fileName = _employeeReportsPdfFileName\(employeeId\)[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: fileName", "employee can print the report-only bundle")
-    pdf_filename = tasks_screen.split("String _employeeReportsPdfFileName(", 1)[1].split("Future<void> _openEmployeeReportsPdf", 1)[0]
+    require(tasks_screen, r"final filename = groups\.length == 1[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: filename", "employee can print and share the filtered report bundle")
+    pdf_filename = tasks_screen.split("String _employeeReportsPdfFileName(", 1)[1].split("Future<void> _openEmployeeReportLogPdf", 1)[0]
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,250}employee-approved-reports-\$\{safeName", "employee PDF filename uses the displayed employee name rather than its ID")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
