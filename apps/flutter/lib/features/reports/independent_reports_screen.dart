@@ -679,7 +679,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           children: [
             Expanded(
               child: Text(
-                title == null || title.isEmpty ? 'تقرير' : title,
+                title.isEmpty ? 'تقرير' : title,
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
