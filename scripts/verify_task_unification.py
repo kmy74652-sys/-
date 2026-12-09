@@ -148,6 +148,9 @@ def main() -> None:
     header_builder = pdf_builder.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget fieldLabel", 1)[0]
     require(header_builder, r"color: ReportPdfTheme\.officialNavy[\s\S]{0,300}كشف تقارير الموظف[\s\S]{0,500}color: PdfColors\.white", "employee report title uses the logo navy background with white text")
     require(header_builder, r"color: ReportPdfTheme\.officialBorder", "employee report header accent uses logo blue instead of gold")
+    require(header_builder, r"pw\.Expanded\(\s*flex: 1,[\s\S]{0,1600}pw\.SizedBox\(\s*width: 48,[\s\S]{0,500}pw\.Expanded\(flex: 1, child: pw\.SizedBox\(\)\)", "employee report logo is centered in the header")
+    require(header_builder, r"companyName,[\s\S]{0,250}fontSize: 11", "Arabic organization title uses a compact header size")
+    require(header_builder, r"englishCompanyName,[\s\S]{0,400}fontSize: 6", "English organization title uses a compact header size")
     if "officialGold" in header_builder or "metadataCell('الفترة'" in header_builder:
         raise AssertionError("employee report header must omit the gold rule and combined period label")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")

@@ -4379,6 +4379,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
               pw.Expanded(
+                flex: 1,
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
@@ -4388,7 +4389,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       textAlign: pw.TextAlign.center,
                       style: pw.TextStyle(
                         font: naskhFont,
-                        fontSize: 13,
+                        fontSize: 11,
                         fontWeight: pw.FontWeight.bold,
                         color: ReportPdfTheme.officialNavy,
                       ),
@@ -4401,7 +4402,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         textAlign: pw.TextAlign.center,
                         style: pw.TextStyle(
                           font: reportTheme.latinRegular,
-                          fontSize: 7,
+                          fontSize: 6,
                           color: PdfColor.fromHex('#5C6E7C'),
                         ),
                       ),
@@ -4409,20 +4410,21 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-              if (logo != null) ...[
-                pw.SizedBox(width: 10),
-                pw.SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: pw.Image(logo, fit: pw.BoxFit.contain),
-                ),
-              ],
-              pw.SizedBox(width: 8),
+              pw.SizedBox(width: 12),
+              pw.SizedBox(
+                width: 48,
+                height: 48,
+                child: logo == null
+                    ? null
+                    : pw.Image(logo, fit: pw.BoxFit.contain),
+              ),
+              pw.SizedBox(width: 4),
               pw.Container(
                 width: 3,
                 height: 48,
                 color: ReportPdfTheme.officialBorder,
               ),
+              pw.Expanded(flex: 1, child: pw.SizedBox()),
             ],
           ),
           pw.SizedBox(height: 8),
