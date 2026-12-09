@@ -139,7 +139,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _canEditOfficialTasks = false;
   bool _canFilterEmployees = false;
   String _employeeFilter = 'all';
-  DateTimeRange? _employeeReportDateRange;
+  DateTime? _employeeReportStartDate;
+  DateTime _employeeReportEndDate = DateTime.now();
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _approvedCycles = [];
   bool _cyclesLoading = false;
@@ -794,30 +795,43 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       _statusFilterByView[_view] = 'all';
       _priorityFilter = 'all';
       _employeeFilter = 'all';
-      if (_view == 'report_log') _employeeReportDateRange = null;
+      if (_view == 'report_log') {
+        _employeeReportStartDate = null;
+        final now = DateTime.now();
+        _employeeReportEndDate = DateTime(now.year, now.month, now.day);
+      }
     });
   }
 
-  Future<void> _selectEmployeeReportDateRange() async {
-    final picked = await showDateRangePicker(
+  Future<void> _selectEmployeeReportDate({required bool isStartDate}) async {
+    final currentEnd = _employeeReportEndDate;
+    final initialDate = isStartDate
+        ? (_employeeReportStartDate ?? currentEnd)
+        : currentEnd;
+    final picked = await showDatePicker(
       context: context,
-      initialDateRange: _employeeReportDateRange,
+      initialDate: initialDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: 'اختر الفترة الزمنية للتقارير',
+      helpText: isStartDate ? 'اختر تاريخ البداية' : 'اختر تاريخ النهاية',
       cancelText: 'إلغاء',
       confirmText: 'تطبيق',
     );
     if (picked == null || !mounted) return;
+    final selected = DateTime(picked.year, picked.month, picked.day);
     setState(() {
-      _employeeReportDateRange = DateTimeRange(
-        start: DateTime(
-          picked.start.year,
-          picked.start.month,
-          picked.start.day,
-        ),
-        end: DateTime(picked.end.year, picked.end.month, picked.end.day),
-      );
+      if (isStartDate) {
+        _employeeReportStartDate = selected;
+        if (selected.isAfter(_employeeReportEndDate)) {
+          _employeeReportEndDate = selected;
+        }
+      } else {
+        _employeeReportEndDate = selected;
+        if (_employeeReportStartDate != null &&
+            selected.isBefore(_employeeReportStartDate!)) {
+          _employeeReportStartDate = selected;
+        }
+      }
     });
   }
 
@@ -909,48 +923,64 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   Widget _employeeReportDateFilter() {
-    final range = _employeeReportDateRange;
-    final label = range == null
-        ? 'اختر الفترة الزمنية'
-        : '${MaterialLocalizations.of(context).formatCompactDate(range.start)} – ${MaterialLocalizations.of(context).formatCompactDate(range.end)}';
+    final localizations = MaterialLocalizations.of(context);
+    Widget dateCard({required bool isStartDate, required DateTime? date}) {
+      final title = isStartDate ? 'من تاريخ' : 'إلى تاريخ';
+      final value = date == null
+          ? 'اختر التاريخ'
+          : localizations.formatCompactDate(date);
+      return Expanded(
+        child: OutlinedButton(
+          onPressed: () =>
+              _selectEmployeeReportDate(isStartDate: isStartDate),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(58),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFD8DEE8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          child: Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              const Icon(Icons.calendar_month_outlined,
+                  color: AppColors.navy, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(
+                            color: AppColors.muted, fontSize: 11)),
+                    const SizedBox(height: 3),
+                    Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: AppColors.navy,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 8, bottom: 2),
       child: Row(
         textDirection: TextDirection.rtl,
         children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: _selectEmployeeReportDateRange,
-              icon: const Icon(
-                Icons.calendar_month_outlined,
-                color: AppColors.navy,
-              ),
-              label: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.navy,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: Color(0xFFD8DEE8)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ),
-          if (range != null)
-            IconButton(
-              tooltip: 'مسح الفترة الزمنية',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => setState(() => _employeeReportDateRange = null),
-              icon: const Icon(Icons.close),
-            ),
+          dateCard(isStartDate: true, date: _employeeReportStartDate),
+          const SizedBox(width: 10),
+          dateCard(isStartDate: false, date: _employeeReportEndDate),
         ],
       ),
     );
@@ -1352,7 +1382,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                  if (_view == 'report_log') _employeeReportDateFilter(),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -1383,6 +1412,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
+                  if (_view == 'report_log') _employeeReportDateFilter(),
                   const SizedBox(height: 8),
                   Container(
                     padding: _view == 'report_log'
@@ -3885,13 +3915,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               _taskPriorityKey(task['priority']) != _priorityFilter)) {
         continue;
       }
-      final dateRange = _employeeReportDateRange;
-      if (dateRange != null &&
-          !employeeReportTimestampWithinRange(
-            '${report?['submitted_at'] ?? ''}',
-            dateRange.start,
-            dateRange.end,
-          )) {
+      if (!employeeReportTimestampWithinRange(
+        '${report?['submitted_at'] ?? ''}',
+        _employeeReportStartDate ?? DateTime(2000),
+        _employeeReportEndDate,
+      )) {
         continue;
       }
       final employee = _employeeName(employeeId);

@@ -113,6 +113,15 @@ def main() -> None:
     require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
     employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
+    report_date_filter = tasks_screen.split("Widget _employeeReportDateFilter()", 1)[1].split("Future<void> _openTaskSearch", 1)[0]
+    require(tasks_screen, r"DateTime _employeeReportEndDate = DateTime\.now\(\)", "report end-date filter defaults to today")
+    require(report_date_filter, r"'من تاريخ'[\s\S]{0,250}'إلى تاريخ'", "report log has separate start and end date cards")
+    require(tasks_screen, r"Future<void> _selectEmployeeReportDate\([\s\S]{0,700}showDatePicker", "each report date card opens a date picker")
+    tab_pos = tasks_screen.index("_sectionTab(value: 'tasks'")
+    date_filter_pos = tasks_screen.index("if (_view == 'report_log') _employeeReportDateFilter()", tab_pos)
+    toolbar_pos = tasks_screen.index("padding: _view == 'report_log'", date_filter_pos)
+    if not tab_pos < date_filter_pos < toolbar_pos:
+        raise AssertionError("report date cards must appear below the view tabs and above the toolbar")
     require(tasks_screen, r"get_visible_approved_employee_report_fields[\s\S]{0,250}employeeReportFormsFromApprovedBatch", "employee card loads one approved report-fields bundle")
     require(tasks_screen, r"_view == 'report_log'[\s\S]{0,1200}Icons\.print_outlined[\s\S]{0,400}Icons\.share_outlined", "print and share actions are in the report toolbar")
     require(tasks_screen, r"TextField\([\s\S]{0,250}textInputAction: TextInputAction\.search[\s\S]{0,450}onSubmitted: \(query\)", "task search accepts the keyboard search action")
