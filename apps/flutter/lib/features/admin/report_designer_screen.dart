@@ -44,13 +44,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     'warehouse_worker': 'عمال التحميل',
   };
   static const _types = reportDesignerFieldTypes;
-  static const _columnTypes = <String, String>{
-    'short_text': 'نص',
-    'long_text': 'نص طويل',
-    'number': 'رقم',
-    'select': 'قائمة',
-    'boolean': 'نعم/لا',
-  };
+  static const _columnTypes = reportDesignerTableColumnTypes;
   static const _sections = <String, String>{
     'basic': 'البيانات الأساسية',
     'execution': 'تفاصيل التنفيذ',
@@ -197,6 +191,15 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }
     if (message.contains('dynamic_report_already_submitted')) {
       return 'تم إرسال هذا التقرير مسبقًا ولا يمكن إنشاء تكليف مكرر لنفس الموظف والتاريخ.';
+    }
+    final invalidColumnType = RegExp(
+      r'invalid_report_table_column_type:([^,\n]+)',
+    ).firstMatch(message);
+    if (invalidColumnType != null) {
+      final label = invalidColumnType.group(1)?.trim() ?? '';
+      return label.isEmpty
+          ? 'نوع أحد الأعمدة داخل الجدول غير مدعوم. تحقق من أنواع الأعمدة ثم أعد الحفظ.'
+          : 'نوع أحد الأعمدة داخل الجدول «$label» غير مدعوم. تحقق من أنواع الأعمدة ثم أعد الحفظ.';
     }
     if (message.contains('PostgrestException') ||
         message.contains('Bad Request') ||
@@ -503,8 +506,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   String _columnType(Object? raw) {
-    final type = raw?.toString() ?? 'short_text';
-    return _columnTypes.containsKey(type) ? type : 'short_text';
+    return canonicalReportDesignerTableColumnType(raw);
   }
 
   List<String> _columnOptions(Object? raw) =>
@@ -538,6 +540,26 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }).toList();
   }
 
+  Map<String, dynamic> _fieldConfigForSave(Map<String, dynamic> field) {
+    final config = _obj(field['config']);
+    if (field['field_type'] != 'table' || config['columns'] is! List) {
+      return config;
+    }
+    return {
+      ...config,
+      'columns': (config['columns'] as List).map((value) {
+        if (value is! Map) return value;
+        final column = Map<String, dynamic>.from(value);
+        final storedType = storedReportDesignerTableColumnType(
+          column['type'] ?? column['field_type'],
+        );
+        column['type'] = storedType;
+        if (column.containsKey('field_type')) column['field_type'] = storedType;
+        return column;
+      }).toList(),
+    };
+  }
+
   Future<void> _save() async {
     final issue = _validate();
     if (issue != null) {
@@ -565,7 +587,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'sort_order': entry.key,
           'options': f['options'] ?? <String>[],
           'validation': f['validation'] ?? <String, dynamic>{},
-          'config': f['config'] ?? <String, dynamic>{},
+          'config': _fieldConfigForSave(f),
         };
       }).toList();
       final result = await _db.rpc(

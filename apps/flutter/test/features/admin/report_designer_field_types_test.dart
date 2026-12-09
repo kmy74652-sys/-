@@ -27,4 +27,21 @@ void main() {
     }
     expect(canonicalReportDesignerFieldType('date'), 'date');
   });
+
+  test('table columns expose one Arabic numeric type', () {
+    expect(reportDesignerTableColumnTypes['number'], 'رقم');
+    expect(reportDesignerTableColumnTypes.keys, isNot(contains('quantity')));
+  });
+
+  test('legacy numeric table columns display and store compatibly', () {
+    expect(canonicalReportDesignerTableColumnType('integer'), 'number');
+    expect(canonicalReportDesignerTableColumnType('money'), 'number');
+    expect(canonicalReportDesignerTableColumnType('quantity'), 'number');
+    expect(storedReportDesignerTableColumnType('number'), 'quantity');
+  });
+
+  test('non-numeric table column types remain unchanged', () {
+    expect(canonicalReportDesignerTableColumnType('long_text'), 'long_text');
+    expect(storedReportDesignerTableColumnType('select'), 'select');
+  });
 }
