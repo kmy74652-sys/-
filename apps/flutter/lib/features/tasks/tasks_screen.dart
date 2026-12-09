@@ -3329,7 +3329,7 @@ class _TasksScreenState extends State<TasksScreen>
       final dateRange = _employeeReportDateRange;
       if (dateRange != null &&
           !employeeReportTimestampWithinRange(
-            '${report['submitted_at'] ?? ''}',
+            '${report?['submitted_at'] ?? ''}',
             dateRange.start,
             dateRange.end,
           )) {
