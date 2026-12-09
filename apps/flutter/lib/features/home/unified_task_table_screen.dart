@@ -6,7 +6,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
-import '../../shared/ui_labels.dart';
 import 'unified_task_table_editor.dart';
 
 class UnifiedTaskTableScreen extends StatefulWidget {
