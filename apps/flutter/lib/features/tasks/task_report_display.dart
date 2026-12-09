@@ -45,6 +45,7 @@ String employeeReportSafeText(String raw) {
         RegExp(r'الجدول\s+الموحد\s*(?:[-–—:]\s*)?المحاسب'),
         '',
       )
+      .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAll(RegExp(r'^[\s•·|,:;.!؟–—-]+|[\s•·|,:;.!؟–—-]+$'), '')
       .trim();
 }
@@ -330,35 +331,22 @@ String formatEmployeeReportValue(dynamic value) {
     if (values.keys.any((key) => attachmentKeys.contains(key.toLowerCase()))) {
       return 'مرفق محفوظ';
     }
-    const preferredKeys = <String>[
-      'display_name',
-      'employee_name',
-      'name',
-      'title',
-      'label',
-      'text',
-      'value',
-      'amount',
-      'quantity',
-    ];
-    final preferred = preferredKeys
-        .where((key) => values[key] != null)
-        .map((key) => values[key]);
-    final candidates = preferred.isNotEmpty
-        ? preferred
-        : values.entries
-            .where(
-              (entry) => !const {
-                'id',
-                'uuid',
-                'path',
-                'url',
-                'data',
-                'created_at',
-                'updated_at',
-              }.contains(entry.key.toLowerCase()),
-            )
-            .map((entry) => entry.value);
+    final candidates = values.entries
+        .where(
+          (entry) => !const {
+            'id',
+            'uuid',
+            'path',
+            'url',
+            'data',
+            'created_at',
+            'updated_at',
+            'bucket_id',
+            'storage_path',
+            'signature_attachment_id',
+          }.contains(entry.key.toLowerCase()),
+        )
+        .map((entry) => entry.value);
     final parts = candidates
         .map(formatEmployeeReportValue)
         .where((text) => text != '—' && text != 'مرفق محفوظ')
