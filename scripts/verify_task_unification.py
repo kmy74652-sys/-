@@ -135,7 +135,7 @@ def main() -> None:
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
-    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}سجل التقارير المعتمدة[\s\S]{0,1200}metadataCell\('اسم الموظف'[\s\S]{0,150}metadataCell\('تاريخ الإصدار'", "employee report PDF uses a business-style company, title, employee, and date header")
+    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('اسم الموظف'[\s\S]{0,150}metadataCell\('تاريخ الإصدار'", "employee report PDF uses a business-style company, title, employee, and date header")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,250}pw\.Align\([\s\S]{0,100}Alignment\.centerRight", "PDF report title background wraps the right-aligned title")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: 9", "PDF report titles use a compact light background")
     require(pdf_builder, r"pw\.Widget fieldLabel\([\s\S]{0,700}fontSize: 8\.5[\s\S]{0,300}FontWeight\.bold", "PDF field labels are visually emphasized")

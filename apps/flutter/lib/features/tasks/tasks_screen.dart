@@ -4426,7 +4426,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               borderRadius: pw.BorderRadius.circular(4),
             ),
             child: pw.Text(
-              'سجل التقارير المعتمدة',
+              'كشف تقارير الموظف',
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
