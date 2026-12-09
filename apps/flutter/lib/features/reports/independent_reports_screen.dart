@@ -16,6 +16,7 @@ import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/report_number_input.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
 import 'independent_signature_capture.dart';
@@ -299,7 +300,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         }
       }
       if (raw.isEmpty) continue;
-      answers[field.key] = _parse(field.type, raw);
+      answers[field.key] = _parse(field.type, raw, field.config);
     }
     setState(() {
       _busy = form.id;
@@ -391,7 +392,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     return 'تعذر حفظ التقرير حاليًا. تحقق من الاتصال ثم حاول مجددًا.';
   }
 
-  dynamic _parse(String type, String raw) {
+  dynamic _parse(String type, String raw, [Map<String, dynamic> config = const {}]) {
     if (const {
       'table',
       'multiselect',
@@ -403,7 +404,23 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       'multi_image',
     }.contains(type)) {
       try {
-        return jsonDecode(raw);
+        final decoded = jsonDecode(raw);
+        final columns = config['columns'];
+        if (type == 'table' && decoded is List && columns is List) {
+          return decoded.map((entry) {
+            if (entry is! Map) return entry;
+            final row = Map<String, dynamic>.from(entry);
+            for (final column in columns.whereType<Map>()) {
+              final key = '${column['key'] ?? ''}';
+              if ({'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}
+                  .contains(column['type']) && row[key] is String) {
+                row[key] = parseReportNumberInput(row[key] as String);
+              }
+            }
+            return row;
+          }).toList();
+        }
+        return decoded;
       } catch (_) {
         return raw;
       }
@@ -417,7 +434,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       'money',
       'progress',
     }.contains(type)) {
-      return num.tryParse(raw) ?? raw;
+      return parseReportNumberInput(raw) ?? raw;
     }
     if (type == 'boolean' || type == 'checkbox')
       return raw == 'true'
@@ -451,11 +468,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       'money',
       'progress',
     }.contains(field.type)) {
-      final value = num.tryParse(raw);
+      final value = parseReportNumberInput(raw);
       if (value == null) return 'أدخل رقمًا صحيحًا في الحقل «${field.label}».';
-      if (field.type == 'integer' && value % 1 != 0) {
-        return 'الحقل «${field.label}» يقبل أعدادًا صحيحة فقط.';
-      }
       if (min != null && value < min)
         return 'قيمة «${field.label}» أقل من الحد الأدنى.';
       if (max != null && value > max)
@@ -494,8 +508,24 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     }
     if (field.type == 'date_range' || field.type == 'table') {
       try {
-        if (jsonDecode(raw) is! List)
+        final decoded = jsonDecode(raw);
+        if (decoded is! List)
           return 'قيمة «${field.label}» يجب أن تكون قائمة.';
+        if (field.type == 'table' && field.config['columns'] is List) {
+          final columns = (field.config['columns'] as List).whereType<Map>();
+          for (var index = 0; index < decoded.length; index++) {
+            final row = decoded[index];
+            if (row is! Map) return 'بيانات الجدول «${field.label}» غير صالحة.';
+            for (final column in columns) {
+              final type = column['type'];
+              if (!{'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}.contains(type)) continue;
+              final value = row['${column['key'] ?? ''}'];
+              if (value != null && '$value'.trim().isNotEmpty && parseReportNumberInput('$value') == null) {
+                return 'أدخل رقمًا صالحًا في «${column['label'] ?? column['key']}» بالصف ${index + 1}.';
+              }
+            }
+          }
+        }
       } catch (_) {
         return 'أدخل قيمة «${field.label}» بصيغة JSON صحيحة.';
       }
@@ -1874,18 +1904,18 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         bottom: MediaQuery.viewInsetsOf(context).bottom + 120,
       ),
       maxLines: field.longText ? 4 : 1,
-      keyboardType:
-          const {
-            'number',
+      inputFormatters: const {
+        'number',
             'integer',
             'decimal',
             'percentage',
             'quantity',
             'money',
-            'progress',
-          }.contains(field.type)
-          ? TextInputType.number
-          : TextInputType.text,
+        'progress',
+      }.contains(field.type)
+          ? [reportNumberInputFormatter]
+          : null,
+      keyboardType: TextInputType.text,
       decoration: InputDecoration(
         hintText: _hint(field.type),
         border: const OutlineInputBorder(),
@@ -2092,10 +2122,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           bottom: MediaQuery.viewInsetsOf(context).bottom + 120,
         ),
         initialValue: value,
-        keyboardType:
-            const {'integer', 'decimal', 'quantity', 'money'}.contains(type)
-            ? TextInputType.number
-            : TextInputType.text,
+        inputFormatters:
+            const {'integer', 'number', 'decimal', 'percentage', 'quantity', 'money'}.contains(type)
+            ? [reportNumberInputFormatter]
+            : null,
+        keyboardType: TextInputType.text,
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: column['label'].toString(),

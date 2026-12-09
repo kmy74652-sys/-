@@ -20,6 +20,7 @@ import '../../core/task_attachment_storage_path.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
+import '../../shared/report_number_input.dart';
 import '../../shared/task_time_format.dart';
 import '../../shared/report_pdf_theme.dart';
 import 'task_report_display.dart';
@@ -545,8 +546,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Object? _convert(String value, String type) {
     if (value.isEmpty) return null;
-    if (type == 'integer' || type == 'number' || type == 'decimal')
-      return num.tryParse(value);
+    if ({'integer', 'number', 'decimal', 'percentage', 'quantity', 'money', 'progress'}
+        .contains(type)) {
+      return parseReportNumberInput(value);
+    }
     if (type == 'boolean') return value == 'true';
     return value;
   }
@@ -933,7 +936,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'signature',
     ].contains(type)) {
       try {
-        return jsonDecode(raw);
+        final decoded = jsonDecode(raw);
+        if (type == 'table' && decoded is List) {
+          final columns = _cols(field);
+          return decoded.map((entry) {
+            if (entry is! Map) return entry;
+            final row = Map<String, dynamic>.from(entry);
+            for (final column in columns) {
+              final key = '${column['key']}';
+              if ({'number', 'integer', 'decimal', 'percentage', 'quantity', 'money'}
+                      .contains(column['type']) &&
+                  row[key] is String) {
+                row[key] = parseReportNumberInput(row[key] as String);
+              }
+            }
+            return row;
+          }).toList();
+        }
+        return decoded;
       } catch (_) {
         return null;
       }
@@ -948,7 +968,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'progress',
       'calculated',
     ].contains(type))
-      return num.tryParse(raw);
+      return parseReportNumberInput(raw);
     if (type == 'boolean' || type == 'checkbox')
       return raw == 'true'
           ? true
@@ -1111,9 +1131,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (str.isEmpty && c['required'] == true)
             return 'أكمل «${c['label']}» في الصف ${i + 1}.';
           if (str.isEmpty) continue;
-          if (['integer', 'decimal', 'quantity', 'money'].contains(ct) &&
-              (num.tryParse(str) == null ||
-                  (ct == 'integer' && num.parse(str) % 1 != 0)))
+          if (['integer', 'number', 'decimal', 'percentage', 'quantity', 'money'].contains(ct) &&
+              parseReportNumberInput(str) == null)
             return 'أدخل رقمًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
           if (ct == 'select' && !(c['options'] as List).contains(str))
             return 'اختر خيارًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
@@ -1307,9 +1326,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       key: key,
       initialValue: '${value ?? ''}',
       maxLines: type == 'long_text' ? 3 : 1,
-      keyboardType: ['integer', 'decimal', 'quantity', 'money'].contains(type)
-          ? TextInputType.number
-          : TextInputType.text,
+      inputFormatters:
+          ['integer', 'number', 'decimal', 'percentage', 'quantity', 'money'].contains(type)
+          ? [reportNumberInputFormatter]
+          : null,
+      keyboardType: TextInputType.text,
       decoration: InputDecoration(labelText: label),
       textInputAction: type == 'long_text'
           ? TextInputAction.newline
@@ -2408,7 +2429,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
           ? 7
           : 1,
-      keyboardType:
+      inputFormatters:
           [
             'number',
             'integer',
@@ -2418,8 +2439,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             'money',
             'progress',
           ].contains(type)
-          ? TextInputType.number
-          : TextInputType.text,
+          ? [reportNumberInputFormatter]
+          : null,
+      keyboardType: TextInputType.text,
       decoration: InputDecoration(
         labelText: title,
         helperText: '${field['description'] ?? ''}',

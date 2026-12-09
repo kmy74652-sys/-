@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import 'report_template_filter.dart';
+import 'report_designer_field_types.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/user_error_messages.dart';
@@ -42,36 +43,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     'warehouse_keeper': 'أمين المخازن',
     'warehouse_worker': 'عمال التحميل',
   };
-  static const _types = <String, String>{
-    'short_text': 'نص قصير',
-    'long_text': 'نص طويل وملاحظات',
-    'integer': 'رقم صحيح',
-    'quantity': 'كمية ووحدة قياس',
-    'money': 'مبلغ وعملة',
-    'decimal': 'رقم عشري',
-    'percentage': 'نسبة مئوية',
-    'datetime': 'تاريخ ووقت تلقائي',
-    'date_range': 'نطاق تاريخ / فترة',
-    'system_reference': 'مرجع من النظام',
-    'barcode': 'باركود / رمز صنف',
-    'select': 'قائمة اختيار',
-    'multiselect': 'اختيار متعدد',
-    'boolean': 'نعم أو لا',
-    'table': 'جدول متعدد الصفوف',
-    'image': 'صورة',
-    'multi_image': 'صور متعددة',
-    'file': 'ملف أو مستند',
-    'signature': 'توقيع أو إقرار',
-    'calculated': 'حقل محسوب',
-    'decision_notes': 'ملاحظات وقرارات',
-  };
+  static const _types = reportDesignerFieldTypes;
   static const _columnTypes = <String, String>{
     'short_text': 'نص',
     'long_text': 'نص طويل',
-    'integer': 'عدد صحيح',
-    'decimal': 'رقم عشري',
-    'quantity': 'كمية',
-    'money': 'مبلغ',
+    'number': 'رقم',
     'select': 'قائمة',
     'boolean': 'نعم/لا',
   };
@@ -1283,7 +1259,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     onTap: () =>
                         setState(() => _selected = expanded ? null : i),
                     child: Text(
-                      '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[f['field_type']] ?? f['field_type']}',
+                      '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[canonicalReportDesignerFieldType(f['field_type'])] ?? f['field_type']}',
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1296,8 +1272,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               _textEditor(i, 'اسم الحقل', 'label'),
               _textEditor(i, 'تعليمات الحقل (اختياري)', 'description'),
               DropdownButtonFormField<String>(
-                value: _types.containsKey(f['field_type'])
-                    ? f['field_type']
+                value: _types.containsKey(canonicalReportDesignerFieldType(f['field_type']))
+                    ? canonicalReportDesignerFieldType(f['field_type'])
                     : 'short_text',
                 decoration: const InputDecoration(labelText: 'نوع الحقل'),
                 items: _types.entries
