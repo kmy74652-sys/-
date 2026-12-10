@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/user_error_messages.dart';
+import '../admin/report_designer_field_types.dart';
 
 typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
   UnifiedTaskRowData row,
@@ -951,7 +952,14 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     ...schema.asMap().entries.map((entry) {
                       final index = entry.key;
                       final field = entry.value;
-                      final type = '${field['type'] ?? 'text'}';
+                      final rawType = field['field_type'] ??
+                          field['type'] ??
+                          'short_text';
+                      final type = canonicalTaskReportDesignerFieldType(
+                        rawType,
+                      );
+                      final isLegacyCalculated =
+                          '${rawType}'.trim().toLowerCase() == 'calculated';
                       return Card(
                         key: ValueKey('report-field-$schemaKey-${field['key']}'),
                         margin: const EdgeInsets.only(bottom: 8),
@@ -974,15 +982,42 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                               ]),
                               const SizedBox(height: 6),
                               Row(children: [
-                                Expanded(child: DropdownButtonFormField<String>(value: const ['text', 'textarea', 'number', 'money', 'percentage', 'date', 'select', 'checkbox', 'rating', 'attachment', 'calculated'].contains(type) ? type : 'text', decoration: const InputDecoration(labelText: 'نوع الحقل', isDense: true), items: const [
-                                  DropdownMenuItem(value: 'text', child: Text('نص')), DropdownMenuItem(value: 'textarea', child: Text('نص طويل')), DropdownMenuItem(value: 'number', child: Text('رقم')), DropdownMenuItem(value: 'money', child: Text('مبلغ')), DropdownMenuItem(value: 'percentage', child: Text('نسبة')), DropdownMenuItem(value: 'date', child: Text('تاريخ')), DropdownMenuItem(value: 'select', child: Text('قائمة')), DropdownMenuItem(value: 'checkbox', child: Text('اختيار')), DropdownMenuItem(value: 'rating', child: Text('تقييم')), DropdownMenuItem(value: 'attachment', child: Text('مرفق')), DropdownMenuItem(value: 'calculated', child: Text('محسوب')),
-                                ], onChanged: (value) { if (value != null) { field['type'] = value; _customReportSchemas[schemaKey] = schema; refresh(); } })),
+                                Expanded(
+                                  child: DropdownButtonFormField<String>(
+                                    value: type,
+                                    decoration: const InputDecoration(
+                                      labelText: 'نوع الحقل',
+                                      isDense: true,
+                                    ),
+                                    items: reportDesignerFieldTypes.entries
+                                        .map(
+                                          (fieldType) => DropdownMenuItem<String>(
+                                            value: fieldType.key,
+                                            child: Text(
+                                              fieldType.value,
+                                              textDirection: TextDirection.rtl,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (value) {
+                                      if (value == null) return;
+                                      final fieldTypeKey =
+                                          field.containsKey('field_type')
+                                              ? 'field_type'
+                                              : 'type';
+                                      field[fieldTypeKey] = value;
+                                      _customReportSchemas[schemaKey] = schema;
+                                      refresh();
+                                    },
+                                  ),
+                                ),
                                 Checkbox(value: field['required'] == true, onChanged: (value) { field['required'] = value == true; _customReportSchemas[schemaKey] = schema; refresh(); }),
                                 const Text('إلزامي'),
                               ]),
-                              if (field['type'] == 'select')
+                              if (type == 'select' || type == 'multiselect')
                                 TextFormField(initialValue: (field['options'] as List? ?? const []).join('، '), textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'خيارات القائمة (افصل بينها بفاصلة)', isDense: true), onChanged: (value) { field['options'] = value.split(RegExp(r'[,،]')).map((item) => item.trim()).where((item) => item.isNotEmpty).toList(); _customReportSchemas[schemaKey] = schema; }),
-                              if (field['type'] == 'calculated')
+                              if (isLegacyCalculated)
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
@@ -1017,7 +1052,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                         ),
                       );
                     }),
-                    OutlinedButton.icon(onPressed: schema.length >= 30 ? null : () { schema.add({'key': 'custom_field_${schema.length + 1}', 'label': 'حقل جديد', 'type': 'text', 'required': false}); _customReportSchemas[unifiedTaskReportKey(row)] = schema; refresh(); }, icon: const Icon(Icons.add), label: Text(schema.length >= 30 ? 'بلغ الحد الأعلى للحقول' : 'إضافة حقل')),
+                    OutlinedButton.icon(onPressed: schema.length >= 30 ? null : () { schema.add({'key': 'custom_field_${schema.length + 1}', 'label': 'حقل جديد', 'type': 'short_text', 'required': false}); _customReportSchemas[unifiedTaskReportKey(row)] = schema; refresh(); }, icon: const Icon(Icons.add), label: Text(schema.length >= 30 ? 'بلغ الحد الأعلى للحقول' : 'إضافة حقل')),
                   ],
                 ),
               ),

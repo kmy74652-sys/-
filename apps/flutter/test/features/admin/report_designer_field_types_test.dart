@@ -17,8 +17,10 @@ void main() {
       'توقيع',
       'ملاحظات',
     ]);
-    expect(reportDesignerFieldTypes.keys.toSet().length,
-        reportDesignerFieldTypes.length);
+    expect(
+      reportDesignerFieldTypes.keys.toSet().length,
+      reportDesignerFieldTypes.length,
+    );
   });
 
   test('legacy numeric field types resolve to the unified number type', () {
@@ -26,6 +28,17 @@ void main() {
       expect(canonicalReportDesignerFieldType(legacy), 'number');
     }
     expect(canonicalReportDesignerFieldType('date'), 'date');
+  });
+
+  test('legacy task report schema types resolve to designer field types', () {
+    expect(canonicalTaskReportDesignerFieldType('text'), 'short_text');
+    expect(canonicalTaskReportDesignerFieldType('textarea'), 'long_text');
+    expect(canonicalTaskReportDesignerFieldType('checkbox'), 'boolean');
+    expect(canonicalTaskReportDesignerFieldType('multi_select'), 'multiselect');
+    expect(canonicalTaskReportDesignerFieldType('attachment'), 'file');
+    expect(canonicalTaskReportDesignerFieldType('rating'), 'number');
+    expect(canonicalTaskReportDesignerFieldType('calculated'), 'number');
+    expect(canonicalTaskReportDesignerFieldType('unknown'), 'short_text');
   });
 
   test('table columns expose one Arabic numeric type', () {

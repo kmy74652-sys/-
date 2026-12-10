@@ -34,6 +34,26 @@ String canonicalReportDesignerFieldType(Object? raw) {
   return legacyNumericReportFieldTypes.contains(type) ? 'number' : type;
 }
 
+const legacyTaskReportDesignerFieldTypeAliases = <String, String>{
+  'text': 'short_text',
+  'textarea': 'long_text',
+  'checkbox': 'boolean',
+  'multi_select': 'multiselect',
+  'notes': 'decision_notes',
+  'attachment': 'file',
+  'rating': 'number',
+  'calculated': 'number',
+};
+
+String canonicalTaskReportDesignerFieldType(Object? raw) {
+  final type = raw?.toString().trim().toLowerCase() ?? '';
+  final aliased = legacyTaskReportDesignerFieldTypeAliases[type] ?? type;
+  final canonical = canonicalReportDesignerFieldType(aliased);
+  return reportDesignerFieldTypes.containsKey(canonical)
+      ? canonical
+      : 'short_text';
+}
+
 String canonicalReportDesignerTableColumnType(Object? raw) {
   final type = raw?.toString() ?? '';
   if (type == 'number' || legacyNumericReportFieldTypes.contains(type)) {
