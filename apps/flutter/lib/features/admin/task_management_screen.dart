@@ -1235,7 +1235,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                                 PopupMenuButton<String>(
                                                   tooltip: 'إجراءات المهمة',
                                                   padding: EdgeInsets.zero,
-                                                  visualDensity: VisualDensity.compact,
                                                   icon: const Icon(
                                                     Icons.more_vert,
                                                     color: Color(0xFF515664),
