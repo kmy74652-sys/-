@@ -1126,7 +1126,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   })
               .toList();
           final schemaKey = unifiedTaskReportKey(row);
-          void refresh() => setDialogState(() {});
           return AlertDialog(
             title: const Text('معاينة وتعديل تقرير المهمة', textAlign: TextAlign.right),
             content: SizedBox(
