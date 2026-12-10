@@ -19,6 +19,7 @@ class AppShell extends StatefulWidget {
     required this.child,
     this.subtitle,
     this.onBeforeNavigate,
+    this.onBackRequested,
     this.immersive = false,
     this.routeController,
     this.titleBarActions,
@@ -28,6 +29,7 @@ class AppShell extends StatefulWidget {
   final String? subtitle;
   final Widget child;
   final Future<bool> Function()? onBeforeNavigate;
+  final Future<bool> Function()? onBackRequested;
   final bool immersive;
   final AppShellRouteController? routeController;
   final Widget? titleBarActions;
@@ -38,6 +40,7 @@ class AppShell extends StatefulWidget {
 
 class AppShellRouteController {
   Future<bool> Function()? onBeforeNavigate;
+  Future<bool> Function()? onBackRequested;
   Widget? titleBarActions;
   VoidCallback? onTitleBarActionsChanged;
 
@@ -131,6 +134,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (identical(_routeController?.onBeforeNavigate, widget.onBeforeNavigate)) {
         _routeController?.onBeforeNavigate = null;
       }
+      if (identical(_routeController?.onBackRequested, widget.onBackRequested)) {
+        _routeController?.onBackRequested = null;
+      }
       if (identical(_routeController?.titleBarActions, widget.titleBarActions)) {
         _routeController?.updateTitleBarActions(null);
       }
@@ -148,6 +154,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_isHostedByShellRoute) {
       _routeController = AppShellRouteScope.controllerOf(context);
       _routeController?.onBeforeNavigate = widget.onBeforeNavigate;
+      _routeController?.onBackRequested = widget.onBackRequested;
       _setHostedTitleActions(widget.titleBarActions);
     }
   }
@@ -248,6 +255,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _goBack(String path) async {
+    final handled = await _routeController?.onBackRequested?.call() ?? false;
+    if (handled || !mounted) return;
     final allowed =
         await (_routeController?.onBeforeNavigate ?? widget.onBeforeNavigate)?.call() ??
         true;

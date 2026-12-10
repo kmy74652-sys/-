@@ -22,6 +22,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       _required = true,
       _editing = false,
       _dirty = false;
+  bool _handlingBackRequest = false;
   String? _error, _notice, _templateId, _versionId, _orgId;
   String _status = 'draft',
       _title = '',
@@ -440,6 +441,22 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }
   }
 
+  Future<bool> _handleBackRequest() async {
+    if (_handlingBackRequest) return true;
+    if (!_editing && !_dirty) return false;
+    _handlingBackRequest = true;
+    try {
+      if (_editing) {
+        await _leaveEditor();
+        return true;
+      }
+      if (await _confirmExit() && mounted) context.pop();
+      return true;
+    } finally {
+      _handlingBackRequest = false;
+    }
+  }
+
   String? _validate() {
     if (_title.trim().length < 2 || _title.trim().length > 160)
       return 'اسم النموذج مطلوب (2–160 محرفًا).';
@@ -766,10 +783,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_dirty,
+    canPop: !_editing && !_dirty,
     onPopInvoked: (didPop) async {
-      if (didPop || !_dirty) return;
-      if (await _confirmExit() && mounted) context.pop();
+      if (didPop) return;
+      await _handleBackRequest();
     },
     child: Directionality(
       textDirection: Directionality.of(context),
@@ -777,6 +794,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         title: 'مصمم التقارير',
         subtitle: 'مكتبة قوالب النماذج وإصداراتها',
         onBeforeNavigate: _confirmExit,
+        onBackRequested: _handleBackRequest,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
