@@ -25,7 +25,7 @@ class _PerformanceAnalyticsScreenState
   String _search = '';
   String _sort = 'completion';
   String _taskSource = 'all';
-  String _evaluationMode = 'best';
+  String _evaluationMode = 'all';
   String _evaluationScope = 'employees';
   String? _employeeFilter;
   DateTime? _fromDate, _toDate;
@@ -519,7 +519,7 @@ class _PerformanceAnalyticsScreenState
                       onRetry: _load,
                     ),
                   _ledgerFilters(),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 18),
                   _evaluationSection(),
                 ],
               ),
@@ -527,118 +527,134 @@ class _PerformanceAnalyticsScreenState
     ),
   );
 
-  Widget _ledgerFilters() => SectionCard(
-    title: 'الفلاتر',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButtonFormField<String>(
-          value: _taskSource,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'مصدر التقييم',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'unified',
-              child: Text('المهام'),
-            ),
-            DropdownMenuItem(
-              value: 'all',
-              child: Text('كل المهام والتقارير (تقييم شامل)'),
-            ),
-          ],
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() => _taskSource = value);
-            _load();
-          },
-        ),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          value: _employeeOptions.containsKey(_employeeFilter)
-              ? _employeeFilter
-              : null,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'الموظف',
-            hintText: 'كل الموظفين',
-            border: OutlineInputBorder(),
-          ),
-          items: [
-            const DropdownMenuItem<String>(
-              value: null,
-              child: Text('كل الموظفين'),
-            ),
-            ..._employeeOptions.entries.map(
-              (entry) => DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text(entry.value),
+  Widget _ledgerFilters() => Column(
+    children: [
+      Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          Expanded(
+            child: DropdownButtonFormField<String?>(
+              value: _employeeOptions.containsKey(_employeeFilter)
+                  ? _employeeFilter
+                  : null,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'الموظف',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                prefixIcon: const Icon(Icons.person_outline, size: 18),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 28,
+                  minHeight: 32,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFD8DDE3)),
+                ),
               ),
-            ),
-          ],
-          onChanged: (value) {
-            setState(() => _employeeFilter = value);
-            _load();
-          },
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _dateButton('من تاريخ', _fromDate, true)),
-            const SizedBox(width: 8),
-            Expanded(child: _dateButton('إلى تاريخ', _toDate, false)),
-          ],
-        ),
-        if (_fromDate != null || _toDate != null || _employeeFilter != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _fromDate = null;
-                  _toDate = null;
-                  _employeeFilter = null;
-                });
+              hint: const Text('كل الموظفين', overflow: TextOverflow.ellipsis),
+              items: <DropdownMenuItem<String?>>[
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('كل الموظفين', overflow: TextOverflow.ellipsis),
+                ),
+                ..._employeeOptions.entries.map(
+                  (entry) => DropdownMenuItem<String?>(
+                    value: entry.key,
+                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() => _employeeFilter = value);
                 _load();
               },
-              icon: const Icon(Icons.clear),
-              label: const Text('مسح الفلاتر'),
             ),
           ),
-      ],
-    ),
+          const SizedBox(width: 6),
+          Expanded(child: _dateButton('من تاريخ', _fromDate, true)),
+          const SizedBox(width: 6),
+          Expanded(child: _dateButton('إلى تاريخ', _toDate, false)),
+        ],
+      ),
+      if (_fromDate != null || _toDate != null || _employeeFilter != null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () {
+              setState(() {
+                _fromDate = null;
+                _toDate = null;
+                _employeeFilter = null;
+              });
+              _load();
+            },
+            icon: const Icon(Icons.clear),
+            label: const Text('مسح الفلاتر'),
+          ),
+        ),
+    ],
   );
 
-  Widget _dateButton(String label, DateTime? value, bool isFrom) =>
-      OutlinedButton.icon(
-        onPressed: () async {
-          final picked = await showDatePicker(
-            context: context,
-            initialDate: value ?? DateTime.now(),
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2100),
-            helpText: label,
-            cancelText: 'إلغاء',
-            confirmText: 'اختيار',
-          );
-          if (picked == null || !mounted) return;
-          setState(() {
-            if (isFrom) {
-              _fromDate = picked;
-            } else {
-              _toDate = picked;
-            }
-          });
-          _load();
-        },
-        icon: const Icon(Icons.calendar_today_outlined, size: 18),
-        label: Text(
-          value == null ? label : '$label: ${_dateOnly(value)}',
-          overflow: TextOverflow.ellipsis,
-        ),
+  Widget _dateButton(String label, DateTime? value, bool isFrom) => InkWell(
+    borderRadius: BorderRadius.circular(12),
+    onTap: () async {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: value ?? DateTime.now(),
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2100),
+        helpText: label,
+        cancelText: 'إلغاء',
+        confirmText: 'اختيار',
       );
+      if (picked == null || !mounted) return;
+      setState(() {
+        if (isFrom) {
+          _fromDate = picked;
+        } else {
+          _toDate = picked;
+        }
+      });
+      _load();
+    },
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        prefixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 28,
+          minHeight: 32,
+        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFD8DDE3)),
+        ),
+      ),
+      child: Text(
+        value == null ? 'اختر التاريخ' : _dateOnly(value),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.right,
+        style: const TextStyle(fontSize: 12, color: AppColors.navy),
+      ),
+    ),
+  );
 
   String _dateOnly(DateTime value) =>
       '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
@@ -739,71 +755,159 @@ class _PerformanceAnalyticsScreenState
         ? 'لا يوجد إنجاز مسجل بعد'
         : 'تتطلب بيانات متعددة للمقارنة';
 
-    return SectionCard(
-      title: 'التقييم الشامل',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('الأكثر إنجازًا'),
-                selected: _evaluationMode == 'best',
-                onSelected: (_) => setState(() => _evaluationMode = 'best'),
-              ),
-              ChoiceChip(
-                label: const Text('الأقل إنجازًا'),
-                selected: _evaluationMode == 'least',
-                onSelected: (_) => setState(() => _evaluationMode = 'least'),
-              ),
-              ChoiceChip(
-                label: const Text('عرض الكل'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: _evaluationOption(
+                label: 'الكل',
+                icon: Icons.grid_view_rounded,
                 selected: _evaluationMode == 'all',
-                onSelected: (_) => setState(() => _evaluationMode = 'all'),
+                onTap: () => setState(() => _evaluationMode = 'all'),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('الموظفون'),
-                selected: _evaluationScope == 'employees',
-                onSelected: (_) => setState(() => _evaluationScope = 'employees'),
-              ),
-              ChoiceChip(
-                label: const Text('الفروع'),
-                selected: _evaluationScope == 'branches',
-                onSelected: (_) => setState(() => _evaluationScope = 'branches'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (_evaluationMode == 'all')
-            subjects.isEmpty
-                ? const Text(
-                    'لا توجد بيانات للتقييم ضمن الفلاتر الحالية.',
-                    textAlign: TextAlign.right,
-                  )
-                : Column(
-                    children: subjects
-                        .map(_allEvaluationTile)
-                        .toList(),
-                  )
-          else
-            _unifiedEvaluationTile(
-              subject: selected,
-              emptyMessage: emptyMessage,
-              isBest: _evaluationMode == 'best',
             ),
-        ],
-      ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _evaluationOption(
+                label: 'الأكثر',
+                icon: Icons.trending_up_rounded,
+                selected: _evaluationMode == 'best',
+                onTap: () => setState(() => _evaluationMode = 'best'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _evaluationOption(
+                label: 'الأقل',
+                icon: Icons.trending_down_rounded,
+                selected: _evaluationMode == 'least',
+                onTap: () => setState(() => _evaluationMode = 'least'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: _evaluationOption(
+                label: 'الموظفون',
+                icon: Icons.groups_2_outlined,
+                selected: _evaluationScope == 'employees',
+                onTap: () => setState(() => _evaluationScope = 'employees'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _evaluationOption(
+                label: 'الفروع',
+                icon: Icons.storefront_outlined,
+                selected: _evaluationScope == 'branches',
+                onTap: () => setState(() => _evaluationScope = 'branches'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PopupMenuButton<String>(
+                  tooltip: 'مصدر التقييم',
+                  initialValue: _taskSource,
+                  icon: Icon(
+                    Icons.filter_alt_outlined,
+                    color: _taskSource == 'unified'
+                        ? AppColors.navy
+                        : AppColors.muted,
+                  ),
+                  onSelected: (value) {
+                    setState(() => _taskSource = value);
+                    _load();
+                  },
+                  itemBuilder: (context) => [
+                    CheckedPopupMenuItem<String>(
+                      value: 'all',
+                      checked: _taskSource == 'all',
+                      child: const Text('كل المهام والتقارير'),
+                    ),
+                    CheckedPopupMenuItem<String>(
+                      value: 'unified',
+                      checked: _taskSource == 'unified',
+                      child: const Text('المهام'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (_evaluationMode == 'all')
+          subjects.isEmpty
+              ? const Text(
+                  'لا توجد بيانات للتقييم ضمن الفلاتر الحالية.',
+                  textAlign: TextAlign.right,
+                )
+              : Column(children: subjects.map(_allEvaluationTile).toList())
+        else
+          _unifiedEvaluationTile(
+            subject: selected,
+            emptyMessage: emptyMessage,
+            isBest: _evaluationMode == 'best',
+          ),
+      ],
     );
   }
+
+  Widget _evaluationOption({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) =>
+      Material(
+        color: selected ? const Color(0xFFF2F7FA) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected
+                    ? const Color(0xFFB7C7D3)
+                    : const Color(0xFFD8DDE3),
+              ),
+            ),
+            child: Row(
+              textDirection: TextDirection.rtl,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: AppColors.navy),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget _unifiedEvaluationTile({
     required _EvaluationSubject? subject,
@@ -881,10 +985,10 @@ class _PerformanceAnalyticsScreenState
                 ? Colors.orange.shade800
                 : AppColors.green;
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
           decoration: BoxDecoration(
             color: rateColor.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: rateColor.withOpacity(0.28)),
           ),
           child: Row(
@@ -922,12 +1026,12 @@ class _PerformanceAnalyticsScreenState
                         ],
                       ),
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                      style: const TextStyle(fontSize: 12, color: AppColors.muted),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 7),
                     LinearProgressIndicator(
                       value: (subject.rate / 100).clamp(0.0, 1.0),
-                      minHeight: 5,
+                      minHeight: 7,
                       color: rateColor,
                       backgroundColor: const Color(0xFFE6ECEA),
                     ),
