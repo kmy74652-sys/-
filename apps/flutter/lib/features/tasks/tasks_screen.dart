@@ -4378,7 +4378,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Expanded(flex: 2, child: pw.SizedBox()),
               pw.Container(
                 width: 2.5,
                 height: 54,
@@ -4393,6 +4392,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     : pw.Image(logo, fit: pw.BoxFit.contain),
               ),
               pw.SizedBox(width: 12),
+              pw.Expanded(flex: 2, child: pw.SizedBox()),
               pw.Expanded(
                 flex: 5,
                 child: pw.Column(

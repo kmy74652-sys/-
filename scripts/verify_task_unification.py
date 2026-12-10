@@ -148,9 +148,10 @@ def main() -> None:
     header_builder = pdf_builder.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget fieldLabel", 1)[0]
     require(header_builder, r"color: ReportPdfTheme\.officialNavy[\s\S]{0,300}كشف تقارير الموظف[\s\S]{0,500}color: PdfColors\.white", "employee report title uses the logo navy background with white text")
     require(header_builder, r"color: ReportPdfTheme\.officialBorder", "employee report header accent uses logo blue instead of gold")
-    require(header_builder, r"pw\.Expanded\(flex: 2, child: pw\.SizedBox\(\)\)[\s\S]{0,300}width: 2\.5,[\s\S]{0,300}width: 56,", "employee report header places the logo group at the right with a larger logo")
+    require(header_builder, r"pw\.Container\(\s*width: 2\.5,[\s\S]{0,300}width: 56,[\s\S]{0,300}pw\.Expanded\(flex: 2, child: pw\.SizedBox\(\)\)[\s\S]{0,120}pw\.Expanded\(\s*flex: 5,", "employee report logo sits in the left region with organization details on the right")
     require(header_builder, r"companyName,[\s\S]{0,180}textDirection: pw\.TextDirection\.rtl,[\s\S]{0,100}textAlign: pw\.TextAlign\.right,[\s\S]{0,150}fontSize: 13\.5", "Arabic organization title is prominent and right-aligned")
     require(header_builder, r"englishCompanyName,[\s\S]{0,400}textAlign: pw\.TextAlign\.right,[\s\S]{0,180}fontSize: 7\.5", "English organization title is right-aligned and legible")
+    require(header_builder, r"metadataCell\('الموظف', employeeName\)[\s\S]{0,100}metadataCell\('من', startDateLabel\)[\s\S]{0,100}metadataCell\('إلى', endDateLabel\)", "employee stays in the left metadata cell and the end date in the right cell")
     if "officialGold" in header_builder or "metadataCell('الفترة'" in header_builder:
         raise AssertionError("employee report header must omit the gold rule and combined period label")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")
