@@ -1010,27 +1010,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     );
   }
 
-  String _arabicFormula(String formula, List<Map<String, dynamic>> schema) {
-    final labels = <String, String>{};
-    for (final field in schema) {
-      final key = '${field['key'] ?? ''}'.trim();
-      final label = '${field['label'] ?? ''}'.trim();
-      if (key.isNotEmpty && label.isNotEmpty) labels[key] = label;
-    }
-    final sum = RegExp(r'^sum_rows\(([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\)$').firstMatch(formula.trim());
-    if (sum != null) {
-      final table = labels[sum.group(1)!] ?? 'الجدول';
-      final column = labels[sum.group(2)!] ?? 'العمود';
-      return 'مجموع قيم «$column» من «$table»';
-    }
-    var translated = formula.replaceAllMapped(
-      RegExp(r'\{([a-z][a-z0-9_]*)\}'),
-      (match) => '«${labels[match.group(1)!] ?? 'حقل غير مسمى'}»',
-    );
-    translated = translated.replaceAll('*', ' ضرب ').replaceAll('/', ' ÷ ').replaceAll('+', ' زائد ').replaceAll('-', ' ناقص ');
-    return translated.replaceAll(RegExp(r'\s+'), ' ').trim();
-  }
-
   void _previewSelectedReport() {
     final selected = _selectedReport;
     if (selected == null) return;
