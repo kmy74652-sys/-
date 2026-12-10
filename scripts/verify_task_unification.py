@@ -144,14 +144,14 @@ def main() -> None:
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
-    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('الموظف'[\s\S]{0,150}metadataCell\('من'[\s\S]{0,100}metadataCell\('إلى'", "employee report PDF separates the employee, start date, and end date")
+    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('إلى'[\s\S]{0,150}metadataCell\('من'[\s\S]{0,100}metadataCell\('الموظف'", "employee report PDF orders metadata cells right-to-left: employee, start date, end date")
     header_builder = pdf_builder.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget fieldLabel", 1)[0]
     require(header_builder, r"color: ReportPdfTheme\.officialNavy[\s\S]{0,300}كشف تقارير الموظف[\s\S]{0,500}color: PdfColors\.white", "employee report title uses the logo navy background with white text")
     require(header_builder, r"color: ReportPdfTheme\.officialBorder", "employee report header accent uses logo blue instead of gold")
     require(header_builder, r"pw\.Container\(\s*width: 2\.5,[\s\S]{0,300}width: 56,[\s\S]{0,300}pw\.Expanded\(flex: 2, child: pw\.SizedBox\(\)\)[\s\S]{0,120}pw\.Expanded\(\s*flex: 5,", "employee report logo sits in the left region with organization details on the right")
     require(header_builder, r"companyName,[\s\S]{0,180}textDirection: pw\.TextDirection\.rtl,[\s\S]{0,100}textAlign: pw\.TextAlign\.right,[\s\S]{0,150}fontSize: 13\.5", "Arabic organization title is prominent and right-aligned")
     require(header_builder, r"englishCompanyName,[\s\S]{0,400}textAlign: pw\.TextAlign\.right,[\s\S]{0,180}fontSize: 7\.5", "English organization title is right-aligned and legible")
-    require(header_builder, r"metadataCell\('الموظف', employeeName\)[\s\S]{0,100}metadataCell\('من', startDateLabel\)[\s\S]{0,100}metadataCell\('إلى', endDateLabel\)", "employee stays in the left metadata cell and the end date in the right cell")
+    require(header_builder, r"metadataCell\('إلى', endDateLabel\)[\s\S]{0,100}metadataCell\('من', startDateLabel\)[\s\S]{0,100}metadataCell\('الموظف', employeeName\)", "metadata cells are ordered right-to-left: employee, from date, to date")
     if "officialGold" in header_builder or "metadataCell('الفترة'" in header_builder:
         raise AssertionError("employee report header must omit the gold rule and combined period label")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")

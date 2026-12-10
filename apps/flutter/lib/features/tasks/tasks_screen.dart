@@ -4455,9 +4455,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             children: [
               pw.TableRow(
                 children: [
-                  metadataCell('الموظف', employeeName),
-                  metadataCell('من', startDateLabel),
                   metadataCell('إلى', endDateLabel),
+                  metadataCell('من', startDateLabel),
+                  metadataCell('الموظف', employeeName),
                 ],
               ),
             ],
