@@ -66,3 +66,77 @@ String storedReportDesignerTableColumnType(Object? raw) {
   final type = canonicalReportDesignerTableColumnType(raw);
   return type == 'number' ? 'quantity' : type;
 }
+
+List<Map<String, dynamic>> normalizeReportDesignerTableColumns(Object? raw) {
+  if (raw is! List) return <Map<String, dynamic>>[];
+  return raw.asMap().entries.map((entry) {
+    final index = entry.key;
+    final value = entry.value;
+    if (value is String) {
+      return <String, dynamic>{
+        'key': value,
+        'label': value,
+        'type': 'short_text',
+        'required': false,
+        'options': <String>[],
+        'validation': <String, dynamic>{},
+      };
+    }
+    final column = value is Map
+        ? Map<String, dynamic>.from(value)
+        : <String, dynamic>{};
+    final type = canonicalReportDesignerTableColumnType(
+      column['type'] ?? column['field_type'],
+    );
+    return <String, dynamic>{
+      ...column,
+      'key': (column['key'] ?? 'column_${index + 1}').toString(),
+      'label': (column['label'] ??
+              column['name'] ??
+              column['key'] ??
+              'column_${index + 1}')
+          .toString(),
+      'type': type,
+      'required': column['required'] == true ||
+          column['is_required'] == true,
+      'options': column['options'] is List
+          ? (column['options'] as List)
+                .map((option) => option.toString())
+                .toList()
+          : <String>[],
+      'validation': column['validation'] is Map
+          ? Map<String, dynamic>.from(column['validation'] as Map)
+          : <String, dynamic>{},
+    };
+  }).toList();
+}
+
+List<Map<String, dynamic>> reportSchemaForStorage(
+  List<Map<String, dynamic>> schema,
+) => schema.map((source) {
+  final field = Map<String, dynamic>.from(source);
+  final type = canonicalTaskReportDesignerFieldType(
+    field['type'] ?? field['field_type'],
+  );
+  field['type'] = type;
+  if (field.containsKey('field_type')) field['field_type'] = type;
+  final config = field['config'] is Map
+      ? Map<String, dynamic>.from(field['config'] as Map)
+      : <String, dynamic>{};
+  if (type == 'table' && config['columns'] is List) {
+    config['columns'] = normalizeReportDesignerTableColumns(
+      config['columns'],
+    ).map((column) {
+      final storedType = storedReportDesignerTableColumnType(
+        column['type'] ?? column['field_type'],
+      );
+      column['type'] = storedType;
+      if (column.containsKey('field_type')) {
+        column['field_type'] = storedType;
+      }
+      return column;
+    }).toList();
+  }
+  field['config'] = config;
+  return field;
+}).toList();

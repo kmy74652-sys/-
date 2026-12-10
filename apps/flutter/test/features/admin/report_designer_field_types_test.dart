@@ -57,4 +57,55 @@ void main() {
     expect(canonicalReportDesignerTableColumnType('long_text'), 'long_text');
     expect(storedReportDesignerTableColumnType('select'), 'select');
   });
+
+  test('table columns normalize legacy keys, options, and required values', () {
+    final columns = normalizeReportDesignerTableColumns([
+      {
+        'key': 'amount',
+        'label': 'المبلغ',
+        'type': 'decimal',
+        'is_required': true,
+        'options': ['أول', 'ثان'],
+      },
+      'ملاحظة',
+    ]);
+
+    expect(columns, hasLength(2));
+    expect(columns.first['type'], 'number');
+    expect(columns.first['required'], isTrue);
+    expect(columns.first['options'], ['أول', 'ثان']);
+    expect(columns.last['key'], 'ملاحظة');
+    expect(columns.last['type'], 'short_text');
+  });
+
+  test('report schema stores numeric table columns compatibly', () {
+    final schema = reportSchemaForStorage([
+      {
+        'key': 'items',
+        'label': 'البنود',
+        'type': 'table',
+        'config': {
+          'columns': [
+            {
+              'key': 'count',
+              'label': 'الكمية',
+              'type': 'number',
+              'required': true,
+            },
+            {
+              'key': 'status',
+              'label': 'الحالة',
+              'type': 'select',
+              'options': ['مكتمل', 'مؤجل'],
+            },
+          ],
+        },
+      },
+    ]);
+
+    final columns = (schema.single['config'] as Map)['columns'] as List;
+    expect((columns[0] as Map)['type'], 'quantity');
+    expect((columns[1] as Map)['options'], ['مكتمل', 'مؤجل']);
+    expect(schema.single['type'], 'table');
+  });
 }

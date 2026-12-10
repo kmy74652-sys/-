@@ -12,6 +12,7 @@ import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/user_error_messages.dart';
 import '../admin/report_designer_field_types.dart';
+import '../admin/report_field_config_editors.dart';
 
 typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
   UnifiedTaskRowData row,
@@ -771,6 +772,27 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 onChanged: (value) {
                   if (value == null) return;
                   field[typeKey] = value;
+                  field['type'] = value;
+                  if (field.containsKey('field_type')) field['field_type'] = value;
+                  if (value == 'table') {
+                    final tableConfig = Map<String, dynamic>.from(config);
+                    final columns = normalizeReportDesignerTableColumns(
+                      tableConfig['columns'],
+                    );
+                    if (columns.isEmpty) {
+                      tableConfig['columns'] = [
+                        {
+                          'key': 'column_1',
+                          'label': 'عمود 1',
+                          'type': 'short_text',
+                          'required': false,
+                          'options': <String>[],
+                          'validation': <String, dynamic>{},
+                        },
+                      ];
+                    }
+                    field['config'] = tableConfig;
+                  }
                   saveSchema(refresh: true);
                 },
               ),
@@ -804,19 +826,33 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 },
               ),
               if (type == 'select' || type == 'multiselect')
-                TextFormField(
-                  initialValue: (field['options'] as List? ?? const []).join('، '),
-                  textAlign: TextAlign.right,
-                  decoration: const InputDecoration(
-                    labelText: 'خيارات القائمة (افصل بينها بفاصلة)',
+                ReportFieldOptionsEditor(
+                  key: ValueKey(
+                    'task-report-options-$schemaKey-${field['key'] ?? field['field_key'] ?? index}',
                   ),
-                  onChanged: (value) {
-                    field['options'] = value
-                        .split(RegExp(r'[,،]'))
-                        .map((item) => item.trim())
-                        .where((item) => item.isNotEmpty)
-                        .toList();
-                    saveSchema();
+                  keyPrefix:
+                      'task-report-$schemaKey-${field['key'] ?? field['field_key'] ?? index}',
+                  options: (field['options'] as List? ?? const [])
+                      .map((option) => option.toString())
+                      .toList(),
+                  onChanged: (options) {
+                    field['options'] = options;
+                    saveSchema(refresh: true);
+                  },
+                ),
+              if (type == 'table')
+                ReportTableColumnsEditor(
+                  key: ValueKey(
+                    'task-report-columns-$schemaKey-${field['key'] ?? field['field_key'] ?? index}',
+                  ),
+                  keyPrefix:
+                      'task-report-$schemaKey-${field['key'] ?? field['field_key'] ?? index}',
+                  columns: normalizeReportDesignerTableColumns(
+                    config['columns'],
+                  ),
+                  onChanged: (columns) {
+                    field['config'] = {...config, 'columns': columns};
+                    saveSchema(refresh: true);
                   },
                 ),
               if (isLegacyCalculated)
@@ -1828,7 +1864,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       return;
     }
     final reportSchemasByTask = <String, List<Map<String, dynamic>>>{
-      for (final row in tasks) unifiedTaskReportKey(row): _automaticSchemaFor(row),
+      for (final row in tasks)
+        unifiedTaskReportKey(row): reportSchemaForStorage(
+          _automaticSchemaFor(row),
+        ),
     };
     setState(() => _sending = true);
     try {
