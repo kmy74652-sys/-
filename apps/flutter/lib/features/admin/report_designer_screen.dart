@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'report_designer_field_types.dart';
+import 'report_field_config_editors.dart';
+
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 
@@ -28,39 +31,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     'warehouse_keeper': 'أمين المخازن',
     'warehouse_worker': 'عمال التحميل',
   };
-  static const _types = <String, String>{
-    'short_text': 'نص قصير',
-    'long_text': 'نص طويل وملاحظات',
-    'integer': 'رقم صحيح',
-    'quantity': 'كمية ووحدة قياس',
-    'money': 'مبلغ وعملة',
-    'decimal': 'رقم عشري',
-    'percentage': 'نسبة مئوية',
-    'datetime': 'تاريخ ووقت تلقائي',
-    'date_range': 'نطاق تاريخ / فترة',
-    'system_reference': 'مرجع من النظام',
-    'barcode': 'باركود / رمز صنف',
-    'select': 'قائمة اختيار',
-    'multiselect': 'اختيار متعدد',
-    'boolean': 'نعم أو لا',
-    'table': 'جدول متعدد الصفوف',
-    'image': 'صورة',
-    'multi_image': 'صور متعددة',
-    'file': 'ملف أو مستند',
-    'signature': 'توقيع أو إقرار',
-    'calculated': 'حقل محسوب',
-    'decision_notes': 'ملاحظات وقرارات',
-  };
-  static const _columnTypes = <String, String>{
-    'short_text': 'نص',
-    'long_text': 'نص طويل',
-    'integer': 'عدد صحيح',
-    'decimal': 'رقم عشري',
-    'quantity': 'كمية',
-    'money': 'مبلغ',
-    'select': 'قائمة',
-    'boolean': 'نعم/لا',
-  };
+  static const _types = reportDesignerFieldTypes;
 
   @override
   void initState() {
@@ -233,7 +204,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       final f = _fields[i],
           key = (f['field_key'] ?? '').toString(),
           label = (f['label'] ?? '').toString().trim(),
-          type = (f['field_type'] ?? '').toString();
+          type = canonicalReportDesignerFieldType(f['field_type']);
       if (label.isEmpty || label.length > 200)
         return 'تحقق من اسم الحقل ${i + 1} (حتى 200 محرف).';
       if (!RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(key))
@@ -288,12 +259,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'validation': <String, dynamic>{},
         };
       final c = _obj(value);
-      final type = (c['type'] ?? c['field_type'] ?? 'short_text').toString();
+      final type = canonicalReportDesignerTableColumnType(
+        c['type'] ?? c['field_type'] ?? 'short_text',
+      );
       return <String, dynamic>{
         'key': (c['key'] ?? 'column_${i + 1}').toString(),
         'label': (c['label'] ?? c['name'] ?? c['key'] ?? 'column_${i + 1}')
             .toString(),
-        'type': _columnTypes.containsKey(type) ? type : 'short_text',
+        'type': type,
         'required': c['required'] == true || c['is_required'] == true,
         'options': c['options'] is List
             ? (c['options'] as List).map((x) => x.toString()).toList()
@@ -301,6 +274,29 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         'validation': _obj(c['validation']),
       };
     }).toList();
+  }
+
+  Map<String, dynamic> _fieldConfigForSave(Map<String, dynamic> field) {
+    final config = _obj(field['config']);
+    if (canonicalReportDesignerFieldType(field['field_type']) != 'table' ||
+        config['columns'] is! List) {
+      return config;
+    }
+    return {
+      ...config,
+      'columns': (config['columns'] as List).map((value) {
+        if (value is! Map) return value;
+        final column = Map<String, dynamic>.from(value);
+        final storedType = storedReportDesignerTableColumnType(
+          column['type'] ?? column['field_type'],
+        );
+        column['type'] = storedType;
+        if (column.containsKey('field_type')) {
+          column['field_type'] = storedType;
+        }
+        return column;
+      }).toList(),
+    };
   }
 
   Future<void> _save() async {
@@ -324,13 +320,13 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'description': (f['description']?.toString().trim().isEmpty ?? true)
               ? null
               : f['description'].toString().trim(),
-          'field_type': f['field_type'],
+          'field_type': canonicalReportDesignerFieldType(f['field_type']),
           'is_required': f['is_required'] == true,
           'repeatable': f['repeatable'] == true,
           'sort_order': entry.key,
           'options': f['options'] ?? <String>[],
           'validation': f['validation'] ?? <String, dynamic>{},
-          'config': f['config'] ?? <String, dynamic>{},
+          'config': _fieldConfigForSave(f),
         };
       }).toList();
       final result = await _db.rpc(
@@ -728,7 +724,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     onTap: () =>
                         setState(() => _selected = expanded ? null : i),
                     child: Text(
-                      '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[f['field_type']] ?? f['field_type']}',
+                      '${f['label'].toString().isEmpty ? 'حقل ${i + 1}' : f['label']} · ${_types[canonicalReportDesignerFieldType(f['field_type'])] ?? f['field_type']}',
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -740,8 +736,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               _textEditor(i, 'اسم الحقل', 'label'),
               _textEditor(i, 'تعليمات الحقل (اختياري)', 'description'),
               DropdownButtonFormField<String>(
-                value: _types.containsKey(f['field_type'])
-                    ? f['field_type']
+                value: _types.containsKey(
+                  canonicalReportDesignerFieldType(f['field_type']),
+                )
+                    ? canonicalReportDesignerFieldType(f['field_type'])
                     : 'short_text',
                 decoration: const InputDecoration(labelText: 'نوع الحقل'),
                 items: _types.entries
@@ -758,9 +756,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 value: f['is_required'] == true,
                 onChanged: (v) => _patchField(i, {'is_required': v == true}),
               ),
-              if (['select', 'multiselect'].contains(f['field_type']))
+              if (['select', 'multiselect'].contains(
+                canonicalReportDesignerFieldType(f['field_type']),
+              ))
                 _optionsEditor(i),
-              if (f['field_type'] == 'table') _columnsEditor(i),
+              if (canonicalReportDesignerFieldType(f['field_type']) == 'table')
+                _columnsEditor(i),
             ],
           ],
         ),
@@ -785,182 +786,25 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     ),
   );
   Widget _optionsEditor(int i) {
-    final options = (_fields[i]['options'] as List? ?? [])
-        .map((e) => e.toString())
-        .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('خيارات القائمة', textAlign: TextAlign.right),
-        for (var j = 0; j < options.length; j++)
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  key: ValueKey('opt_${i}_${j}_${options[j]}'),
-                  initialValue: options[j],
-                  textAlign: TextAlign.right,
-                  decoration: InputDecoration(labelText: 'خيار ${j + 1}'),
-                  onChanged: (v) {
-                    final n = [...options];
-                    n[j] = v;
-                    _patchField(i, {'options': n});
-                  },
-                ),
-              ),
-              IconButton(
-                onPressed: () => _patchField(i, {
-                  'options': options
-                      .asMap()
-                      .entries
-                      .where((e) => e.key != j)
-                      .map((e) => e.value)
-                      .toList(),
-                }),
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => _patchField(i, {
-              'options': [...options, ''],
-            }),
-            icon: const Icon(Icons.add),
-            label: const Text('إضافة خيار'),
-          ),
-        ),
-      ],
+    final field = _fields[i];
+    return ReportFieldOptionsEditor(
+      keyPrefix: 'designer-field-${field['field_key'] ?? i}',
+      options: (field['options'] as List? ?? [])
+          .map((option) => option.toString())
+          .toList(),
+      onChanged: (options) => _patchField(i, {'options': options}),
     );
   }
 
   Widget _columnsEditor(int i) {
-    final field = _fields[i],
-        config = _obj(field['config']),
-        cols = _tableColumns(field);
-    void update(int j, Map<String, dynamic> patch) {
-      final next = cols.map((c) => Map<String, dynamic>.from(c)).toList();
-      next[j] = {...next[j], ...patch};
-      _patchField(i, {
-        'config': {...config, 'columns': next},
-      });
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Divider(),
-        const Text(
-          'أعمدة الجدول',
-          textAlign: TextAlign.right,
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        for (var j = 0; j < cols.length; j++)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: [
-                  TextFormField(
-                    key: ValueKey('col_label_${i}_$j'),
-                    initialValue: cols[j]['label'].toString(),
-                    textAlign: TextAlign.right,
-                    decoration: const InputDecoration(labelText: 'اسم العمود'),
-                    onChanged: (v) => update(j, {'label': v}),
-                  ),
-                  TextFormField(
-                    key: ValueKey('col_key_${i}_$j'),
-                    initialValue: cols[j]['key'].toString(),
-                    textAlign: TextAlign.right,
-                    decoration: const InputDecoration(
-                      labelText: 'المفتاح (إنجليزي)',
-                    ),
-                    onChanged: (v) => update(j, {'key': v}),
-                  ),
-                  DropdownButtonFormField<String>(
-                    value: _columnTypes.containsKey(cols[j]['type'])
-                        ? cols[j]['type']
-                        : 'short_text',
-                    decoration: const InputDecoration(labelText: 'نوع العمود'),
-                    items: _columnTypes.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => update(j, {'type': v}),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('عمود مطلوب', textAlign: TextAlign.right),
-                    value: cols[j]['required'] == true,
-                    onChanged: (v) => update(j, {'required': v == true}),
-                  ),
-                  if (cols[j]['type'] == 'select')
-                    TextFormField(
-                      key: ValueKey('col_options_${i}_$j'),
-                      initialValue: (cols[j]['options'] as List).join('، '),
-                      textAlign: TextAlign.right,
-                      decoration: const InputDecoration(
-                        labelText: 'الخيارات مفصولة بـ ،',
-                      ),
-                      onChanged: (v) => update(j, {
-                        'options': v
-                            .split('،')
-                            .map((x) => x.trim())
-                            .where((x) => x.isNotEmpty)
-                            .toList(),
-                      }),
-                    ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _patchField(i, {
-                        'config': {
-                          ...config,
-                          'columns': cols
-                              .asMap()
-                              .entries
-                              .where((e) => e.key != j)
-                              .map((e) => e.value)
-                              .toList(),
-                        },
-                      }),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('إزالة العمود'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => _patchField(i, {
-              'config': {
-                ...config,
-                'columns': [
-                  ...cols,
-                  {
-                    'key': 'column_${cols.length + 1}',
-                    'label': 'عمود ${cols.length + 1}',
-                    'type': 'short_text',
-                    'required': false,
-                    'options': <String>[],
-                    'validation': <String, dynamic>{},
-                  },
-                ],
-              },
-            }),
-            icon: const Icon(Icons.add),
-            label: const Text('إضافة عمود'),
-          ),
-        ),
-      ],
+    final field = _fields[i];
+    final config = _obj(field['config']);
+    return ReportTableColumnsEditor(
+      keyPrefix: 'designer-table-${field['field_key'] ?? i}',
+      columns: _tableColumns(field),
+      onChanged: (columns) => _patchField(i, {
+        'config': {...config, 'columns': columns},
+      }),
     );
   }
 

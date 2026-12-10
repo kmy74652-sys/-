@@ -881,7 +881,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final key = '${field['key'] ?? ''}';
     final raw = _formInputs[_formInputKey(snapshotId, key)]?.text.trim() ?? '';
     final type = '${field['type'] ?? ''}';
-    if (type == 'calculated') return _calculatedValue(field, snapshotId);
+    if (_isCalculatedReportField(field)) {
+      return _calculatedValue(field, snapshotId);
+    }
     if (raw.isEmpty) return null;
     if (type == 'date' || type == 'datetime') {
       return _canonicalDateValue(raw, type) ?? raw;
@@ -948,6 +950,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  bool _isCalculatedReportField(Map<String, dynamic> field) {
+    final type = '${field['type'] ?? ''}';
+    final formula = '${_obj(field['config'])['formula'] ?? ''}'.trim();
+    return type == 'calculated' || (type == 'number' && formula.isNotEmpty);
   }
 
   Map<String, dynamic> _obj(dynamic v) =>
@@ -1803,7 +1811,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ],
       );
     }
-    if (type == 'calculated') {
+    if (_isCalculatedReportField(field)) {
       final formula = '${_obj(field['config'])['formula'] ?? ''}';
       String? error;
       double? result;

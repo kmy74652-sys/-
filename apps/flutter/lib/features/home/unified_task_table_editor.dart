@@ -6,6 +6,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../admin/report_designer_field_types.dart';
+import '../admin/report_field_config_editors.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
@@ -457,6 +459,153 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   List<Map<String, dynamic>> _selectedReportSchemaFor(UnifiedTaskRowData row) =>
       _reportMode == 'general' ? _generalSchemaFor(row) : _automaticSchemaFor(row);
 
+  Map<String, dynamic> _normalizeReportField(
+    Map<String, dynamic> source,
+    int fallbackIndex,
+  ) {
+    final field = Map<String, dynamic>.from(source);
+    final rawType = field['type'] ?? field['field_type'];
+    final type = canonicalTaskReportDesignerFieldType(rawType);
+    field['type'] = type;
+    if (field.containsKey('field_type')) field['field_type'] = type;
+    field['key'] ??= field['field_key'] ?? 'field_${fallbackIndex + 1}';
+    field['label'] ??= field['name'] ?? 'حقل';
+    field['required'] = field['required'] == true || field['is_required'] == true;
+    if (field['options'] is List) {
+      field['options'] = (field['options'] as List)
+          .map((option) => option.toString())
+          .toList();
+    } else {
+      field['options'] = <String>[];
+    }
+    final config = field['config'] is Map
+        ? Map<String, dynamic>.from(field['config'] as Map)
+        : <String, dynamic>{};
+    final rawColumns = config['columns'] ?? field['columns'];
+    if (type == 'table' && rawColumns is List) {
+      config['columns'] = rawColumns.asMap().entries.map((entry) {
+        final value = entry.value;
+        if (value is String) {
+          return <String, dynamic>{
+            'key': value,
+            'label': value,
+            'type': 'short_text',
+            'required': false,
+            'options': <String>[],
+          };
+        }
+        if (value is! Map) return <String, dynamic>{};
+        final column = Map<String, dynamic>.from(value);
+        final columnType = canonicalReportDesignerTableColumnType(
+          column['type'] ?? column['field_type'],
+        );
+        column['key'] ??= 'column_${entry.key + 1}';
+        column['label'] ??= column['name'] ?? column['key'];
+        column['type'] = columnType;
+        if (column.containsKey('field_type')) column['field_type'] = columnType;
+        column['required'] =
+            column['required'] == true || column['is_required'] == true;
+        column['options'] = column['options'] is List
+            ? (column['options'] as List)
+                .map((option) => option.toString())
+                .toList()
+            : <String>[];
+        return column;
+      }).toList();
+    }
+    field['config'] = config;
+    return field;
+  }
+
+  List<Map<String, dynamic>> _reportSchemaForStorage(
+    List<Map<String, dynamic>> schema,
+  ) => schema.map((source) {
+    final field = Map<String, dynamic>.from(source);
+    final type = canonicalTaskReportDesignerFieldType(
+      field['type'] ?? field['field_type'],
+    );
+    field['type'] = type;
+    if (field.containsKey('field_type')) field['field_type'] = type;
+    final config = field['config'] is Map
+        ? Map<String, dynamic>.from(field['config'] as Map)
+        : <String, dynamic>{};
+    if (type == 'table' && config['columns'] is List) {
+      config['columns'] = (config['columns'] as List).map((value) {
+        if (value is! Map) return value;
+        final column = Map<String, dynamic>.from(value);
+        final storedType = storedReportDesignerTableColumnType(
+          column['type'] ?? column['field_type'],
+        );
+        column['type'] = storedType;
+        if (column.containsKey('field_type')) {
+          column['field_type'] = storedType;
+        }
+        return column;
+      }).toList();
+    }
+    field['config'] = config;
+    return field;
+  }).toList();
+
+  String? _validateTaskReportSchema(List<Map<String, dynamic>> schema) {
+    if (schema.isEmpty || schema.length > 30) {
+      return 'يجب أن يحتوي التقرير على 1 إلى 30 حقلًا.';
+    }
+    final keys = <String>{};
+    final keyPattern = RegExp(r'^[a-z][a-z0-9_]{0,63}$');
+    for (var index = 0; index < schema.length; index++) {
+      final field = schema[index];
+      final key = '${field['key'] ?? ''}'.trim();
+      final label = '${field['label'] ?? ''}'.trim();
+      final type = canonicalTaskReportDesignerFieldType(field['type']);
+      if (label.isEmpty || !keyPattern.hasMatch(key) || !keys.add(key)) {
+        return 'تحقق من اسم ومفتاح الحقل ${index + 1}؛ المفتاح بالإنجليزية بلا تكرار.';
+      }
+      final options = (field['options'] as List? ?? const [])
+          .map((option) => option.toString().trim())
+          .toList();
+      if ((type == 'select' || type == 'multiselect') &&
+          (options.isEmpty ||
+              options.any((option) => option.isEmpty) ||
+              options.toSet().length != options.length)) {
+        return 'أضف خيارات صحيحة غير مكررة للحقل «$label». ';
+      }
+      if (type == 'table') {
+        final config = field['config'] is Map
+            ? Map<String, dynamic>.from(field['config'] as Map)
+            : <String, dynamic>{};
+        final columns = (config['columns'] as List? ?? const [])
+            .whereType<Map>()
+            .map((column) => Map<String, dynamic>.from(column))
+            .toList();
+        if (columns.isEmpty || columns.length > 20) {
+          return 'يجب أن يحتوي جدول «$label» على 1 إلى 20 عمودًا.';
+        }
+        final columnKeys = <String>{};
+        for (final column in columns) {
+          final columnKey = '${column['key'] ?? ''}'.trim();
+          final columnLabel = '${column['label'] ?? ''}'.trim();
+          if (columnLabel.isEmpty ||
+              !keyPattern.hasMatch(columnKey) ||
+              !columnKeys.add(columnKey)) {
+            return 'تحقق من أسماء ومفاتيح أعمدة جدول «$label». ';
+          }
+          final columnOptions = (column['options'] as List? ?? const [])
+              .map((option) => option.toString().trim())
+              .toList();
+          if (canonicalReportDesignerTableColumnType(column['type']) ==
+                  'select' &&
+              (columnOptions.isEmpty ||
+                  columnOptions.any((option) => option.isEmpty) ||
+                  columnOptions.toSet().length != columnOptions.length)) {
+            return 'أضف خيارات صحيحة لعمود «$columnLabel». ';
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   Widget _reportSelector() {
     final selected = _selectedReport;
     final tasks = _currentTaskRows();
@@ -629,16 +778,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       return;
     }
     var selectedIndex = 0;
+    String? schemaError;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final row = tasks[selectedIndex];
           final schema = _selectedReportSchemaFor(row)
-              .map((field) => <String, dynamic>{
-                    ...field,
-                    if (field['options'] is List) 'options': [...field['options'] as List],
-                  })
+              .asMap()
+              .entries
+              .map((entry) => _normalizeReportField(entry.value, entry.key))
               .toList();
           final schemaKey = unifiedTaskReportKey(row);
           void refresh() => setDialogState(() {});
@@ -666,7 +815,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           )).toList(),
                       onChanged: (value) {
                         if (value == null) return;
-                        setDialogState(() => selectedIndex = value);
+                        setDialogState(() {
+                          selectedIndex = value;
+                          schemaError = null;
+                        });
                       },
                     ),
                     const SizedBox(height: 10),
@@ -675,7 +827,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     ...schema.asMap().entries.map((entry) {
                       final index = entry.key;
                       final field = entry.value;
-                      final type = '${field['type'] ?? 'text'}';
+                      final type = canonicalTaskReportDesignerFieldType(
+                        field['type'] ?? field['field_type'],
+                      );
                       return Card(
                         key: ValueKey('report-field-$schemaKey-${field['key']}'),
                         margin: const EdgeInsets.only(bottom: 8),
@@ -697,58 +851,97 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                                 ),
                               ]),
                               const SizedBox(height: 6),
+                              TextFormField(
+                                key: ValueKey('report-field-key-$schemaKey-${field['key']}'),
+                                initialValue: '${field['key'] ?? ''}',
+                                textAlign: TextAlign.right,
+                                decoration: const InputDecoration(labelText: 'مفتاح الحقل', isDense: true),
+                                onChanged: (value) {
+                                  field['key'] = value.trim();
+                                  if (field.containsKey('field_key')) field['field_key'] = value.trim();
+                                  _customReportSchemas[schemaKey] = schema;
+                                },
+                              ),
                               Row(children: [
-                                Expanded(child: DropdownButtonFormField<String>(value: const ['text', 'textarea', 'number', 'money', 'percentage', 'date', 'select', 'checkbox', 'rating', 'attachment', 'calculated'].contains(type) ? type : 'text', decoration: const InputDecoration(labelText: 'نوع الحقل', isDense: true), items: const [
-                                  DropdownMenuItem(value: 'text', child: Text('نص')), DropdownMenuItem(value: 'textarea', child: Text('نص طويل')), DropdownMenuItem(value: 'number', child: Text('رقم')), DropdownMenuItem(value: 'money', child: Text('مبلغ')), DropdownMenuItem(value: 'percentage', child: Text('نسبة')), DropdownMenuItem(value: 'date', child: Text('تاريخ')), DropdownMenuItem(value: 'select', child: Text('قائمة')), DropdownMenuItem(value: 'checkbox', child: Text('اختيار')), DropdownMenuItem(value: 'rating', child: Text('تقييم')), DropdownMenuItem(value: 'attachment', child: Text('مرفق')), DropdownMenuItem(value: 'calculated', child: Text('محسوب')),
-                                ], onChanged: (value) { if (value != null) { field['type'] = value; _customReportSchemas[schemaKey] = schema; refresh(); } })),
+                                Expanded(child: DropdownButtonFormField<String>(value: reportDesignerFieldTypes.containsKey(type) ? type : 'short_text', decoration: const InputDecoration(labelText: 'نوع الحقل', isDense: true), items: reportDesignerFieldTypes.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(), onChanged: (value) {
+                                  if (value == null) return;
+                                  field['type'] = value;
+                                  if (field.containsKey('field_type')) field['field_type'] = value;
+                                  if (value == 'table') {
+                                    final config = Map<String, dynamic>.from((field['config'] as Map?) ?? const {});
+                                    if (config['columns'] is! List || (config['columns'] as List).isEmpty) {
+                                      config['columns'] = [
+                                        {'key': 'column_1', 'label': 'عمود 1', 'type': 'short_text', 'required': false, 'options': <String>[]},
+                                      ];
+                                    }
+                                    field['config'] = config;
+                                  }
+                                  _customReportSchemas[schemaKey] = schema;
+                                  refresh();
+                                })),
                                 Checkbox(value: field['required'] == true, onChanged: (value) { field['required'] = value == true; _customReportSchemas[schemaKey] = schema; refresh(); }),
                                 const Text('إلزامي'),
                               ]),
-                              if (field['type'] == 'select')
-                                TextFormField(initialValue: (field['options'] as List? ?? const []).join('، '), textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'خيارات القائمة (افصل بينها بفاصلة)', isDense: true), onChanged: (value) { field['options'] = value.split(RegExp(r'[,،]')).map((item) => item.trim()).where((item) => item.isNotEmpty).toList(); _customReportSchemas[schemaKey] = schema; }),
-                              if (field['type'] == 'calculated')
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    TextFormField(
-                                      initialValue: '${(field['config'] as Map?)?['formula'] ?? ''}',
-                                      textAlign: TextAlign.right,
-                                      decoration: const InputDecoration(
-                                        labelText: 'المعادلة الداخلية للنظام',
-                                        hintText: 'اكتب المعادلة الحسابية هنا',
-                                        helperText: 'تُستخدم المعادلة داخليًا لحساب النتيجة تلقائيًا.',
-                                        isDense: true,
-                                      ),
-                                      onChanged: (value) {
-                                        field['config'] = {'formula': value.trim()};
-                                        _customReportSchemas[schemaKey] = schema;
-                                        refresh();
-                                      },
-                                    ),
-                                    if ('${(field['config'] as Map?)?['formula'] ?? ''}'.trim().isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          'شرح الحساب للموظف: ${_arabicFormula('${(field['config'] as Map?)?['formula'] ?? ''}', schema)}',
-                                          textAlign: TextAlign.right,
-                                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                        ),
-                                      ),
-                                  ],
+                              if (type == 'select' || type == 'multiselect')
+                                ReportFieldOptionsEditor(
+                                  key: ValueKey('report-options-$schemaKey-${field['key']}'),
+                                  keyPrefix: 'task-report-$schemaKey-${field['key']}',
+                                  options: (field['options'] as List? ?? const []).map((option) => option.toString()).toList(),
+                                  onChanged: (options) {
+                                    field['options'] = options;
+                                    _customReportSchemas[schemaKey] = schema;
+                                    refresh();
+                                  },
                                 ),
+                              if (type == 'table')
+                                Builder(builder: (context) {
+                                  final config = Map<String, dynamic>.from((field['config'] as Map?) ?? const {});
+                                  final columns = (config['columns'] as List? ?? const [])
+                                      .whereType<Map>()
+                                      .map((column) => Map<String, dynamic>.from(column))
+                                      .toList();
+                                  return ReportTableColumnsEditor(
+                                    key: ValueKey('report-columns-$schemaKey-${field['key']}'),
+                                    keyPrefix: 'task-report-$schemaKey-${field['key']}',
+                                    columns: columns,
+                                    onChanged: (updatedColumns) {
+                                      field['config'] = {...config, 'columns': updatedColumns};
+                                      _customReportSchemas[schemaKey] = schema;
+                                      refresh();
+                                    },
+                                  );
+                                }),
                             ],
                           ),
                         ),
                       );
                     }),
-                    OutlinedButton.icon(onPressed: schema.length >= 30 ? null : () { schema.add({'key': 'custom_field_${schema.length + 1}', 'label': 'حقل جديد', 'type': 'text', 'required': false}); _customReportSchemas[unifiedTaskReportKey(row)] = schema; refresh(); }, icon: const Icon(Icons.add), label: Text(schema.length >= 30 ? 'بلغ الحد الأعلى للحقول' : 'إضافة حقل')),
+                    if (schemaError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          schemaError!,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    OutlinedButton.icon(onPressed: schema.length >= 30 ? null : () { schema.add({'key': 'custom_field_${schema.length + 1}', 'label': 'حقل جديد', 'type': 'short_text', 'required': false, 'options': <String>[], 'config': <String, dynamic>{}}); _customReportSchemas[unifiedTaskReportKey(row)] = schema; schemaError = null; refresh(); }, icon: const Icon(Icons.add), label: Text(schema.length >= 30 ? 'بلغ الحد الأعلى للحقول' : 'إضافة حقل')),
                   ],
                 ),
               ),
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-              FilledButton(onPressed: () { _customReportSchemas[unifiedTaskReportKey(row)] = schema; Navigator.pop(dialogContext, {'saved': true}); widget.onChanged?.call(); }, child: const Text('حفظ التعديلات')),
+              FilledButton(onPressed: () {
+                final issue = _validateTaskReportSchema(schema);
+                if (issue != null) {
+                  setDialogState(() => schemaError = issue);
+                  return;
+                }
+                _customReportSchemas[unifiedTaskReportKey(row)] = schema;
+                Navigator.pop(dialogContext, {'saved': true});
+                widget.onChanged?.call();
+              }, child: const Text('حفظ التعديلات')),
             ],
           );
         },
@@ -815,27 +1008,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         ],
       ),
     );
-  }
-
-  String _arabicFormula(String formula, List<Map<String, dynamic>> schema) {
-    final labels = <String, String>{};
-    for (final field in schema) {
-      final key = '${field['key'] ?? ''}'.trim();
-      final label = '${field['label'] ?? ''}'.trim();
-      if (key.isNotEmpty && label.isNotEmpty) labels[key] = label;
-    }
-    final sum = RegExp(r'^sum_rows\(([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\)$').firstMatch(formula.trim());
-    if (sum != null) {
-      final table = labels[sum.group(1)!] ?? 'الجدول';
-      final column = labels[sum.group(2)!] ?? 'العمود';
-      return 'مجموع قيم «$column» من «$table»';
-    }
-    var translated = formula.replaceAllMapped(
-      RegExp(r'\{([a-z][a-z0-9_]*)\}'),
-      (match) => '«${labels[match.group(1)!] ?? 'حقل غير مسمى'}»',
-    );
-    translated = translated.replaceAll('*', ' ضرب ').replaceAll('/', ' ÷ ').replaceAll('+', ' زائد ').replaceAll('-', ' ناقص ');
-    return translated.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   void _previewSelectedReport() {
@@ -1233,7 +1405,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       return;
     }
     final reportSchemasByTask = <String, List<Map<String, dynamic>>>{
-      for (final row in tasks) unifiedTaskReportKey(row): _automaticSchemaFor(row),
+      for (final row in tasks)
+        unifiedTaskReportKey(row):
+            _reportSchemaForStorage(_automaticSchemaFor(row)),
     };
     setState(() => _sending = true);
     try {
