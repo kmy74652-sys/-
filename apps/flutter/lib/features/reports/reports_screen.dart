@@ -51,7 +51,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   final Set<String> _openingAttachments = {};
   final Map<String, Uint8List> _submissionAttachmentCache = {};
   String _filter = 'all';
-  String _stream = 'tasks';
+  String _stream = 'submissions';
   bool _filtersExpanded = false;
   DateTimeRange? _dateRange;
   final _searchController = TextEditingController();
@@ -1648,7 +1648,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: Row(textDirection: TextDirection.rtl, children: [
               Expanded(flex: 11, child: SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'tasks', label: Text('تقارير المهام')),
                   ButtonSegment(value: 'submissions', label: Text('تقارير النماذج')),
                 ],
                 selected: {_stream},
