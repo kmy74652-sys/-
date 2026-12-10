@@ -647,6 +647,213 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   List<Map<String, dynamic>> _selectedReportSchemaFor(UnifiedTaskRowData row) =>
       _reportMode == 'general' ? _generalSchemaFor(row) : _automaticSchemaFor(row);
 
+  Widget _taskReportFieldEditorCard({
+    required String schemaKey,
+    required List<Map<String, dynamic>> schema,
+    required int index,
+    required bool expanded,
+    required StateSetter setDialogState,
+    required VoidCallback onToggle,
+    required VoidCallback onDelete,
+    required ValueChanged<int> onMove,
+  }) {
+    final field = schema[index];
+    final typeKey = field.containsKey('field_type') ? 'field_type' : 'type';
+    final rawType = field[typeKey] ?? 'short_text';
+    final type = canonicalTaskReportDesignerFieldType(rawType);
+    final isLegacyCalculated = '${rawType}'.trim().toLowerCase() == 'calculated';
+    final config = field['config'] is Map
+        ? Map<String, dynamic>.from(field['config'] as Map)
+        : <String, dynamic>{};
+    const sections = <String, String>{
+      'basic': 'البيانات الأساسية',
+      'execution': 'تفاصيل التنفيذ',
+      'results': 'النتائج والملاحظات',
+      'evidence': 'الإثباتات والمرفقات',
+    };
+    final section = sections.containsKey('${config['section'] ?? 'basic'}')
+        ? '${config['section'] ?? 'basic'}'
+        : 'basic';
+    final rawLabel = '${field['label'] ?? ''}'.trim();
+    final summaryLabel = rawLabel.isEmpty || RegExp(r'[A-Za-z]').hasMatch(rawLabel)
+        ? 'حقل ${index + 1}'
+        : rawLabel;
+
+    void saveSchema({bool refresh = false}) {
+      _customReportSchemas[schemaKey] = schema;
+      if (refresh) setDialogState(() {});
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: expanded ? const Color(0xfff4f7f8) : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'أعلى',
+                  onPressed: index == 0 ? null : () => onMove(index - 1),
+                  icon: const Icon(Icons.keyboard_arrow_up),
+                ),
+                IconButton(
+                  tooltip: 'أسفل',
+                  onPressed: index == schema.length - 1
+                      ? null
+                      : () => onMove(index + 1),
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                ),
+                IconButton(
+                  tooltip: 'حذف الحقل',
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                ),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.drag_indicator, color: Colors.blueGrey),
+                  ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: Text(
+                      '$summaryLabel · ${reportDesignerFieldTypes[type] ?? 'نص قصير'}',
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (expanded) ...[
+              TextFormField(
+                key: ValueKey('task_report_label_${schemaKey}_${field['key'] ?? field['field_key'] ?? index}'),
+                initialValue: rawLabel,
+                maxLength: 200,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(labelText: 'اسم الحقل'),
+                onChanged: (value) {
+                  field['label'] = value;
+                  saveSchema();
+                },
+              ),
+              TextFormField(
+                key: ValueKey('task_report_description_${schemaKey}_${field['key'] ?? field['field_key'] ?? index}'),
+                initialValue: '${field['description'] ?? ''}',
+                maxLines: 2,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'تعليمات الحقل (اختياري)',
+                ),
+                onChanged: (value) {
+                  field['description'] = value;
+                  saveSchema();
+                },
+              ),
+              DropdownButtonFormField<String>(
+                value: type,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'نوع الحقل'),
+                items: reportDesignerFieldTypes.entries
+                    .map(
+                      (entry) => DropdownMenuItem<String>(
+                        value: entry.key,
+                        child: Text(entry.value, textDirection: TextDirection.rtl),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value == null) return;
+                  field[typeKey] = value;
+                  saveSchema(refresh: true);
+                },
+              ),
+              DropdownButtonFormField<String>(
+                value: section,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'قسم التقرير'),
+                items: sections.entries
+                    .map(
+                      (entry) => DropdownMenuItem<String>(
+                        value: entry.key,
+                        child: Text(entry.value, textDirection: TextDirection.rtl),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  field['config'] = {...config, 'section': value ?? 'basic'};
+                  saveSchema(refresh: true);
+                },
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('حقل مطلوب', textAlign: TextAlign.right),
+                value: field['required'] == true || field['is_required'] == true,
+                onChanged: (value) {
+                  field['required'] = value == true;
+                  if (field.containsKey('is_required')) {
+                    field['is_required'] = value == true;
+                  }
+                  saveSchema(refresh: true);
+                },
+              ),
+              if (type == 'select' || type == 'multiselect')
+                TextFormField(
+                  initialValue: (field['options'] as List? ?? const []).join('، '),
+                  textAlign: TextAlign.right,
+                  decoration: const InputDecoration(
+                    labelText: 'خيارات القائمة (افصل بينها بفاصلة)',
+                  ),
+                  onChanged: (value) {
+                    field['options'] = value
+                        .split(RegExp(r'[,،]'))
+                        .map((item) => item.trim())
+                        .where((item) => item.isNotEmpty)
+                        .toList();
+                    saveSchema();
+                  },
+                ),
+              if (isLegacyCalculated)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      initialValue: '${config['formula'] ?? ''}',
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        labelText: 'المعادلة الداخلية للنظام',
+                        hintText: 'اكتب المعادلة الحسابية هنا',
+                        helperText: 'تُستخدم المعادلة داخليًا لحساب النتيجة تلقائيًا.',
+                      ),
+                      onChanged: (value) {
+                        field['config'] = {...config, 'formula': value.trim()};
+                        saveSchema();
+                      },
+                    ),
+                    if ('${config['formula'] ?? ''}'.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'شرح الحساب للموظف: ${_arabicFormula('${config['formula'] ?? ''}', schema)}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _reportSelector() {
     final selected = _selectedReport;
     final tasks = _currentTaskRows();
@@ -906,6 +1113,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       return;
     }
     var selectedIndex = 0;
+    int? expandedFieldIndex = 0;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -947,112 +1155,110 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       },
                     ),
                     const SizedBox(height: 10),
-                    Text('حقول التقرير: ${schema.length}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    ...schema.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final field = entry.value;
-                      final rawType = field['field_type'] ??
-                          field['type'] ??
-                          'short_text';
-                      final type = canonicalTaskReportDesignerFieldType(
-                        rawType,
-                      );
-                      final isLegacyCalculated =
-                          '${rawType}'.trim().toLowerCase() == 'calculated';
-                      return Card(
-                        key: ValueKey('report-field-$schemaKey-${field['key']}'),
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                            children: [
-                              Row(children: [
-                                Expanded(child: TextFormField(initialValue: '${field['label'] ?? ''}', textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'اسم الحقل', isDense: true), onChanged: (value) { field['label'] = value; _customReportSchemas[schemaKey] = schema; })),
-                                IconButton(
-                                  onPressed: () {
-                                    if (index < 0 || index >= schema.length) return;
-                                    schema.removeAt(index);
-                                    _customReportSchemas[schemaKey] = schema;
-                                    setDialogState(() {});
-                                  },
-                                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                                  tooltip: 'حذف هذا الحقل',
-                                ),
-                              ]),
-                              const SizedBox(height: 6),
-                              Row(children: [
-                                Expanded(
-                                  child: DropdownButtonFormField<String>(
-                                    value: type,
-                                    decoration: const InputDecoration(
-                                      labelText: 'نوع الحقل',
-                                      isDense: true,
-                                    ),
-                                    items: reportDesignerFieldTypes.entries
-                                        .map(
-                                          (fieldType) => DropdownMenuItem<String>(
-                                            value: fieldType.key,
-                                            child: Text(
-                                              fieldType.value,
-                                              textDirection: TextDirection.rtl,
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (value) {
-                                      if (value == null) return;
-                                      final fieldTypeKey =
-                                          field.containsKey('field_type')
-                                              ? 'field_type'
-                                              : 'type';
-                                      field[fieldTypeKey] = value;
-                                      _customReportSchemas[schemaKey] = schema;
-                                      refresh();
-                                    },
-                                  ),
-                                ),
-                                Checkbox(value: field['required'] == true, onChanged: (value) { field['required'] = value == true; _customReportSchemas[schemaKey] = schema; refresh(); }),
-                                const Text('إلزامي'),
-                              ]),
-                              if (type == 'select' || type == 'multiselect')
-                                TextFormField(initialValue: (field['options'] as List? ?? const []).join('، '), textAlign: TextAlign.right, decoration: const InputDecoration(labelText: 'خيارات القائمة (افصل بينها بفاصلة)', isDense: true), onChanged: (value) { field['options'] = value.split(RegExp(r'[,،]')).map((item) => item.trim()).where((item) => item.isNotEmpty).toList(); _customReportSchemas[schemaKey] = schema; }),
-                              if (isLegacyCalculated)
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    TextFormField(
-                                      initialValue: '${(field['config'] as Map?)?['formula'] ?? ''}',
-                                      textAlign: TextAlign.right,
-                                      decoration: const InputDecoration(
-                                        labelText: 'المعادلة الداخلية للنظام',
-                                        hintText: 'اكتب المعادلة الحسابية هنا',
-                                        helperText: 'تُستخدم المعادلة داخليًا لحساب النتيجة تلقائيًا.',
-                                        isDense: true,
-                                      ),
-                                      onChanged: (value) {
-                                        field['config'] = {'formula': value.trim()};
-                                        _customReportSchemas[schemaKey] = schema;
-                                        refresh();
-                                      },
-                                    ),
-                                    if ('${(field['config'] as Map?)?['formula'] ?? ''}'.trim().isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          'شرح الحساب للموظف: ${_arabicFormula('${(field['config'] as Map?)?['formula'] ?? ''}', schema)}',
-                                          textAlign: TextAlign.right,
-                                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                            ],
+                    Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'الحقول (${schema.length}/100)',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.navy,
+                            ),
                           ),
                         ),
-                      );
-                    }),
-                    OutlinedButton.icon(onPressed: schema.length >= 30 ? null : () { schema.add({'key': 'custom_field_${schema.length + 1}', 'label': 'حقل جديد', 'type': 'short_text', 'required': false}); _customReportSchemas[unifiedTaskReportKey(row)] = schema; refresh(); }, icon: const Icon(Icons.add), label: Text(schema.length >= 30 ? 'بلغ الحد الأعلى للحقول' : 'إضافة حقل')),
+                        TextButton.icon(
+                          onPressed: schema.length >= 100
+                              ? null
+                              : () {
+                                  final field = <String, dynamic>{
+                                    'key': 'task_field_${DateTime.now().microsecondsSinceEpoch}',
+                                    'label': '',
+                                    'description': '',
+                                    'type': 'short_text',
+                                    'required': false,
+                                    'config': {'section': 'basic'},
+                                  };
+                                  schema.insert(0, field);
+                                  _customReportSchemas[schemaKey] = schema;
+                                  setDialogState(() => expandedFieldIndex = 0);
+                                },
+                          icon: const Icon(Icons.add),
+                          label: const Text('إضافة'),
+                        ),
+                      ],
+                    ),
+                    if (schema.isEmpty)
+                      const Text(
+                        'أضف حقلًا واحدًا على الأقل.',
+                        textAlign: TextAlign.right,
+                      ),
+                    if (schema.isNotEmpty)
+                      ReorderableListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: schema.length,
+                        onReorder: (oldIndex, newIndex) {
+                          setDialogState(() {
+                            if (newIndex > oldIndex) newIndex -= 1;
+                            final field = schema.removeAt(oldIndex);
+                            schema.insert(newIndex, field);
+                            if (expandedFieldIndex == oldIndex) {
+                              expandedFieldIndex = newIndex;
+                            } else if (expandedFieldIndex != null) {
+                              if (oldIndex < expandedFieldIndex! &&
+                                  newIndex >= expandedFieldIndex!) {
+                                expandedFieldIndex = expandedFieldIndex! - 1;
+                              } else if (oldIndex > expandedFieldIndex! &&
+                                  newIndex <= expandedFieldIndex!) {
+                                expandedFieldIndex = expandedFieldIndex! + 1;
+                              }
+                            }
+                            _customReportSchemas[schemaKey] = schema;
+                          });
+                        },
+                        itemBuilder: (context, index) {
+                          final field = schema[index];
+                          final key = field['key'] ?? field['field_key'] ?? index;
+                          return KeyedSubtree(
+                            key: ValueKey('task_report_field_${schemaKey}_$key'),
+                            child: _taskReportFieldEditorCard(
+                              schemaKey: schemaKey,
+                              schema: schema,
+                              index: index,
+                              expanded: expandedFieldIndex == index,
+                              setDialogState: setDialogState,
+                              onToggle: () => setDialogState(() {
+                                expandedFieldIndex = expandedFieldIndex == index
+                                    ? null
+                                    : index;
+                              }),
+                              onDelete: () => setDialogState(() {
+                                schema.removeAt(index);
+                                if (expandedFieldIndex == index) {
+                                  expandedFieldIndex = schema.isEmpty
+                                      ? null
+                                      : (index >= schema.length
+                                            ? schema.length - 1
+                                            : index);
+                                } else if (expandedFieldIndex != null &&
+                                    expandedFieldIndex! > index) {
+                                  expandedFieldIndex = expandedFieldIndex! - 1;
+                                }
+                                _customReportSchemas[schemaKey] = schema;
+                              }),
+                              onMove: (targetIndex) => setDialogState(() {
+                                final field = schema.removeAt(index);
+                                schema.insert(targetIndex, field);
+                                expandedFieldIndex = targetIndex;
+                                _customReportSchemas[schemaKey] = schema;
+                              }),
+                            ),
+                          );
+                        },
+                      ),
                   ],
                 ),
               ),
