@@ -46,7 +46,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     'warehouse_worker': 'عمال التحميل',
   };
   static const _types = reportDesignerFieldTypes;
-  static const _columnTypes = reportDesignerTableColumnTypes;
   static const _sections = <String, String>{
     'basic': 'البيانات الأساسية',
     'execution': 'تفاصيل التنفيذ',
