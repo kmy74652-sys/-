@@ -24,6 +24,9 @@ class AppFontMetricTextScaler extends TextScaler {
   double scale(double fontSize) => parent.scale(fontSize) * factor;
 
   @override
+  double get textScaleFactor => scale(1.0);
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AppFontMetricTextScaler &&
