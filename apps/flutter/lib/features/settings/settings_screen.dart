@@ -24,7 +24,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _branchManagementAllowed = false;
   bool _activityAllowed = false;
   bool _brandBusy = false;
-  bool _identityExpanded = true;
+  bool _identityExpanded = false;
+  bool _pdfIdentityExpanded = false;
   bool _createEmployeeExpanded = false;
   bool _employeeAccountsExpanded = false;
   String? _error;
@@ -974,16 +975,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
     backgroundColor: AppColors.canvas,
   );
 
+  Widget _settingsMenuTile({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool expanded = false,
+    bool expandable = true,
+  }) =>
+      SizedBox(
+        height: 92,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(icon, size: 30, color: const Color(0xFF17324D)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: Color(0xFF20262D),
+                        fontSize: 19,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    expandable && expanded
+                        ? Icons.expand_less
+                        : Icons.chevron_left,
+                    size: 26,
+                    color: const Color(0xFF78828B),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => AppShell(
-    title: 'الموظفون والإعدادات',
-    subtitle: 'إدارة وفق الصلاحيات الممنوحة',
+    title: 'إعدادات التطبيق والحساب',
     child: _busy
         ? const Center(child: CircularProgressIndicator())
         : RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
               children: [
                 if (_error != null)
                   Padding(
@@ -1006,58 +1055,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed && _owner)
                   Card(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    color: Colors.transparent,
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                      side: BorderSide.none,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            textDirection: TextDirection.rtl,
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEAF1F8),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: const Icon(
-                                  Icons.business_outlined,
-                                  color: AppColors.navy,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      'هوية المؤسسة',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.navy,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    Text(
-                                      'الشعار والاسم والعبارة التعريفية',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: _identityExpanded ? 'إخفاء الهوية' : 'إظهار الهوية',
-                                onPressed: () => setState(() => _identityExpanded = !_identityExpanded),
-                                icon: Icon(_identityExpanded ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                              ),
-                            ],
+                          _settingsMenuTile(
+                            icon: Icons.business_outlined,
+                            label: 'هوية المؤسسة',
+                            expanded: _identityExpanded,
+                            onTap: () => setState(
+                              () => _identityExpanded = !_identityExpanded,
+                            ),
                           ),
                           if (_identityExpanded) ...[
                             const Divider(height: 20),
@@ -1101,54 +1117,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 if (_allowed && _owner)
                   Card(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    color: Colors.transparent,
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                      side: BorderSide.none,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            textDirection: TextDirection.rtl,
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEAF1F8),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: const Icon(
-                                  Icons.picture_as_pdf_outlined,
-                                  color: AppColors.navy,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      'نصوص وهوية ملفات PDF',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.navy,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    Text(
-                                      'تظهر في الترويسة والتذييل والمعاينة والتصدير',
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: AppColors.muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          _settingsMenuTile(
+                            icon: Icons.picture_as_pdf_outlined,
+                            label: 'نصوص وهوية ملفات PDF',
+                            expanded: _pdfIdentityExpanded,
+                            onTap: () => setState(
+                              () => _pdfIdentityExpanded = !_pdfIdentityExpanded,
+                            ),
                           ),
+                          if (_pdfIdentityExpanded) ...[
                           const Divider(height: 20),
                           _settingsField(
                             controller: _pdfArabicName,
@@ -1183,103 +1172,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(height: 10),
                           FilledButton.icon(onPressed: _savePdfTextSettings, icon: const Icon(Icons.save_outlined), label: const Text('حفظ نصوص PDF')),
+                          ],
                         ],
                       ),
                     ),
                   ),
                 if (_allowed && (_branchManagementAllowed || _activityAllowed))
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: Column(
+                  Column(
                       children: [
                         if (_branchManagementAllowed)
-                          ListTile(
-                            leading: const Icon(Icons.account_tree_outlined),
-                            title: const Text(
-                              'الفروع وإدارة الفروع',
-                              textAlign: TextAlign.right,
-                            ),
-                            subtitle: const Text(
-                              'إضافة الفروع وتعديلها وأرشفتها من مكان الموظفين والإعدادات',
-                              textAlign: TextAlign.right,
-                            ),
-                            trailing: const Icon(Icons.chevron_left),
+                          _settingsMenuTile(
+                            icon: Icons.account_tree_outlined,
+                            label: 'إدارة الفروع',
+                            expandable: false,
                             onTap: () => context.push('/admin?section=branches'),
                           ),
-                        if (_branchManagementAllowed && _activityAllowed)
-                          const Divider(height: 1),
                         if (_activityAllowed)
-                          ListTile(
-                            leading: const Icon(Icons.history),
-                            title: const Text(
-                              'سجل النشاط',
-                              textAlign: TextAlign.right,
-                            ),
-                            subtitle: const Text(
-                              'متابعة آخر العمليات الإدارية من نفس البطاقة',
-                              textAlign: TextAlign.right,
-                            ),
-                            trailing: const Icon(Icons.chevron_left),
+                          _settingsMenuTile(
+                            icon: Icons.history,
+                            label: 'سجل النشاط',
+                            expandable: false,
                             onTap: () => context.push('/admin?section=activity'),
                           ),
                       ],
-                    ),
                   ),
                 if (_allowed)
                   Card(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    color: Colors.transparent,
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                      side: BorderSide.none,
+                    ),
                     child: Column(
                       children: [
-                        ListTile(
-                          leading: const Icon(Icons.manage_accounts_outlined),
-                          title: const Text(
-                            'إدارة حسابات الموظفين',
-                            textAlign: TextAlign.right,
-                          ),
-                          subtitle: Text(
-                            'عرض وتعديل ${_people.length} حساب موظف',
-                            textAlign: TextAlign.right,
-                          ),
-                          trailing: Icon(
-                            _employeeAccountsExpanded
-                                ? Icons.expand_less
-                                : Icons.chevron_left,
-                          ),
+                        _settingsMenuTile(
+                          icon: Icons.manage_accounts_outlined,
+                          label: 'إدارة حسابات الموظفين',
+                          expanded: _employeeAccountsExpanded,
                           onTap: () => setState(
                             () => _employeeAccountsExpanded =
                                 !_employeeAccountsExpanded,
                           ),
                         ),
                         if (_employeeAccountsExpanded) ...[
-                          const Divider(height: 1),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                             child: _employeeAccountsSection(),
                           ),
                         ],
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.person_add_alt_1_outlined),
-                          title: const Text(
-                            'إنشاء حساب موظف',
-                            textAlign: TextAlign.right,
-                          ),
-                          subtitle: const Text(
-                            'إضافة بيانات الموظف وحساب الدخول',
-                            textAlign: TextAlign.right,
-                          ),
-                          trailing: Icon(
-                            _createEmployeeExpanded
-                                ? Icons.expand_less
-                                : Icons.chevron_left,
-                          ),
+                        _settingsMenuTile(
+                          icon: Icons.person_add_alt_1_outlined,
+                          label: 'إنشاء حساب موظف',
+                          expanded: _createEmployeeExpanded,
                           onTap: () => setState(
                             () => _createEmployeeExpanded =
                                 !_createEmployeeExpanded,
                           ),
                         ),
                         if (_createEmployeeExpanded) ...[
-                          const Divider(height: 1),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                             child: Column(
