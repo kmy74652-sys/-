@@ -811,37 +811,7 @@ class _PerformanceAnalyticsScreenState
               ),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: PopupMenuButton<String>(
-                  tooltip: 'مصدر التقييم',
-                  initialValue: _taskSource,
-                  icon: Icon(
-                    Icons.filter_alt_outlined,
-                    color: _taskSource == 'unified'
-                        ? AppColors.navy
-                        : AppColors.muted,
-                  ),
-                  onSelected: (value) {
-                    setState(() => _taskSource = value);
-                    _load();
-                  },
-                  itemBuilder: (context) => [
-                    CheckedPopupMenuItem<String>(
-                      value: 'all',
-                      checked: _taskSource == 'all',
-                      child: const Text('كل المهام والتقارير'),
-                    ),
-                    CheckedPopupMenuItem<String>(
-                      value: 'unified',
-                      checked: _taskSource == 'unified',
-                      child: const Text('المهام'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const Expanded(child: SizedBox.shrink()),
           ],
         ),
         const SizedBox(height: 16),
