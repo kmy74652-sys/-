@@ -8,9 +8,33 @@ abstract final class AppColors {
   static const border = Color(0xFFE0E8EB);
 }
 
+@immutable
+class AppFontMetricTextScaler extends TextScaler {
+  AppFontMetricTextScaler({required this.parent, this.factor = 0.88});
+
+  final TextScaler parent;
+  final double factor;
+
+  @override
+  double scale(double fontSize) => parent.scale(fontSize) * factor;
+
+  @override
+  double get textScaleFactor => scale(1.0);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppFontMetricTextScaler &&
+          other.parent == parent &&
+          other.factor == factor;
+
+  @override
+  int get hashCode => Object.hash(parent, factor);
+}
+
 ThemeData appTheme() => ThemeData(
   useMaterial3: true,
-  fontFamily: 'AlshaeriArabic',
+  fontFamily: 'NotoSansArabic',
   scaffoldBackgroundColor: AppColors.canvas,
   colorScheme: ColorScheme.fromSeed(
     seedColor: AppColors.navy,
