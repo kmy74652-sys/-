@@ -135,10 +135,18 @@ class _AlshaeriAppState extends State<AlshaeriApp> {
     debugShowCheckedModeBanner: false,
     theme: appTheme(),
     routerConfig: appRouter,
-    builder: (context, child) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: child ?? const SizedBox.shrink(),
-    ),
+    builder: (context, child) {
+      final mediaQuery = MediaQuery.of(context);
+      return MediaQuery(
+        data: mediaQuery.copyWith(
+          textScaler: AppFontMetricTextScaler(parent: mediaQuery.textScaler),
+        ),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      );
+    },
   );
 }
 

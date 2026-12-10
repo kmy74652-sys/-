@@ -13,6 +13,27 @@ class _StablePageTransitionsBuilder extends PageTransitionsBuilder {
   ) => child;
 }
 
+@immutable
+class AppFontMetricTextScaler extends TextScaler {
+  AppFontMetricTextScaler({required this.parent, this.factor = 0.88});
+
+  final TextScaler parent;
+  final double factor;
+
+  @override
+  double scale(double fontSize) => parent.scale(fontSize) * factor;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppFontMetricTextScaler &&
+          other.parent == parent &&
+          other.factor == factor;
+
+  @override
+  int get hashCode => Object.hash(parent, factor);
+}
+
 abstract final class AppColors {
   static const navy = Color(0xFF17324D);
   static const green = Color(0xFF2F6654);
