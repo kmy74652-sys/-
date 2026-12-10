@@ -23,7 +23,7 @@ abstract final class AppColors {
 
 ThemeData appTheme() => ThemeData(
   useMaterial3: true,
-  fontFamily: 'AlshaeriArabic',
+  fontFamily: 'NotoSansArabic',
   scaffoldBackgroundColor: AppColors.canvas,
   colorScheme: ColorScheme.fromSeed(
     seedColor: AppColors.navy,

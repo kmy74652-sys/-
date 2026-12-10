@@ -482,29 +482,46 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     required String value,
     required List<DropdownMenuItem<String>> items,
     required ValueChanged<String?> onChanged,
-  }) =>
-      DropdownButtonFormField<String>(
+  }) {
+    final icon = switch (label) {
+      'الموظف' => Icons.person_outline,
+      'الحالة' => Icons.check_circle_outline,
+      'الأولوية' => Icons.flag_outlined,
+      _ => Icons.description_outlined,
+    };
+    return DropdownButtonFormField<String>(
         value: value,
         isExpanded: true,
         iconSize: 18,
-        style: const TextStyle(fontSize: 12, color: Color(0xFF34434E)),
+        style: const TextStyle(fontSize: 14, color: Color(0xFF1F2933)),
         decoration: InputDecoration(
-          labelText: label,
-          labelStyle: const TextStyle(fontSize: 10, color: Color(0xFF82909A)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          prefixIcon: Icon(icon, size: 18, color: const Color(0xFF4B5563)),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 34,
+            minHeight: 42,
+          ),
+          labelText: label == 'حالة التقرير' ? label : null,
+          labelStyle: const TextStyle(fontSize: 11, color: Color(0xFF82909A)),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 11,
+          ),
+          filled: true,
+          fillColor: Colors.white,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFD7DEE3)),
+            borderRadius: BorderRadius.circular(15),
+            borderSide: const BorderSide(color: Color(0xFFD7DCE2)),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFD7DEE3)),
+            borderRadius: BorderRadius.circular(15),
+            borderSide: const BorderSide(color: Color(0xFFD7DCE2)),
           ),
           isDense: true,
         ),
         items: items,
         onChanged: (next) => setState(() => onChanged(next)),
       );
+  }
 
   void _resetFilters() => setState(() {
         _taskFilter = 'all';
@@ -977,15 +994,19 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                 if (_error != null) Text(_error!, textAlign: TextAlign.right),
                 if (_busy) const LinearProgressIndicator(),
                 Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  elevation: 0,
-                  color: const Color(0xFFF9FBFC),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  elevation: 2,
+                  shadowColor: const Color(0x1A0B3458),
+                  color: Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    side: const BorderSide(color: Color(0xFFD8E0E5)),
+                    borderRadius: BorderRadius.circular(24),
+                    side: const BorderSide(color: Color(0xFFE0E4E8)),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1049,26 +1070,37 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                 onChanged: (value) => _priorityFilter = value ?? 'all',
                               ),
                             ),
+                            const SizedBox(width: 2),
+                            PopupMenuButton<String>(
+                              tooltip: 'خيارات الفلترة',
+                              icon: const Icon(Icons.tune_outlined, size: 21),
+                              onSelected: (value) {
+                                if (value == 'report') {
+                                  setState(
+                                    () => _filtersExpanded = !_filtersExpanded,
+                                  );
+                                } else if (value == 'reset') {
+                                  _resetFilters();
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                PopupMenuItem(
+                                  value: 'report',
+                                  child: Text(
+                                    _filtersExpanded
+                                        ? 'إخفاء فلتر التقرير'
+                                        : 'فلترة حسب التقرير',
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'reset',
+                                  child: Text('إعادة تعيين الفلاتر'),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                        Row(
-                          textDirection: TextDirection.rtl,
-                          children: [
-                            TextButton.icon(
-                              onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                              icon: Icon(_filtersExpanded ? Icons.expand_less : Icons.expand_more, size: 18),
-                              label: Text(_filtersExpanded ? 'إخفاء فلتر التقرير' : 'فلترة حسب التقرير'),
-                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              tooltip: 'إعادة تعيين الفلاتر',
-                              onPressed: _resetFilters,
-                              icon: const Icon(Icons.restart_alt, size: 20),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ),
+                        if (_filtersExpanded) const SizedBox(height: 10),
                         AnimatedSize(
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
@@ -1094,45 +1126,107 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                     ),
                   ),
                 ),
-                SectionCard(
-                  title: 'المهام المرسلة (${_visibleTasks.length} من ${_managedTasks.length})',
-                  child: _visibleTasks.isEmpty
-                      ? const Text('لا توجد مهام مطابقة للفلاتر المحددة.', textAlign: TextAlign.right)
-                      : Column(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        const Icon(
+                          Icons.format_list_bulleted,
+                          size: 27,
+                          color: Color(0xFF17324D),
+                        ),
+                        const SizedBox(width: 10),
+                        const Text(
+                          'المهام المرسلة',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: Color(0xFF151B22),
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF0F8),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${_visibleTasks.length} من ${_managedTasks.length}',
+                            style: const TextStyle(
+                              color: Color(0xFF17324D),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_visibleTasks.isEmpty)
+                      const Text(
+                        'لا توجد مهام مطابقة للفلاتر المحددة.',
+                        textAlign: TextAlign.right,
+                      )
+                    else
+                      Column(
                           children: _visibleTasks
                               .map((t) {
                                 final taskId = _s(t['id']);
                                 final expanded = _expandedUnifiedTasks.contains(taskId);
+                                final reviewNote = _s(
+                                  _reportByTask[taskId]?['review_note'],
+                                ).trim();
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 12),
                                   elevation: 0,
                                   color: Colors.white,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                    side: const BorderSide(color: Color(0xFFDCE2E8)),
+                                    borderRadius: BorderRadius.circular(18),
+                                    side: const BorderSide(color: Color(0xFFE0E2E5)),
                                   ),
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
-                                    onTap: () => _message('حالة التقرير: ${_reportStatus(t)}'),
+                                    onTap: () => setState(() {
+                                      if (expanded) {
+                                        _expandedUnifiedTasks.remove(taskId);
+                                      } else {
+                                        _expandedUnifiedTasks.add(taskId);
+                                      }
+                                    }),
                                     child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
                                           Row(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment: CrossAxisAlignment.center,
                                             children: [
-                                              CircleAvatar(
-                                                radius: 21,
-                                                backgroundColor: _reportStatusColor(_reportStatus(t)).withAlpha(31),
-                                                child: Icon(Icons.description_outlined, color: _reportStatusColor(_reportStatus(t))),
+                                              Container(
+                                                width: 44,
+                                                height: 44,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFE5F7EF),
+                                                  borderRadius: BorderRadius.circular(10),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.description_outlined,
+                                                  color: Color(0xFF198754),
+                                                  size: 25,
+                                                ),
                                               ),
                                               const SizedBox(width: 10),
                                               Expanded(
                                                 child: Text(
                                                   _taskTitle(t),
                                                   textAlign: TextAlign.right,
-                                                  maxLines: 2,
+                                                  maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                                                 ),
@@ -1140,6 +1234,12 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                               if (_canManageActions)
                                                 PopupMenuButton<String>(
                                                   tooltip: 'إجراءات المهمة',
+                                                  padding: EdgeInsets.zero,
+                                                  visualDensity: VisualDensity.compact,
+                                                  icon: const Icon(
+                                                    Icons.more_vert,
+                                                    color: Color(0xFF515664),
+                                                  ),
                                                   onSelected: (value) {
                                                     if (_busy) return;
                                                     if (value == 'table') _openUnifiedEditor(t);
@@ -1154,49 +1254,163 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                                                 ),
                                             ],
                                           ),
-                                          const Divider(height: 22),
-                                          _taskInfoRow(Icons.flag_outlined, 'الحالة', _status(_s(t['status'])), color: _reportStatusColor(_reportStatus(t))),
-                                          _taskInfoRow(Icons.priority_high_outlined, 'الأولوية', _priority(t['priority'])),
-                                          _taskInfoRow(Icons.event_outlined, 'الموعد', _localDateTime(t['due_at'])),
                                           if (expanded) ...[
+                                            const Divider(height: 22),
+                                            _taskInfoRow(
+                                              Icons.flag_outlined,
+                                              'الحالة',
+                                              _status(_s(t['status'])),
+                                              color: _reportStatusColor(
+                                                _reportStatus(t),
+                                              ),
+                                            ),
+                                            _taskInfoRow(
+                                              Icons.priority_high_outlined,
+                                              'الأولوية',
+                                              _priority(t['priority']),
+                                            ),
+                                            _taskInfoRow(
+                                              Icons.event_outlined,
+                                              'الموعد',
+                                              _localDateTime(t['due_at']),
+                                            ),
                                             const SizedBox(height: 8),
                                             Container(
-                                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                                              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(90), borderRadius: BorderRadius.circular(12)),
-                                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                                const Text('تفاصيل المهمة', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700)),
-                                                const SizedBox(height: 4),
-                                                _taskInfoRow(Icons.person_outline, 'اسم الموظف', _employeeName(_s(t['assigned_to']))),
-                                                _taskInfoRow(Icons.business_outlined, 'الفرع', _branchName(_s(t['branch_id']).isEmpty ? null : _s(t['branch_id']))),
-                                                _taskInfoRow(Icons.send_outlined, 'تاريخ إرسال المهمة', _sentAt(t)),
-                                                _taskInfoRow(Icons.task_alt_outlined, 'تاريخ إنجاز المهمة', _completedAt(t)),
-                                                _taskInfoRow(Icons.verified_outlined, 'تاريخ اعتماد المهمة', _approvedAt(t)),
-                                                _taskInfoRow(Icons.sticky_note_2_outlined, 'ملاحظة الإدارة', _s(_reportByTask[taskId]?['review_note']).trim().isEmpty ? 'لا توجد' : _s(_reportByTask[taskId]?['review_note']), color: Colors.deepOrange),
-                                              ]),
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                12,
+                                                8,
+                                                12,
+                                                8,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .surfaceContainerHighest
+                                                    .withAlpha(90),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  const Text(
+                                                    'تفاصيل المهمة',
+                                                    textAlign: TextAlign.right,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  _taskInfoRow(
+                                                    Icons.person_outline,
+                                                    'اسم الموظف',
+                                                    _employeeName(
+                                                      _s(t['assigned_to']),
+                                                    ),
+                                                  ),
+                                                  _taskInfoRow(
+                                                    Icons.business_outlined,
+                                                    'الفرع',
+                                                    _branchName(
+                                                      _s(t['branch_id']).isEmpty
+                                                          ? null
+                                                          : _s(t['branch_id']),
+                                                    ),
+                                                  ),
+                                                  _taskInfoRow(
+                                                    Icons.send_outlined,
+                                                    'تاريخ إرسال المهمة',
+                                                    _sentAt(t),
+                                                  ),
+                                                  _taskInfoRow(
+                                                    Icons.task_alt_outlined,
+                                                    'تاريخ إنجاز المهمة',
+                                                    _completedAt(t),
+                                                  ),
+                                                  _taskInfoRow(
+                                                    Icons.verified_outlined,
+                                                    'تاريخ اعتماد المهمة',
+                                                    _approvedAt(t),
+                                                  ),
+                                                  _taskInfoRow(
+                                                    Icons.sticky_note_2_outlined,
+                                                    'ملاحظة الإدارة',
+                                                    reviewNote.isEmpty
+                                                        ? 'لا توجد'
+                                                        : reviewNote,
+                                                    color: Colors.deepOrange,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (_canReviewActions &&
+                                                _reportStatus(t) ==
+                                                    'مرسل للمراجعة')
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 10,
+                                                ),
+                                                child: Wrap(
+                                                  alignment:
+                                                      WrapAlignment.end,
+                                                  spacing: 8,
+                                                  runSpacing: 8,
+                                                  children: [
+                                                    FilledButton.icon(
+                                                      onPressed: _busy
+                                                          ? null
+                                                          : () =>
+                                                                _reviewTaskReport(
+                                                          t,
+                                                          'approved',
+                                                        ),
+                                                      icon: const Icon(
+                                                        Icons.verified_outlined,
+                                                        size: 18,
+                                                      ),
+                                                      label: const Text(
+                                                        'اعتماد التقرير',
+                                                      ),
+                                                    ),
+                                                    OutlinedButton.icon(
+                                                      onPressed: _busy
+                                                          ? null
+                                                          : () =>
+                                                                _reviewTaskReport(
+                                                          t,
+                                                          'returned',
+                                                        ),
+                                                      icon: const Icon(
+                                                        Icons.undo_outlined,
+                                                        size: 18,
+                                                      ),
+                                                      label: const Text(
+                                                        'إعادة للموظف',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: TextButton.icon(
+                                                onPressed: () => setState(
+                                                  () => _expandedUnifiedTasks
+                                                      .remove(taskId),
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.expand_less,
+                                                  size: 18,
+                                                ),
+                                                label: const Text(
+                                                  'إخفاء التفاصيل',
+                                                ),
+                                              ),
                                             ),
                                           ],
-                                          if (_canReviewActions && _reportStatus(t) == 'مرسل للمراجعة')
-                                            Padding(
-                                              padding: const EdgeInsets.only(top: 10),
-                                              child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
-                                                FilledButton.icon(onPressed: _busy ? null : () => _reviewTaskReport(t, 'approved'), icon: const Icon(Icons.verified_outlined, size: 18), label: const Text('اعتماد التقرير')),
-                                                OutlinedButton.icon(onPressed: _busy ? null : () => _reviewTaskReport(t, 'returned'), icon: const Icon(Icons.undo_outlined, size: 18), label: const Text('إعادة للموظف')),
-                                              ]),
-                                            ),
-                                          Align(
-                                            alignment: Alignment.centerRight,
-                                            child: TextButton.icon(
-                                              onPressed: () => setState(() {
-                                                if (expanded) {
-                                                  _expandedUnifiedTasks.remove(taskId);
-                                                } else {
-                                                  _expandedUnifiedTasks.add(taskId);
-                                                }
-                                              }),
-                                              icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
-                                              label: Text(expanded ? 'إخفاء التفاصيل' : 'إظهار التفاصيل'),
-                                            ),
-                                          ),
                                         ],
                                       ),
                                     ),
@@ -1205,6 +1419,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                               })
                               .toList(),
                         ),
+                  ],
                 ),
                 if (_managedTasks.isNotEmpty)
                   SectionCard(
