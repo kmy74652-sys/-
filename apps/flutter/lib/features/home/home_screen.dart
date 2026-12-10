@@ -45,20 +45,6 @@ class _HomeScreenState extends State<HomeScreen> {
       '/admin/performance',
     ),
     _Module(
-      'employees',
-      'الموظفون',
-      'ملفات الموظفين وبياناتهم الأساسية',
-      Icons.people_outline,
-      '/admin?section=employees',
-    ),
-    _Module(
-      'activity',
-      'سجل النشاط',
-      'متابعة العمليات الإدارية الأخيرة',
-      Icons.history,
-      '/admin?section=activity',
-    ),
-    _Module(
       'report-designer',
       'مصمم التقارير',
       'إدارة قوالب التقارير وإصداراتها',
