@@ -31,6 +31,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static const _homeModules = <_Module>[
     _Module(
+      'taskManagement',
+      'إدارة المهام',
+      'إدارة ومتابعة المهام',
+      Icons.manage_search_outlined,
+      '/admin/tasks',
+    ),
+    _Module(
       'reports',
       'التقارير',
       'التقارير المرفوعة للمراجعة والاعتماد',
@@ -119,6 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (key) {
       case 'tasks':
         return _manageTasks || _permissions.contains('tasks.execute');
+      case 'taskManagement':
+        return _manageTasks;
       case 'independentTasks':
         return _manageTasks || _permissions.contains('tasks.execute');
       case 'reports':
@@ -153,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _moduleRoute(_Module item) {
+    if (item.key == 'taskManagement') return '/admin/tasks?status=all';
     if (item.key == 'tasks') return _manageTasks ? '/admin/tasks' : '/tasks';
     if (item.key == 'reports' && !_manageTasks) return '/reports/independent';
     return item.route;
@@ -729,7 +739,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      AppCustomizer.instance.label(item.labelKey),
+                      item.key == 'taskManagement'
+                          ? item.title
+                          : AppCustomizer.instance.label(item.labelKey),
                       textAlign: TextAlign.right,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

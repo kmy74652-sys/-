@@ -214,7 +214,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _ShellTab('/', AppCustomizer.instance.label('home'), Icons.home_outlined),
         _ShellTab('/tasks', AppCustomizer.instance.label('tasks'), Icons.task_alt_outlined),
         if (_permissions.contains('tasks.manage'))
-          const _ShellTab('/admin/unified-tasks', 'المهام', Icons.table_chart_outlined)
+          const _ShellTab('/admin/unified-tasks', 'إنشاء المهام', Icons.table_chart_outlined)
         else if (_permissions.contains('employees.manage'))
           const _ShellTab('/settings', 'الإعدادات', Icons.settings_outlined),
       ];
@@ -941,7 +941,6 @@ class _BottomTab extends StatelessWidget {
 
   String get _displayLabel => switch (tab.label.trim()) {
         'المهام الحالية' => 'المهام',
-        'إنشاء المهام' => 'إنشاء',
         _ => tab.label,
       };
 

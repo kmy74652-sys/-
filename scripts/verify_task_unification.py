@@ -44,6 +44,7 @@ def main() -> None:
     home_screen = read("apps/flutter/lib/features/home/home_screen.dart")
     performance_screen = read("apps/flutter/lib/features/admin/performance_analytics_screen.dart")
     tasks_screen = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    app_shell = read("apps/flutter/lib/shared/app_shell.dart")
     visible_task_migration = read(
         "supabase/migrations/20261207194700_exclude_consolidated_reports_from_visible_tasks.sql"
     )
@@ -244,7 +245,12 @@ def main() -> None:
         raise AssertionError("task management must not offer new unified report creation")
     require(table_editor, r"widget\.initialEmployeeUserId != null[\s\S]*?matches\.first\.name", "task creation preselects employee from originating task screen")
     require(tasks_screen, r"bool _isUnifiedGroupReportTask\([\s\S]{0,300}تقرير واحد موحد يغطي جميع مهام الجدول للموظف", "unified group report identification")
-    require(table_screen, r"context\.push\('/admin/tasks\?status=all'\)", "task management button opens the unified task list")
+    if "العودة إلى المهام المعتمدة" in table_screen or "label: const Text('إدارة المهام')" in table_screen:
+        raise AssertionError("the unified task creation screen must not show the removed navigation buttons")
+    require(home_screen, r"_Module\(\s*'taskManagement',\s*'إدارة المهام'[\s\S]{0,180}'/admin/tasks'", "task management entry is on the home screen")
+    require(home_screen, r"case 'taskManagement':\s*return _manageTasks", "home task management entry requires task-management permission")
+    require(home_screen, r"if \(item\.key == 'taskManagement'\) return '/admin/tasks\?status=all'", "home task management entry opens the task list")
+    require(app_shell, r"_ShellTab\('/admin/unified-tasks', 'إنشاء المهام'", "bottom navigation names the task creation screen")
     require(admin_screen, r"List<Map<String, dynamic>> get _visibleTasks => _tasks\.where", "single task list includes general and unified tasks")
     require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks => _tasks", "task summary consumes server-filtered task records directly")
     require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "task editor recognizes linked unified collection members")

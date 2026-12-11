@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
@@ -1457,33 +1456,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                   : ListView(
                       padding: const EdgeInsets.all(12),
                       children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              TextButton.icon(
-                                onPressed: () async {
-                                  if (await _confirmDiscardChanges() && mounted)
-                                    context.pop();
-                                },
-                                icon: const Icon(Icons.arrow_forward),
-                                label: const Text('العودة إلى المهام المعتمدة'),
-                              ),
-                              if (!widget.approvedCycleCustomization)
-                                OutlinedButton.icon(
-                                  onPressed: () async {
-                                    if (await _confirmDiscardChanges() && mounted)
-                                      context.push('/admin/tasks?status=all');
-                                  },
-                                  icon: const Icon(Icons.manage_search_outlined),
-                                  label: const Text('إدارة المهام'),
-                                ),
-                            ],
-                          ),
-                        ),
                         if (widget.approvedCycleCustomization)
                           const Card(
                             margin: EdgeInsets.zero,
