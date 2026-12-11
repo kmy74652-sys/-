@@ -73,11 +73,13 @@ class ReportTableColumnsEditor extends StatelessWidget {
     required this.columns,
     required this.onChanged,
     required this.keyPrefix,
+    this.taskEditorStyle = false,
   });
 
   final List<Map<String, dynamic>> columns;
   final ValueChanged<List<Map<String, dynamic>>> onChanged;
   final String keyPrefix;
+  final bool taskEditorStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -99,13 +101,130 @@ class ReportTableColumnsEditor extends StatelessWidget {
         ...columns,
         {
           'key': 'column_$suffix',
-          'label': 'عمود $suffix',
+          'label': taskEditorStyle ? '' : 'عمود $suffix',
           'type': 'short_text',
           'required': false,
           'options': <String>[],
           'validation': <String, dynamic>{},
         },
       ]);
+    }
+
+    Widget taskColumnCard(int index) {
+      final column = columns[index];
+      final type = canonicalReportDesignerTableColumnType(
+        column['type'] ?? column['field_type'],
+      );
+      final label = '${column['label'] ?? ''}';
+      final isGeneratedDefault = RegExp(r'^عمود\s+\d+$').hasMatch(label.trim());
+      return Card(
+        key: ValueKey(
+          '$keyPrefix-${columns.length}-${column['key'] ?? index}',
+        ),
+        margin: const EdgeInsets.only(top: 8),
+        elevation: 0,
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xffe2e4e7)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey('$keyPrefix-label-${columns.length}-$index'),
+                      initialValue: isGeneratedDefault ? '' : label,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.right,
+                      decoration: InputDecoration(
+                        labelText: 'اسم العمود',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onChanged: (value) => updateColumn(index, {'label': value}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: 'عمود مطلوب',
+                    child: Checkbox(
+                      value: column['required'] == true ||
+                          column['is_required'] == true,
+                      onChanged: (value) => updateColumn(
+                        index,
+                        {'required': value == true},
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: type,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'نوع العمود',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                items: reportDesignerTableColumnTypes.entries
+                    .map(
+                      (entry) => DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value, textDirection: TextDirection.rtl),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    updateColumn(index, {
+                      'type': value,
+                      if (column.containsKey('field_type')) 'field_type': value,
+                    });
+                  }
+                },
+              ),
+              if (type == 'select')
+                ReportFieldOptionsEditor(
+                  key: ValueKey('$keyPrefix-options-${columns.length}-$index'),
+                  options: (column['options'] as List? ?? const [])
+                      .map((option) => option.toString())
+                      .toList(),
+                  keyPrefix: '$keyPrefix-column-$index-options',
+                  label: 'خيارات العمود',
+                  onChanged: (options) => updateColumn(index, {'options': options}),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => onChanged(
+                    columns
+                        .asMap()
+                        .entries
+                        .where((entry) => entry.key != index)
+                        .map((entry) => Map<String, dynamic>.from(entry.value))
+                        .toList(),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('إزالة العمود'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return Column(
@@ -118,6 +237,9 @@ class ReportTableColumnsEditor extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         for (var index = 0; index < columns.length; index++)
+          if (taskEditorStyle)
+            taskColumnCard(index)
+          else
           Card(
             key: ValueKey(
               '$keyPrefix-${columns.length}-${columns[index]['key'] ?? index}',

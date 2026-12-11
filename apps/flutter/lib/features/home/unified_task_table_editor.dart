@@ -753,7 +753,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           final columns = normalizeReportDesignerTableColumns(tableConfig['columns']);
                           if (columns.isEmpty) {
                             tableConfig['columns'] = [
-                              {'key': 'column_1', 'label': 'عمود 1', 'type': 'short_text', 'required': false, 'options': <String>[], 'validation': <String, dynamic>{}},
+                              {'key': 'column_1', 'label': '', 'type': 'short_text', 'required': false, 'options': <String>[], 'validation': <String, dynamic>{}},
                             ];
                           }
                           field['config'] = tableConfig;
@@ -805,6 +805,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   ),
                   keyPrefix:
                       'task-report-$schemaKey-${field['key'] ?? field['field_key'] ?? index}',
+                  taskEditorStyle: true,
                   columns: normalizeReportDesignerTableColumns(
                     config['columns'],
                   ),
