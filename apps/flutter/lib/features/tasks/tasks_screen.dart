@@ -2222,6 +2222,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final recommendations = _tasksPdfAdministrativeRecommendations(tasks);
       final administrativeDetails = _tasksPdfAdministrativeDetails(tasks);
       final employee = _selectedEmployeeLabel().trim();
+      final employeeLabel = employee.isEmpty ? 'جميع الموظفين' : employee;
+      final exportDate = DateTime.now().toLocal().toString().split('.').first;
       pw.Widget textSection(String title, List<String> values) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -2257,19 +2259,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) => [
-            reportTheme.header(
-              _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
-              employee: employee.isEmpty ? null : employee,
-            ),
-            pw.Container(
-              width: double.infinity,
-              alignment: pw.Alignment.centerRight,
-              child: pw.Text(
-                reportPdfSafeText('عدد المهام: ${rows.length}'),
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: naskhFont, fontSize: 10),
-              ),
+            reportTheme.employeeReportsHeader(
+              title: _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
+              metadata: [
+                ['عدد المهام', '${rows.length}'],
+                ['تاريخ التصدير', exportDate],
+                ['الموظف', employeeLabel],
+              ],
+              arabicFont: naskhFont,
             ),
             pw.SizedBox(height: 14),
             pw.Directionality(

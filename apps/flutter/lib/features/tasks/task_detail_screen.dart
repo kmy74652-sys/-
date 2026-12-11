@@ -1577,7 +1577,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     };
   }
 
-  pw.Widget _pdfSnapshotTable(Map<String, dynamic> field, dynamic rawValue) {
+  pw.Widget _pdfSnapshotTable(
+    Map<String, dynamic> field,
+    dynamic rawValue, {
+    required pw.Font font,
+  }) {
     final configuredColumns = _cols(field);
     final rows = rawValue is List
         ? rawValue
@@ -1619,6 +1623,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
+            font: font,
             fontSize: 8,
             fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
@@ -1663,86 +1668,37 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   pw.Widget _pdfSnapshotFieldCell(
     Map<String, dynamic> field,
     int index,
-    dynamic value,
-  ) {
+    dynamic value, {
+    required pw.Font font,
+  }) {
     final type = '${field['type'] ?? ''}';
     final displayValue = (type == 'date' || type == 'datetime') && value != null
         ? _automaticDateLabel('$value', type)
         : _pdfValue(value);
-    return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Text(
-            reportPdfSafeText(_pdfFieldLabel(field, index)),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.right,
-            style: pw.TextStyle(
-              fontSize: 8,
-              fontWeight: pw.FontWeight.bold,
-              color: ReportPdfTheme.officialNavy,
-            ),
-          ),
-          pw.SizedBox(height: 3),
-          pw.Container(
-            width: double.infinity,
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              reportPdfSafeText(
-                displayValue.trim().isEmpty ? '—' : displayValue,
-              ),
-              textDirection: _pdfValueDirection(displayValue),
-              textAlign: pw.TextAlign.right,
-              style: const pw.TextStyle(fontSize: 9),
-            ),
-          ),
-        ],
+    return ReportPdfTheme.employeeReportAnswer(
+      label: _pdfFieldLabel(field, index),
+      font: font,
+      value: pw.Text(
+        reportPdfSafeText(displayValue.trim().isEmpty ? '—' : displayValue),
+        textDirection: _pdfValueDirection(displayValue),
+        textAlign: pw.TextAlign.right,
+        style: pw.TextStyle(
+          font: font,
+          fontSize: 9,
+          color: PdfColor.fromHex('#253746'),
+        ),
       ),
     );
   }
 
-  pw.Widget _pdfSnapshotComplexField(String label, pw.Widget child) =>
-      pw.Container(
-        padding: const pw.EdgeInsets.all(8),
-        decoration: pw.BoxDecoration(
-          color: PdfColors.white,
-          border: pw.Border(
-            bottom: pw.BorderSide(
-              color: ReportPdfTheme.officialBorder,
-              width: .45,
-            ),
-          ),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Text(
-              reportPdfSafeText(label),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                fontSize: 8.5,
-                fontWeight: pw.FontWeight.bold,
-                color: ReportPdfTheme.officialNavy,
-              ),
-            ),
-            pw.SizedBox(height: 5),
-            child,
-          ],
-        ),
-      );
-
-  pw.Widget _pdfSnapshotMetaCell(String label, String value) => pw.Container(
-    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    color: PdfColor.fromHex('#F3F7FC'),
-    alignment: pw.Alignment.centerRight,
-    child: pw.Text(
-      reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
-      textDirection: pw.TextDirection.rtl,
-      textAlign: pw.TextAlign.right,
-      style: const pw.TextStyle(fontSize: 8.5),
-    ),
+  pw.Widget _pdfSnapshotComplexField(
+    String label,
+    pw.Widget child, {
+    required pw.Font font,
+  }) => ReportPdfTheme.employeeReportAnswer(
+    label: label,
+    font: font,
+    value: child,
   );
 
   Future<void> _shareSnapshotPdf({
@@ -1756,6 +1712,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     try {
       final reportTheme = await ReportPdfTheme.load();
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final naskhFont = await ReportPdfTheme.naskhFont();
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -1766,117 +1723,37 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 DateTime.tryParse(dateValue ?? '')?.toLocal() ?? DateTime.now();
             final employeeName = '${_task?['employee_name'] ?? ''}'.trim();
             final widgets = <pw.Widget>[
-              reportTheme.header(
-                'التقرير الموحد',
-                metadataOverride: [
+              reportTheme.employeeReportsHeader(
+                title: 'كشف تقارير الموظف',
+                metadata: [
+                  ['الحالة', status],
                   ['التاريخ', formatArabicDateTime(reportDate)],
-                  ['اسم الموظف', employeeName],
+                  ['الموظف', employeeName.isEmpty ? '—' : employeeName],
                 ],
+                arabicFont: naskhFont,
               ),
-              pw.SizedBox(height: 8),
-              pw.Container(
-                padding: const pw.EdgeInsets.fromLTRB(11, 9, 11, 8),
-                decoration: pw.BoxDecoration(
-                  color: reportTheme.primary,
-                  borderRadius: const pw.BorderRadius.only(
-                    topLeft: pw.Radius.circular(8),
-                    topRight: pw.Radius.circular(8),
+              ReportPdfTheme.employeeReportSectionTitle(
+                reportTitle.trim().isEmpty ? 'نموذج تقرير' : reportTitle,
+                font: naskhFont,
+              ),
+              ReportPdfTheme.employeeReportAnswer(
+                label: 'المهمة',
+                font: naskhFont,
+                value: pw.Text(
+                  reportPdfSafeText(title.trim().isEmpty ? '—' : title),
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.right,
+                  style: pw.TextStyle(
+                    font: naskhFont,
+                    fontSize: 9,
+                    color: PdfColor.fromHex('#253746'),
                   ),
                 ),
-                child: pw.Row(
-                  children: [
-                    pw.Container(
-                      width: 24,
-                      height: 24,
-                      alignment: pw.Alignment.center,
-                      decoration: pw.BoxDecoration(
-                        color: PdfColors.white,
-                        borderRadius: pw.BorderRadius.circular(12),
-                      ),
-                      child: pw.Text(
-                        '1',
-                        textDirection: pw.TextDirection.ltr,
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          color: reportTheme.primary,
-                          fontSize: 9,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    pw.SizedBox(width: 8),
-                    pw.Expanded(
-                      child: pw.Text(
-                        reportPdfSafeText(
-                          reportTitle.trim().isEmpty
-                              ? 'نموذج تقرير'
-                              : reportTitle,
-                        ),
-                        textDirection: pw.TextDirection.rtl,
-                        textAlign: pw.TextAlign.right,
-                        style: pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 12,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              pw.Container(
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(
-                    color: ReportPdfTheme.officialBorder,
-                    width: .45,
-                  ),
-                ),
-                child: _pdfSnapshotMetaCell('المهمة', title),
-              ),
-              pw.Table(
-                border: pw.TableBorder.all(
-                  color: ReportPdfTheme.officialBorder,
-                  width: .45,
-                ),
-                columnWidths: const {
-                  0: pw.FlexColumnWidth(1),
-                  1: pw.FlexColumnWidth(1),
-                },
-                children: [
-                  pw.TableRow(
-                    children: [
-                      _pdfSnapshotMetaCell('الحالة', status),
-                      _pdfSnapshotMetaCell('النموذج', reportTitle),
-                    ],
-                  ),
-                ],
               ),
             ];
             void flushNormalFields() {
               if (normalFields.isEmpty) return;
-              for (var i = 0; i < normalFields.length; i += 2) {
-                final right = normalFields[i];
-                final left = i + 1 < normalFields.length
-                    ? normalFields[i + 1]
-                    : pw.SizedBox();
-                widgets.add(
-                  pw.Table(
-                    border: pw.TableBorder.all(
-                      color: ReportPdfTheme.officialBorder,
-                      width: .45,
-                    ),
-                    columnWidths: const {
-                      0: pw.FlexColumnWidth(1),
-                      1: pw.FlexColumnWidth(1),
-                    },
-                    // In PDF tables the first cell is visually leftmost; put
-                    // the first Arabic field in the right-hand cell.
-                    children: [
-                      pw.TableRow(children: [left, right]),
-                    ],
-                  ),
-                );
-              }
+              widgets.addAll(normalFields);
               normalFields.clear();
             }
 
@@ -1891,7 +1768,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 widgets.add(
                   _pdfSnapshotComplexField(
                     label,
-                    _pdfSnapshotTable(field, value),
+                    _pdfSnapshotTable(field, value, font: naskhFont),
+                    font: naskhFont,
                   ),
                 );
                 continue;
@@ -1913,6 +1791,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ),
                       child: reportPdfSignatureWidget(value),
                     ),
+                    font: naskhFont,
                   ),
                 );
                 continue;
@@ -1926,13 +1805,21 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       reportPdfSafeText(_pdfValue(value)),
                       textDirection: pw.TextDirection.rtl,
                       textAlign: pw.TextAlign.right,
-                      style: const pw.TextStyle(fontSize: 9),
+                      style: pw.TextStyle(font: naskhFont, fontSize: 9),
                     ),
+                    font: naskhFont,
                   ),
                 );
                 continue;
               }
-              normalFields.add(_pdfSnapshotFieldCell(field, index, value));
+              normalFields.add(
+                _pdfSnapshotFieldCell(
+                  field,
+                  index,
+                  value,
+                  font: naskhFont,
+                ),
+              );
             }
             flushNormalFields();
             if (schema.isEmpty) {
@@ -1943,8 +1830,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     'لا توجد بيانات مدخلة.',
                     textDirection: pw.TextDirection.rtl,
                     textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: 9),
+                    style: pw.TextStyle(font: naskhFont, fontSize: 9),
                   ),
+                  font: naskhFont,
                 ),
               );
             }

@@ -240,6 +240,148 @@ class ReportPdfTheme {
     );
   }
 
+  pw.Widget employeeReportsHeader({
+    required String title,
+    required List<List<String>> metadata,
+    required pw.Font arabicFont,
+  }) {
+    final companyName = reportPdfSafeText(
+      settings.reportCompanyName.isEmpty
+          ? 'مؤسسة الشاعري للتجارة العامة'
+          : settings.reportCompanyName,
+    );
+    final englishCompanyName = reportPdfSafeText(
+      settings.reportEnglishCompanyName,
+    );
+
+    pw.Widget metadataCell(String label, String value) => pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: pw.RichText(
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        text: pw.TextSpan(
+          children: [
+            pw.TextSpan(
+              text: '${reportPdfSafeText(label)}: ',
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                color: officialNavy,
+              ),
+            ),
+            pw.TextSpan(
+              text: reportPdfSafeText(value),
+              style: pw.TextStyle(font: arabicFont, fontSize: 8.5),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final metadataRows = <pw.TableRow>[];
+    for (var index = 0; index < metadata.length; index += 3) {
+      final cells = metadata.skip(index).take(3).toList();
+      while (cells.length < 3) {
+        cells.add(const ['', '']);
+      }
+      metadataRows.add(
+        pw.TableRow(
+          children: [
+            for (final cell in cells) metadataCell(cell[0], cell[1]),
+          ],
+        ),
+      );
+    }
+
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 10),
+      padding: const pw.EdgeInsets.all(9),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        border: pw.Border.all(color: officialBorder, width: .8),
+        borderRadius: pw.BorderRadius.circular(7),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Container(width: 2.5, height: 54, color: officialNavy),
+              pw.SizedBox(width: 10),
+              pw.SizedBox(
+                width: 56,
+                height: 56,
+                child: logo == null ? null : pw.Image(logo!, fit: pw.BoxFit.contain),
+              ),
+              pw.SizedBox(width: 12),
+              pw.Expanded(flex: 2, child: pw.SizedBox()),
+              pw.Expanded(
+                flex: 5,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      companyName,
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(
+                        font: arabicFont,
+                        fontSize: 13.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('#003B67'),
+                      ),
+                    ),
+                    if (englishCompanyName.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        englishCompanyName,
+                        textDirection: pw.TextDirection.ltr,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          font: latinRegular,
+                          fontSize: 7.5,
+                          color: PdfColor.fromHex('#435363'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 8),
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: pw.BoxDecoration(
+              color: officialNavy,
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Text(
+              reportPdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+            ),
+          ),
+          if (metadataRows.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Table(
+              border: pw.TableBorder.all(color: officialBorder, width: .5),
+              children: metadataRows,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   pw.Widget _metadataCell(String label, String value) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
     child: pw.Text(
@@ -256,6 +398,84 @@ class ReportPdfTheme {
     padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     decoration: pw.BoxDecoration(color: officialNavy, borderRadius: pw.BorderRadius.circular(5)),
     child: pw.Text(reportPdfSafeText(title), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+  );
+
+  static pw.Widget employeeReportFieldLabel(
+    String label, {
+    required pw.Font font,
+  }) => pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    decoration: pw.BoxDecoration(
+      color: PdfColor.fromHex('#EAF3FA'),
+      border: pw.Border.all(color: PdfColor.fromHex('#C8D8E7'), width: .5),
+      borderRadius: pw.BorderRadius.circular(3),
+    ),
+    child: pw.Text(
+      reportPdfSafeText(label),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(
+        font: font,
+        fontSize: 8.5,
+        fontWeight: pw.FontWeight.bold,
+        color: officialNavy,
+      ),
+    ),
+  );
+
+  static pw.Widget employeeReportAnswer({
+    required String label,
+    required pw.Widget value,
+    required pw.Font font,
+  }) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+    child: pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(4),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#FBFCFD'),
+        border: pw.Border.all(color: PdfColor.fromHex('#D7E1EC'), width: .5),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          employeeReportFieldLabel(label, font: font),
+          pw.SizedBox(height: 3),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3),
+            child: value,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  static pw.Widget employeeReportSectionTitle(
+    String title, {
+    required pw.Font font,
+  }) => pw.Align(
+    alignment: pw.Alignment.centerRight,
+    child: pw.Container(
+      margin: const pw.EdgeInsets.only(top: 4, bottom: 5),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#EAF3FA'),
+        border: pw.Border.all(color: PdfColor.fromHex('#B8D0E3'), width: .6),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Text(
+        reportPdfSafeText(title),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        style: pw.TextStyle(
+          font: font,
+          fontSize: 9,
+          fontWeight: pw.FontWeight.bold,
+          color: officialNavy,
+        ),
+      ),
+    ),
   );
 
   pw.TableBorder get tableBorder => pw.TableBorder.all(color: officialBorder, width: .7);
