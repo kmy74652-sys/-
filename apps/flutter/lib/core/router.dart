@@ -130,6 +130,7 @@ void initializeRouter() {
           final controller = AppShellRouteController();
           return AppShell(
             title: shellTitleForUri(state.uri),
+            resizeToAvoidBottomInset: state.uri.path.startsWith('/tasks/'),
             routeController: controller,
             child: AppShellRouteScope(controller: controller, child: child),
           );

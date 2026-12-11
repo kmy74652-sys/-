@@ -729,9 +729,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final decoded = img.decodeImage(bytes);
       if (decoded == null) return bytes;
       final oriented = img.bakeOrientation(decoded);
-      // صور هذا المسار تصل من المصدر معكوسة أفقيًا، لذلك نعكسها بعد
-      // تطبيق اتجاه EXIF حتى تظهر الكتابة العربية والواجهة بشكل صحيح.
-      return Uint8List.fromList(img.encodePng(img.flipHorizontal(oriented)));
+      return Uint8List.fromList(img.encodePng(oriented));
     } catch (_) {
       return bytes;
     }
@@ -795,12 +793,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         final displayBytes = _normalizeSnapshotImage(bytes);
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
               appBar: AppBar(
                 title: Text(name.isEmpty ? 'معاينة الصورة' : name),
                 leading: IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
                   icon: const Icon(Icons.close),
                 ),
               ),
@@ -824,12 +822,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (_snapshotAttachmentIsPdf(item)) {
         await showDialog<void>(
           context: context,
-          builder: (_) => Dialog.fullscreen(
+          builder: (dialogContext) => Dialog.fullscreen(
             child: Scaffold(
               appBar: AppBar(
                 title: Text(name.isEmpty ? 'معاينة PDF' : name),
                 leading: IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
                   icon: const Icon(Icons.close),
                 ),
               ),
@@ -848,7 +846,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       await showDialog<void>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('معاينة المرفق'),
           content: Text(
             name.isEmpty
@@ -858,7 +856,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('إغلاق'),
             ),
           ],
@@ -3257,6 +3255,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget build(BuildContext context) => AppShell(
     title: 'المهام',
     titleBarActions: _taskReportTitleActions(context),
+    resizeToAvoidBottomInset: true,
     child: _busy
         ? const Center(child: CircularProgressIndicator())
         : _error != null

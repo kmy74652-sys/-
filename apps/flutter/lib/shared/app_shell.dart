@@ -23,6 +23,7 @@ class AppShell extends StatefulWidget {
     this.immersive = false,
     this.routeController,
     this.titleBarActions,
+    this.resizeToAvoidBottomInset = false,
   });
 
   final String title;
@@ -33,6 +34,7 @@ class AppShell extends StatefulWidget {
   final bool immersive;
   final AppShellRouteController? routeController;
   final Widget? titleBarActions;
+  final bool resizeToAvoidBottomInset;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -588,9 +590,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         textDirection: Directionality.of(context),
         child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FD),
-        // يبقى الشريط السفلي مثبتًا في أسفل الشاشة ولا يعاد تحجيمه
-        // عند فتح لوحة المفاتيح أو انتقال المحتوى بين الصفحات.
-        resizeToAvoidBottomInset: false,
+        // تُعاد تحجيم شاشة تفاصيل المهمة عند فتح لوحة المفاتيح لإظهار
+        // الحقول أثناء الإدخال؛ وتبقى بقية الشاشات على السلوك الثابت.
+        resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
         body: SafeArea(
           bottom: false,
           child: Center(
