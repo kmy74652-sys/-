@@ -134,7 +134,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         } catch (_) {
           throw Exception('task_report_snapshot_read_failed');
         }
-        for (final row in (snapshots as List).whereType<Map>()) {
+        for (final row in snapshots.whereType<Map>()) {
           final snapshot = Map<String, dynamic>.from(row);
           final id = _text(snapshot['id']).trim();
           if (id.isNotEmpty) reportSnapshotsById[id] = snapshot;
