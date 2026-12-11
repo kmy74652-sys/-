@@ -222,7 +222,7 @@ class TaskCache {
   static Future<void> upsertTasks(
     String uid,
     List<Map<String, dynamic>> tasks,
-  }) async {
+  ) async {
     if (tasks.isEmpty) return;
     await _migrateLegacyBeforeMutation(uid);
     final uniqueTasks = <String, Map<String, dynamic>>{};
