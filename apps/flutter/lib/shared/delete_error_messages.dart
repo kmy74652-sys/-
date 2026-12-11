@@ -6,12 +6,13 @@ import 'user_error_messages.dart';
 /// changing the server-side deletion rules or retrying the operation.
 String taskDeleteErrorMessage(Object error) {
   final raw = _rawPostgrestError(error).toLowerCase();
-  if (raw.contains('management_role_required') ||
-      (error is PostgrestException && error.code == '42501')) {
+  if (raw.contains('management_role_required')) {
     return 'رفض الخادم حذف المهمة: يشترط وجود عضوية نشطة في هذه المؤسسة بدور «صاحب المؤسسة» أو «المدير التنفيذي». لم تُحذف المهمة.';
   }
-  if (raw.contains('task_not_found') ||
-      (error is PostgrestException && error.code == 'P0002')) {
+  if (raw.contains('signed_report_immutable')) {
+    return 'رفض الخادم حذف المهمة لأن تقريرًا موقّعًا مرتبطًا بها، وحمى التوقيع من الحذف. لم تُحذف المهمة.';
+  }
+  if (raw.contains('task_not_found')) {
     return 'لم تُحذف المهمة لأنها غير موجودة في المؤسسة الحالية أو لم تعد متاحة.';
   }
   return _fallback(error, item: 'المهمة');
@@ -22,12 +23,10 @@ String taskDeleteErrorMessage(Object error) {
 /// the screen does not hide the actual cause behind a generic notice.
 String reportTemplateDeleteErrorMessage(Object error) {
   final raw = _rawPostgrestError(error).toLowerCase();
-  if (raw.contains('management_role_required') ||
-      (error is PostgrestException && error.code == '42501')) {
+  if (raw.contains('management_role_required')) {
     return 'رفض الخادم حذف القالب: يشترط وجود عضوية نشطة في هذه المؤسسة بدور «صاحب المؤسسة» أو «المدير التنفيذي». لم يُحذف القالب.';
   }
-  if (raw.contains('report_template_not_found') ||
-      (error is PostgrestException && error.code == 'P0002')) {
+  if (raw.contains('report_template_not_found')) {
     return 'لم يُحذف القالب لأنه غير موجود في المؤسسة الحالية أو لم يعد متاحًا.';
   }
   if (raw.contains('report_template_has_snapshots')) {
@@ -57,6 +56,18 @@ String _rawPostgrestError(Object error) {
 }
 
 String _fallback(Object error, {required String item}) {
+  if (error is PostgrestException && error.code == '42501') {
+    final details = [error.message, error.details, error.hint]
+        .whereType<String>()
+        .map(_oneLine)
+        .where((part) => part.isNotEmpty)
+        .join(' — ');
+    final reason = details.isEmpty
+        ? 'رفض الخادم العملية بسبب قاعدة حماية لم يذكر تفاصيلها'
+        : details;
+    return 'رفض الخادم حذف $item. السبب الذي أعاده: $reason (رمز الخدمة: 42501).';
+  }
+
   final friendly = userErrorMessage(error, fallback: '');
   if (friendly.isNotEmpty) return '$friendly لم يتم حذف $item.';
 

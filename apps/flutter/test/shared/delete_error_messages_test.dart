@@ -18,6 +18,32 @@ void main() {
       expect(message, isNot(contains('42501')));
     });
 
+    test('explains that a signed report blocked deletion, not the owner role', () {
+      final message = taskDeleteErrorMessage(
+        PostgrestException(
+          message: 'signed_report_immutable',
+          code: '42501',
+        ),
+      );
+
+      expect(message, contains('تقريرًا موقّعًا'));
+      expect(message, contains('لم تُحذف المهمة'));
+      expect(message, isNot(contains('صاحب المؤسسة')));
+    });
+
+    test('does not infer missing management role from an unrelated 42501', () {
+      final message = taskDeleteErrorMessage(
+        PostgrestException(
+          message: 'task_delete_policy_blocked',
+          code: '42501',
+        ),
+      );
+
+      expect(message, contains('task_delete_policy_blocked'));
+      expect(message, contains('42501'));
+      expect(message, isNot(contains('صاحب المؤسسة')));
+    });
+
     test('explains when the task is no longer available', () {
       final message = taskDeleteErrorMessage(
         PostgrestException(
@@ -59,6 +85,19 @@ void main() {
       expect(message, contains('صاحب المؤسسة'));
       expect(message, contains('المدير التنفيذي'));
       expect(message, isNot(contains('42501')));
+    });
+
+    test('does not label every 42501 as a missing management role', () {
+      final message = reportTemplateDeleteErrorMessage(
+        PostgrestException(
+          message: 'template_delete_policy_blocked',
+          code: '42501',
+        ),
+      );
+
+      expect(message, contains('template_delete_policy_blocked'));
+      expect(message, contains('42501'));
+      expect(message, isNot(contains('صاحب المؤسسة')));
     });
 
     test('includes the service reason and code for an unknown server error', () {
