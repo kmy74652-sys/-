@@ -33,12 +33,30 @@ class CachedTasks {
   }
 }
 
+class CachedTasksPage {
+  const CachedTasksPage({
+    required this.tasks,
+    required this.savedAt,
+    required this.totalCount,
+    required this.offset,
+    required this.limit,
+  });
+
+  final List<Map<String, dynamic>> tasks;
+  final DateTime savedAt;
+  final int totalCount;
+  final int offset;
+  final int limit;
+
+  bool get hasMore => offset + tasks.length < totalCount;
+}
+
 /// Local, per-account task cache.
 ///
 /// Tasks are stored as individual SQLite rows so the cache is not one growing
 /// SharedPreferences string. The current screen still requests a complete
-/// snapshot; paged reads can be introduced separately without changing the
-/// server or the offline fallback contract.
+/// snapshot; SQLite pages and differential snapshot updates are exposed locally
+/// without changing the server or the offline fallback contract.
 class TaskCache {
   TaskCache._();
 
@@ -87,21 +105,46 @@ class TaskCache {
   ) async {
     final db = await _database();
     await db.transaction((txn) async {
-      await txn.delete(_tasksTable, where: 'user_id = ?', whereArgs: [uid]);
+      final existingRows = await txn.query(
+        _tasksTable,
+        columns: ['task_id', 'position', 'payload'],
+        where: 'user_id = ?',
+        whereArgs: [uid],
+      );
+      final existingById = {
+        for (final row in existingRows) '${row['task_id']}': row,
+      };
+      final incomingIds = <String>{};
       final batch = txn.batch();
       for (var index = 0; index < cached.tasks.length; index++) {
         final task = cached.tasks[index];
         final taskId = '${task['id'] ?? ''}'.trim();
         if (taskId.isEmpty) continue;
+        incomingIds.add(taskId);
+        final payload = jsonEncode(task);
+        final existing = existingById[taskId];
+        if (existing != null &&
+            existing['payload'] == payload &&
+            existing['position'] == index) {
+          continue;
+        }
         batch.insert(
           _tasksTable,
           {
             'user_id': uid,
             'task_id': taskId,
             'position': index,
-            'payload': jsonEncode(task),
+            'payload': payload,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final taskId in existingById.keys) {
+        if (incomingIds.contains(taskId)) continue;
+        batch.delete(
+          _tasksTable,
+          where: 'user_id = ? AND task_id = ?',
+          whereArgs: [uid, taskId],
         );
       }
       await batch.commit(noResult: true);
@@ -153,6 +196,223 @@ class TaskCache {
         // Cache failures must not turn a successful server refresh into an
         // apparent task-load failure. The next online load can repopulate it.
       }
+    }
+  }
+
+  static Future<void> _migrateLegacyBeforeMutation(String uid) async {
+    final legacy = await _readLegacy(uid);
+    if (legacy == null) return;
+    final db = await _database();
+    final state = await db.query(
+      _stateTable,
+      columns: ['saved_at'],
+      where: 'user_id = ?',
+      whereArgs: [uid],
+      limit: 1,
+    );
+    final savedAt = state.isEmpty
+        ? null
+        : DateTime.tryParse('${state.first['saved_at'] ?? ''}');
+    if (state.isEmpty || savedAt == null || legacy.savedAt.isAfter(savedAt)) {
+      await _saveToDatabase(uid, legacy);
+    }
+    await _removeLegacy(uid);
+  }
+
+  static Future<void> upsertTasks(
+    String uid,
+    List<Map<String, dynamic>> tasks,
+  }) async {
+    if (tasks.isEmpty) return;
+    await _migrateLegacyBeforeMutation(uid);
+    final uniqueTasks = <String, Map<String, dynamic>>{};
+    for (final task in tasks) {
+      final taskId = '${task['id'] ?? ''}'.trim();
+      if (taskId.isNotEmpty) uniqueTasks[taskId] = task;
+    }
+    if (uniqueTasks.isEmpty) return;
+    final db = await _database();
+    await db.transaction((txn) async {
+      final positionResult = await txn.rawQuery(
+        'SELECT COALESCE(MAX(position), -1) AS max_position '
+        'FROM $_tasksTable WHERE user_id = ?',
+        [uid],
+      );
+      var nextPosition =
+          (positionResult.first['max_position'] as int? ?? -1) + 1;
+      final batch = txn.batch();
+      for (final entry in uniqueTasks.entries) {
+        final existing = await txn.query(
+          _tasksTable,
+          columns: ['position'],
+          where: 'user_id = ? AND task_id = ?',
+          whereArgs: [uid, entry.key],
+          limit: 1,
+        );
+        final position = existing.isEmpty
+            ? nextPosition++
+            : (existing.first['position'] as int? ?? nextPosition++);
+        batch.insert(
+          _tasksTable,
+          {
+            'user_id': uid,
+            'task_id': entry.key,
+            'position': position,
+            'payload': jsonEncode(entry.value),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+      await txn.insert(
+        _stateTable,
+        {
+          'user_id': uid,
+          'saved_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+    await _removeLegacy(uid);
+  }
+
+  static Future<void> deleteTasks(String uid, Iterable<String> taskIds) async {
+    final ids = taskIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet();
+    if (ids.isEmpty) return;
+    await _migrateLegacyBeforeMutation(uid);
+    final db = await _database();
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final taskId in ids) {
+        batch.delete(
+          _tasksTable,
+          where: 'user_id = ? AND task_id = ?',
+          whereArgs: [uid, taskId],
+        );
+      }
+      await batch.commit(noResult: true);
+      await txn.insert(
+        _stateTable,
+        {
+          'user_id': uid,
+          'saved_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+    await _removeLegacy(uid);
+  }
+
+  static CachedTasksPage _pageFromSnapshot(
+    CachedTasks snapshot, {
+    required int offset,
+    required int limit,
+  }) {
+    final start = offset.clamp(0, snapshot.tasks.length).toInt();
+    final end = (start + limit).clamp(start, snapshot.tasks.length).toInt();
+    return CachedTasksPage(
+      tasks: snapshot.tasks.sublist(start, end),
+      savedAt: snapshot.savedAt,
+      totalCount: snapshot.tasks.length,
+      offset: start,
+      limit: limit,
+    );
+  }
+
+  static Future<CachedTasksPage?> loadPage(
+    String uid, {
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final safeOffset = offset < 0 ? 0 : offset;
+    final safeLimit = limit.clamp(1, 1000).toInt();
+    try {
+      final db = await _database();
+      final legacy = await _readLegacy(uid);
+      final state = await db.query(
+        _stateTable,
+        columns: ['saved_at'],
+        where: 'user_id = ?',
+        whereArgs: [uid],
+        limit: 1,
+      );
+      if (state.isNotEmpty) {
+        final savedAt = DateTime.tryParse('${state.first['saved_at'] ?? ''}');
+        if (legacy != null &&
+            (savedAt == null || legacy.savedAt.isAfter(savedAt))) {
+          try {
+            await _saveToDatabase(uid, legacy);
+            await _removeLegacy(uid);
+          } catch (_) {
+            // Keep the legacy snapshot available until SQLite accepts it.
+          }
+          return _pageFromSnapshot(
+            legacy,
+            offset: safeOffset,
+            limit: safeLimit,
+          );
+        }
+        if (savedAt == null) {
+          return legacy == null
+              ? null
+              : _pageFromSnapshot(
+                  legacy,
+                  offset: safeOffset,
+                  limit: safeLimit,
+                );
+        }
+        final rows = await db.query(
+          _tasksTable,
+          columns: ['payload'],
+          where: 'user_id = ?',
+          whereArgs: [uid],
+          orderBy: 'position ASC',
+          limit: safeLimit,
+          offset: safeOffset,
+        );
+        final countResult = await db.rawQuery(
+          'SELECT COUNT(*) AS total_count FROM $_tasksTable WHERE user_id = ?',
+          [uid],
+        );
+        final totalCount = countResult.first['total_count'] as int? ?? 0;
+        final tasks = <Map<String, dynamic>>[];
+        for (final row in rows) {
+          try {
+            final value = jsonDecode('${row['payload'] ?? ''}');
+            if (value is Map) tasks.add(Map<String, dynamic>.from(value));
+          } catch (_) {
+            // Skip corrupt individual rows as the full-cache reader does.
+          }
+        }
+        return CachedTasksPage(
+          tasks: tasks,
+          savedAt: savedAt.toUtc(),
+          totalCount: totalCount,
+          offset: safeOffset,
+          limit: safeLimit,
+        );
+      }
+      if (legacy == null) return null;
+      try {
+        await _saveToDatabase(uid, legacy);
+        await _removeLegacy(uid);
+      } catch (_) {
+        // Do not discard the old copy before SQLite accepts the migration.
+      }
+      return _pageFromSnapshot(
+        legacy,
+        offset: safeOffset,
+        limit: safeLimit,
+      );
+    } catch (_) {
+      final legacy = await _readLegacy(uid);
+      return legacy == null
+          ? null
+          : _pageFromSnapshot(
+              legacy,
+              offset: safeOffset,
+              limit: safeLimit,
+            );
     }
   }
 
