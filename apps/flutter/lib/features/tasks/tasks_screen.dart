@@ -68,6 +68,19 @@ class _TasksScreenState extends State<TasksScreen>
   List<Map<String, dynamic>> _tasks = [];
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   bool _showingCachedTasks = false;
+  static const int _taskPageSize = 100;
+  bool _serverHasMoreTasks = false;
+  bool _cacheHasMoreTasks = false;
+  bool _cacheComplete = false;
+  bool _loadingTaskPage = false;
+  int _nextTaskOffset = 0;
+  int _nextCacheTaskOffset = 0;
+  int _loadGeneration = 0;
+  int _accountGeneration = 0;
+  String? _accountId;
+  String? _taskPageError;
+  Future<bool>? _taskPageFuture;
+  StreamSubscription<AuthState>? _authSubscription;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
   String _statusFilter = 'all';
@@ -125,9 +138,43 @@ class _TasksScreenState extends State<TasksScreen>
     if (supportedStatuses.contains(widget.initialStatus)) {
       _statusFilter = widget.initialStatus!;
     }
+    _accountId = Supabase.instance.client.auth.currentUser?.id;
     WidgetsBinding.instance.addObserver(this);
     _load();
     _loadTaskEditIdentity();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+      final nextAccountId = state.session?.user.id;
+      if (nextAccountId == _accountId) return;
+      _accountId = nextAccountId;
+      _accountGeneration++;
+      _loadGeneration++;
+      if (!mounted) return;
+      setState(() {
+        _tasks = [];
+        _reportByTask.clear();
+        _employees = [];
+        _approvedCycles = [];
+        _organizationId = null;
+        _canEditOfficialTasks = false;
+        _canFilterEmployees = false;
+        _employeeFilter = 'all';
+        _loading = nextAccountId != null;
+        _error = null;
+        _showingCachedTasks = false;
+        _serverHasMoreTasks = false;
+        _cacheHasMoreTasks = false;
+        _cacheComplete = false;
+        _nextTaskOffset = 0;
+        _nextCacheTaskOffset = 0;
+        _loadingTaskPage = false;
+        _taskPageFuture = null;
+        _taskPageError = null;
+      });
+      if (nextAccountId != null) {
+        _load();
+        _loadTaskEditIdentity();
+      }
+    });
     _tasksChannel = Supabase.instance.client
         .channel('tasks-screen-${identityHashCode(this)}')
         .onPostgresChanges(
@@ -158,6 +205,7 @@ class _TasksScreenState extends State<TasksScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
+    _authSubscription?.cancel();
     if (_tasksChannel != null) {
       Supabase.instance.client.removeChannel(_tasksChannel!);
     }
@@ -171,78 +219,286 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Future<void> _load() async {
-    final uid = Supabase.instance.client.auth.currentUser?.id;
-    if (_tasks.isEmpty && uid != null) {
-      final cached = await TaskCache.load(uid);
-      if (cached != null && mounted && _tasks.isEmpty) {
-        setState(() {
-          _tasks = cached.tasks;
-          _showingCachedTasks = true;
-        });
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    final accountGeneration = _accountGeneration;
+    final generation = ++_loadGeneration;
+    bool isCurrent() =>
+        mounted &&
+        generation == _loadGeneration &&
+        accountGeneration == _accountGeneration &&
+        client.auth.currentUser?.id == uid;
+
+    setState(() {
+      _error = null;
+      _taskPageError = null;
+      _serverHasMoreTasks = false;
+      _nextTaskOffset = 0;
+      _loadingTaskPage = false;
+      _taskPageFuture = null;
+      if (_tasks.isEmpty) _loading = true;
+    });
+
+    if (uid != null && _tasks.isEmpty) {
+      try {
+        final cached = await TaskCache.loadPage(
+          uid,
+          offset: 0,
+          limit: _taskPageSize,
+        );
+        if (!isCurrent()) return;
+        if (cached != null) {
+          setState(() {
+            _tasks = _deduplicateVisibleTasks(
+              cached.tasks
+                  .where((task) => !_isStandaloneReportTask(task))
+                  .toList(),
+            );
+            _showingCachedTasks = true;
+            _cacheHasMoreTasks = cached.hasMore;
+            _cacheComplete = cached.isComplete;
+            _nextCacheTaskOffset = cached.offset + cached.tasks.length;
+            _loading = false;
+          });
+        }
+      } catch (_) {
+        // Continue with the server if the local database is unavailable.
       }
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+
     try {
-      final client = Supabase.instance.client;
-      final rows = <Map<String, dynamic>>[];
-      for (var offset = 0; ; offset += 500) {
-            final page = await client
-            .from('tasks')
-            .select(
-              'id,organization_id,branch_id,template_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,report_flow,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
-            )
-            .isFilter('deleted_at', null)
-            .order('due_at')
-            .range(offset, offset + 499);
-        rows.addAll(List<Map<String, dynamic>>.from(page));
-        if (page.length < 500) break;
-      }
-        // التقارير القديمة التي أُنشئت قبل فصل مصمم التقارير كانت تُحفظ
-        // كسجلات داخل tasks. لا نعرضها كمهمات، مع إبقاء السجلات في القاعدة
-        // حتى لا نفقد التاريخ أو التقارير المرتبطة بها.
-        final visibleRows = rows.where((task) => !_isStandaloneReportTask(task)).toList();
+      final rawPage = await client
+          .from('tasks')
+          .select(
+            'id,organization_id,branch_id,template_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,report_flow,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
+          )
+          .isFilter('deleted_at', null)
+          .order('due_at')
+          .order('id')
+          .range(0, _taskPageSize - 1);
+      if (!isCurrent()) return;
+      final rows = List<Map<String, dynamic>>.from(rawPage);
+      final visibleRows = rows
+          .where((task) => !_isStandaloneReportTask(task))
+          .toList();
+      final reports = await _reportsForTaskRows(client, rows);
+      if (!isCurrent()) return;
+
+      setState(() {
         _tasks = _deduplicateVisibleTasks(visibleRows);
-        _reportByTask.clear();
-        if (rows.isNotEmpty) {
-          final ids = rows.map((row) => '${row['id']}').toList();
-          for (var reportOffset = 0; ; reportOffset += 500) {
-            final reports = await client
-                .from('task_reports')
-                .select('id,task_id,status,submitted_at,reviewed_at,review_note')
-                .inFilter('task_id', ids)
-                .order('submitted_at', ascending: false)
-                .range(reportOffset, reportOffset + 499);
-            for (final report in (reports as List).whereType<Map>()) {
-              final taskId = '${report['task_id'] ?? ''}';
-              if (taskId.isNotEmpty && !_reportByTask.containsKey(taskId)) {
-                _reportByTask[taskId] = Map<String, dynamic>.from(report);
-              }
-            }
-            if (reports.length < 500) break;
-          }
-        }
-      _showingCachedTasks = false;
+        _reportByTask
+          ..clear()
+          ..addAll(reports);
+        _showingCachedTasks = false;
+        _serverHasMoreTasks = rows.length == _taskPageSize;
+        _nextTaskOffset = rows.length;
+        _cacheHasMoreTasks = false;
+        _cacheComplete = !_serverHasMoreTasks;
+        _taskPageError = null;
+        _loading = false;
+      });
+
       if (uid != null) {
-        await TaskCache.save(uid, rows);
+        await TaskCache.upsertTasks(
+          uid,
+          rows,
+          positionOffset: 0,
+          markIncomplete: _serverHasMoreTasks,
+          markComplete: !_serverHasMoreTasks,
+        );
+        if (!_serverHasMoreTasks) await TaskCache.save(uid, rows);
+        if (!isCurrent()) return;
         await OfflineQueue.flush();
         _pendingCount = await OfflineQueue.pendingCount();
         _failedCount = await OfflineQueue.failedCount();
       }
-    } catch (error) {
-      final uid = Supabase.instance.client.auth.currentUser?.id;
-      final cached = uid == null ? null : await TaskCache.load(uid);
-      if (cached != null) {
-        _tasks = cached.tasks;
-        _showingCachedTasks = true;
-        _error = null;
-      } else {
-        _error = 'تعذر تحميل المهام. تحقق من الاتصال وصلاحيات حسابك.';
+      if (_requiresCompleteTaskSet) await _ensureAllTaskPages();
+    } catch (_) {
+      if (!isCurrent()) return;
+      if (_tasks.isEmpty) {
+        final cached = uid == null
+            ? null
+            : await TaskCache.loadPage(
+                uid,
+                offset: 0,
+                limit: _taskPageSize,
+              );
+        if (!isCurrent()) return;
+        if (cached != null) {
+          setState(() {
+            _tasks = _deduplicateVisibleTasks(
+              cached.tasks
+                  .where((task) => !_isStandaloneReportTask(task))
+                  .toList(),
+            );
+            _showingCachedTasks = true;
+            _cacheHasMoreTasks = cached.hasMore;
+            _cacheComplete = cached.isComplete;
+            _nextCacheTaskOffset = cached.offset + cached.tasks.length;
+          });
+        } else {
+          _error = 'تعذر تحميل المهام. تحقق من الاتصال وصلاحيات حسابك.';
+        }
+      }
+      if (_showingCachedTasks && !_cacheComplete) {
+        _taskPageError =
+            'النسخة المحلية غير مكتملة؛ اتصل بالإنترنت لإكمال تحميل المهام قبل اعتماد نتائج الفلترة.';
+      } else if (_requiresCompleteTaskSet) {
+        _taskPageError =
+            'تعذر تحديث سجل المهام كاملًا؛ قد لا تشمل النتائج المعروضة كل السجلات.';
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (isCurrent()) setState(() => _loading = false);
+    }
+  }
+
+  bool get _hasMoreTaskPages =>
+      _showingCachedTasks ? _cacheHasMoreTasks : _serverHasMoreTasks;
+
+  bool get _requiresCompleteTaskSet =>
+      _view != 'tasks' ||
+      _search.trim().isNotEmpty ||
+      _statusFilter != 'all' ||
+      _priorityFilter != 'all' ||
+      _employeeFilter != 'all';
+
+  Future<Map<String, Map<String, dynamic>>> _reportsForTaskRows(
+    SupabaseClient client,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final ids = rows
+        .map((row) => '${row['id'] ?? ''}')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (ids.isEmpty) return {};
+    final reportsByTask = <String, Map<String, dynamic>>{};
+    for (var offset = 0; ; offset += 500) {
+      final reports = await client
+          .from('task_reports')
+          .select('id,task_id,status,submitted_at,reviewed_at,review_note')
+          .inFilter('task_id', ids)
+          .order('submitted_at', ascending: false)
+          .range(offset, offset + 499);
+      for (final report in (reports as List).whereType<Map>()) {
+        final taskId = '${report['task_id'] ?? ''}';
+        if (taskId.isNotEmpty && !reportsByTask.containsKey(taskId)) {
+          reportsByTask[taskId] = Map<String, dynamic>.from(report);
+        }
+      }
+      if (reports.length < 500) break;
+    }
+    return reportsByTask;
+  }
+
+  Future<bool> _ensureAllTaskPages() async {
+    while (mounted && _hasMoreTaskPages) {
+      final loaded = await _loadNextTaskPage();
+      if (!loaded) break;
+    }
+    final complete =
+        !_hasMoreTaskPages && (!_showingCachedTasks || _cacheComplete);
+    if (mounted) {
+      setState(() {
+        _taskPageError = complete
+            ? null
+            : _showingCachedTasks
+            ? 'النسخة المحلية لا تحتوي على كامل السجل؛ اتصل بالإنترنت لإكمال المزامنة قبل اعتماد نتائج الفلترة.'
+            : 'لم يكتمل تحميل كل الصفحات؛ أعد المحاولة قبل اعتماد النتائج.';
+      });
+    }
+    return complete;
+  }
+
+  Future<bool> _loadNextTaskPage() {
+    final active = _taskPageFuture;
+    if (active != null) return active;
+    final future = _loadNextTaskPageImpl();
+    _taskPageFuture = future;
+    return future.whenComplete(() {
+      if (identical(_taskPageFuture, future)) _taskPageFuture = null;
+    });
+  }
+
+  Future<bool> _loadNextTaskPageImpl() async {
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    final accountGeneration = _accountGeneration;
+    final generation = _loadGeneration;
+    bool isCurrent() =>
+        mounted &&
+        generation == _loadGeneration &&
+        accountGeneration == _accountGeneration &&
+        client.auth.currentUser?.id == uid;
+
+    if (uid == null || !_hasMoreTaskPages) return false;
+    final fromCache = _showingCachedTasks;
+    final offset = fromCache ? _nextCacheTaskOffset : _nextTaskOffset;
+    setState(() {
+      _loadingTaskPage = true;
+      _taskPageError = null;
+    });
+    try {
+      if (fromCache) {
+        final page = await TaskCache.loadPage(
+          uid,
+          offset: offset,
+          limit: _taskPageSize,
+        );
+        if (!isCurrent() || page == null) return false;
+        final visibleRows = page.tasks
+            .where((task) => !_isStandaloneReportTask(task))
+            .toList();
+        setState(() {
+          _tasks = _deduplicateVisibleTasks([..._tasks, ...visibleRows]);
+          _nextCacheTaskOffset = page.offset + page.tasks.length;
+          _cacheHasMoreTasks = page.hasMore;
+          _cacheComplete = page.isComplete;
+        });
+        return page.tasks.isNotEmpty || page.hasMore;
+      }
+
+      final rawPage = await client
+          .from('tasks')
+          .select(
+            'id,organization_id,branch_id,template_id,title,description,due_at,priority,status,report_required,report_form_snapshot_id,report_flow,assigned_to,assigned_at,received_at,opened_at,created_at,updated_at',
+          )
+          .isFilter('deleted_at', null)
+          .order('due_at')
+          .order('id')
+          .range(offset, offset + _taskPageSize - 1);
+      if (!isCurrent()) return false;
+      final rows = List<Map<String, dynamic>>.from(rawPage);
+      final visibleRows = rows
+          .where((task) => !_isStandaloneReportTask(task))
+          .toList();
+      final reports = await _reportsForTaskRows(client, rows);
+      if (!isCurrent()) return false;
+
+      final cachePosition = offset;
+      setState(() {
+        _tasks = _deduplicateVisibleTasks([..._tasks, ...visibleRows]);
+        _reportByTask.addAll(reports);
+        _nextTaskOffset = offset + rows.length;
+        _serverHasMoreTasks = rows.length == _taskPageSize;
+      });
+      await TaskCache.upsertTasks(
+        uid,
+        rows,
+        positionOffset: cachePosition,
+        markIncomplete: _serverHasMoreTasks,
+        markComplete: !_serverHasMoreTasks,
+      );
+      if (!isCurrent()) return false;
+      return rows.isNotEmpty || _serverHasMoreTasks;
+    } catch (_) {
+      if (isCurrent()) {
+        setState(() {
+          _taskPageError = 'تعذر تحميل الصفحة التالية. أعد المحاولة.';
+        });
+      }
+      return false;
+    } finally {
+      if (isCurrent()) setState(() => _loadingTaskPage = false);
     }
   }
 
@@ -288,8 +544,11 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   Future<void> _loadTaskEditIdentity() async {
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    final accountGeneration = _accountGeneration;
     try {
-      final raw = await Supabase.instance.client.rpc('mobile_my_profile');
+      final raw = await client.rpc('mobile_my_profile');
       final root = raw is Map
           ? Map<String, dynamic>.from(raw)
           : <String, dynamic>{};
@@ -328,7 +587,9 @@ class _TasksScreenState extends State<TasksScreen>
               .toList();
         } catch (_) {}
       }
-      if (!mounted) return;
+      if (!mounted ||
+          accountGeneration != _accountGeneration ||
+          client.auth.currentUser?.id != uid) return;
       setState(() {
         _organizationId = organization;
         _canEditOfficialTasks =
@@ -366,6 +627,7 @@ class _TasksScreenState extends State<TasksScreen>
       if (view == 'approved_cycles') _statusFilter = 'all';
     });
     if (loadCycles && view == 'approved_cycles') _loadApprovedCycles();
+    if (view != 'tasks') unawaited(_ensureAllTaskPages());
   }
 
   void _swipeSections(DragEndDetails details) {
@@ -511,6 +773,7 @@ class _TasksScreenState extends State<TasksScreen>
       _priorityFilter = 'all';
       _employeeFilter = 'all';
     });
+    if (_view != 'tasks') unawaited(_ensureAllTaskPages());
   }
 
   Future<void> _pickEmployee() async {
@@ -578,6 +841,7 @@ class _TasksScreenState extends State<TasksScreen>
     searchController.dispose();
     if (selected != null && mounted) {
       setState(() => _employeeFilter = selected);
+      if (_requiresCompleteTaskSet) unawaited(_ensureAllTaskPages());
     }
   }
 
@@ -627,6 +891,7 @@ class _TasksScreenState extends State<TasksScreen>
       _search = value;
       _searchController.value = TextEditingValue(text: value);
     });
+    if (_requiresCompleteTaskSet) unawaited(_ensureAllTaskPages());
   }
 
   Widget _chip(
@@ -639,7 +904,10 @@ class _TasksScreenState extends State<TasksScreen>
     child: ChoiceChip(
       label: Text(label, style: const TextStyle(fontSize: 12)),
       selected: value == selected,
-      onSelected: (_) => setState(() => onSelected(value)),
+      onSelected: (_) {
+        setState(() => onSelected(value));
+        if (_requiresCompleteTaskSet) unawaited(_ensureAllTaskPages());
+      },
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       labelPadding: const EdgeInsets.symmetric(horizontal: 3),
@@ -953,6 +1221,53 @@ class _TasksScreenState extends State<TasksScreen>
                       _taskLedger(visibleTasks)
                     else if (visibleTasks.isNotEmpty)
                       _officialTableCard(visibleTasks),
+                    if (_view != 'approved_cycles' && _hasMoreTaskPages)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: OutlinedButton.icon(
+                          onPressed: _loadingTaskPage
+                              ? null
+                              : () async {
+                                  await _loadNextTaskPage();
+                                  if (_requiresCompleteTaskSet) {
+                                    await _ensureAllTaskPages();
+                                  }
+                                },
+                          icon: _loadingTaskPage
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.expand_more),
+                          label: Text(
+                            _loadingTaskPage
+                                ? 'جارٍ تحميل الصفحة…'
+                                : 'تحميل المزيد من المهام',
+                          ),
+                        ),
+                      ),
+                    if (_taskPageError != null)
+                      Card(
+                        color: Colors.orange.shade50,
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.info_outline),
+                          title: Text(
+                            _taskPageError!,
+                            textAlign: TextAlign.right,
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'إعادة المحاولة',
+                            onPressed: _loadingTaskPage
+                                ? null
+                                : () => _load(),
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        ),
+                      ),
                     if (_view != 'approved_cycles' && _tasks.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: 72),
