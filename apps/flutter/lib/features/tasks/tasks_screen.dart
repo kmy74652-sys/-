@@ -803,7 +803,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       _canFilterEmployees && (_employeeFilter.isEmpty || _employeeFilter == 'all');
 
   String _displayQueryKey(String listKey) =>
-      '$listKey|${_search.trim().toLowerCase()}|$_statusFilter|$_priorityFilter|$_employeeFilter|$_employeeStartDate|$_employeeEndDate';
+      '$listKey|${_search.trim().toLowerCase()}|$_statusFilter|$_priorityFilter|$_employeeFilter|$_employeeReportStartDate|$_employeeReportEndDate';
 
   Widget _showMoreButton(TaskDisplayWindow window, String queryKey, int total) {
     final shown = window.visibleCount(queryKey, total);
@@ -820,17 +820,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _employeeMatches(String employeeId) {
     if (!_canFilterEmployees) return true;
     return !_employeeSelectionRequired && employeeId == _employeeFilter;
-  }
-
-  int get _employeeTaskCount {
-    if (_employeeSelectionRequired) return 0;
-    return _tasks
-        .where(
-          (task) =>
-              !_isUnifiedGroupReportTask(task) &&
-              _employeeMatches('${task['assigned_to'] ?? ''}'),
-        )
-        .length;
   }
 
   Future<void> _selectEmployeeReportDate({required bool isStartDate}) async {
