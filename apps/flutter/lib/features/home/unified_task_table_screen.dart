@@ -40,6 +40,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   List<UnifiedReportOption> _reports = const [];
   List<Map<String, dynamic>> _existingUnifiedTasks = const [];
   List<Map<String, dynamic>> _selectedEmployeeTasks = const [];
+  Map<String, Map<String, dynamic>> _reportSnapshotsById = const {};
   Map<String, dynamic>? _approvedCycle;
   Map<String, dynamic>? _editingTask;
   final Set<String> _successfulDispatches = <String>{};
@@ -100,6 +101,48 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
             'p_offset': 0,
           }),
       ]).timeout(const Duration(seconds: 20));
+      final unifiedTasks = _deduplicateUnifiedTasks(
+        (baseResults[2] as List)
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .where(_isUnifiedTask)
+            .toList(),
+      );
+      final snapshotSourceTasks =
+          widget.employeeUserId == null || widget.employeeUserId!.trim().isEmpty
+              ? const <Map<String, dynamic>>[]
+              : unifiedTasks
+                  .where((task) =>
+                      _text(task['assigned_to']) == widget.employeeUserId)
+                  .toList();
+      final snapshotIds = snapshotSourceTasks
+          .map((task) => _text(task['report_form_snapshot_id']).trim())
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+      final reportSnapshotsById = <String, Map<String, dynamic>>{};
+      for (var offset = 0; offset < snapshotIds.length; offset += 100) {
+        final batch = snapshotIds.skip(offset).take(100).toList();
+        List<dynamic> snapshots;
+        try {
+          snapshots = await _db
+              .from('task_report_form_snapshots')
+              .select('id,template_id,version_id,schema')
+              .inFilter('id', batch)
+              .limit(batch.length)
+              .timeout(const Duration(seconds: 20));
+        } catch (_) {
+          throw Exception('task_report_snapshot_read_failed');
+        }
+        for (final row in (snapshots as List).whereType<Map>()) {
+          final snapshot = Map<String, dynamic>.from(row);
+          final id = _text(snapshot['id']).trim();
+          if (id.isNotEmpty) reportSnapshotsById[id] = snapshot;
+        }
+      }
+      if (reportSnapshotsById.length != snapshotIds.length) {
+        throw Exception('task_report_snapshot_read_incomplete');
+      }
       List<dynamic> reportResults = const [];
       try {
         reportResults = await Future.wait<dynamic>([
@@ -226,13 +269,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 ))
             .where((branch) => branch.id.isNotEmpty && branch.name.isNotEmpty)
             .toList();
-        _existingUnifiedTasks = _deduplicateUnifiedTasks(
-          (baseResults[2] as List)
-              .whereType<Map>()
-              .map((row) => Map<String, dynamic>.from(row))
-              .where(_isUnifiedTask)
-              .toList(),
-        );
+        _existingUnifiedTasks = unifiedTasks;
+        _reportSnapshotsById = reportSnapshotsById;
         _selectedEmployeeTasks = widget.employeeUserId == null ||
                 widget.employeeUserId!.trim().isEmpty
             ? const []
@@ -247,8 +285,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error =
-            'تعذر تحميل بيانات الجدول الموحد. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.';
+        _error = e.toString().contains('task_report_snapshot_read')
+            ? 'تعذر استعادة نماذج تقارير المهام الحالية. لم يتم حفظ أي تغيير؛ تحقق من الاتصال والصلاحيات ثم أعد المحاولة.'
+            : 'تعذر تحميل بيانات الجدول الموحد. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.';
         _loading = false;
       });
     }
@@ -408,6 +447,15 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   UnifiedTaskTableDraft _draftFromExistingTask(Map<String, dynamic> task) {
     final description = _text(task['description']);
+    final snapshot =
+        _reportSnapshotsById[_text(task['report_form_snapshot_id']).trim()];
+    final reportTemplateId = _text(snapshot?['template_id']).trim();
+    final reportVersionId = _text(snapshot?['version_id']).trim();
+    final reportMode = task['report_required'] == false
+        ? 'none'
+        : reportTemplateId.isNotEmpty && reportVersionId.isNotEmpty
+            ? 'ready'
+            : 'auto';
     final rowMatch = RegExp(
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
       multiLine: true,
@@ -476,7 +524,13 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           .where((value) => value.isNotEmpty)
           .toList(),
       reportRequired: task['report_required'] != false,
-      reportSchemasByTask: const {},
+      reportSchemasByTask: restoreUnifiedTaskReportSchemas(
+        tasks: [task],
+        snapshotsById: _reportSnapshotsById,
+      ),
+      reportTemplateId: reportTemplateId.isEmpty ? null : reportTemplateId,
+      reportVersionId: reportVersionId.isEmpty ? null : reportVersionId,
+      reportMode: reportMode,
     );
   }
 
@@ -505,10 +559,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final source = [...tasks]
       ..sort((a, b) => completeness(b).compareTo(completeness(a)));
     final first = _draftFromExistingTask(source.first);
-    final rows = tasks
-        .map(_draftFromExistingTask)
-        .expand((draft) => draft.rows)
-        .toList();
+    final taskDrafts = tasks.map(_draftFromExistingTask).toList();
+    final rows = taskDrafts.expand((draft) => draft.rows).toList();
+    final reportSchemasByTask = <String, List<Map<String, dynamic>>>{};
+    for (final draft in taskDrafts) {
+      reportSchemasByTask.addAll(draft.reportSchemasByTask);
+    }
     return UnifiedTaskTableDraft(
       employee: first.employee,
       employeeUserId: first.employeeUserId,
@@ -529,9 +585,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       breakPeriod: first.breakPeriod,
       secondPeriod: first.secondPeriod,
       kpis: first.kpis,
-      reportSchemasByTask: const {},
+      reportSchemasByTask: reportSchemasByTask,
       reportTemplateId: first.reportTemplateId,
       reportVersionId: first.reportVersionId,
+      reportMode: first.reportMode,
       reportRequired: first.reportRequired,
       priority: first.priority,
     );

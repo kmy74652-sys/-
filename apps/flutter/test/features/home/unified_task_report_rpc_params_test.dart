@@ -72,4 +72,22 @@ void main() {
     expect(params['p_report_version_id'], isNull);
     expect(params.containsKey('p_report_schema'), isFalse);
   });
+
+  test('restores each saved manual schema only to its original task', () {
+    final schemasByTask = restoreUnifiedTaskReportSchemas(
+      tasks: [
+        {
+          'id': 'existing-task',
+          'report_form_snapshot_id': 'existing-snapshot',
+        },
+        {'id': 'new-task', 'report_form_snapshot_id': null},
+      ],
+      snapshotsById: {
+        'existing-snapshot': {'schema': schema},
+      },
+    );
+
+    expect(schemasByTask, {'task:existing-task': schema});
+    expect(schemasByTask.containsKey('task:new-task'), isFalse);
+  });
 }
