@@ -903,13 +903,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           Row(
             textDirection: TextDirection.rtl,
             children: [
-              const Expanded(
-                child: Text(
-                  'أنشئ قالبًا جديدًا أو عدّل قالبًا من مصمم التقارير',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ),
               IconButton(
                 tooltip: 'فتح مصمم التقارير',
                 onPressed: _openReportDesigner,
@@ -922,7 +915,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
                 : _reportMode,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'التقرير المستقل لكل مهمة', isDense: true),
+            decoration: const InputDecoration(labelText: 'عنوان التقرير', isDense: true),
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
@@ -930,7 +923,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
                     value: 'ready:${item.versionId}',
-                    child: Text('قالب مستقل لكل مهمة: ${item.title}', overflow: TextOverflow.ellipsis),
+                    child: Text(item.title, overflow: TextOverflow.ellipsis),
                   )),
             ],
             onChanged: (value) {
@@ -945,16 +938,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 setState(() { _reportMode = 'ready'; _reportVersionId = item.versionId; _reportTemplateId = item.templateId; });
               }
             },
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _reportMode == 'none'
-                ? 'لن يُطلب من الموظف تعبئة تقرير يومي لهذه المهمة.'
-                : _reportMode == 'ready'
-                    ? 'سيُنشأ نموذج مستقل لهذه المهمة، وتبقى كل إجابة مرتبطة بسجل المهمة نفسه.'
-                    : 'سيُنشئ النظام تقريرًا مناسبًا لطبيعة كل مهمة ويمكنك معاينته وتعديله قبل الإرسال.',
-            textAlign: TextAlign.right,
-            style: const TextStyle(color: Colors.black54),
           ),
           if (_reportMode == 'general') ...[
             const SizedBox(height: 10),
@@ -1032,8 +1015,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   Text(selected.title, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.navy)),
                   const SizedBox(height: 5),
                   Text('الإصدار ${selected.versionNumber} · ${selected.fieldCount} حقول · ${selected.requiredFieldCount} إلزامية', textAlign: TextAlign.right),
-                  const SizedBox(height: 5),
-                  const Text('يمكن اختبار القالب ومعاينته، ثم تعديله وإضافة حقول من مصمم التقارير.', textAlign: TextAlign.right, style: TextStyle(fontSize: 12)),
                   Wrap(
                     alignment: WrapAlignment.end,
                     textDirection: TextDirection.rtl,

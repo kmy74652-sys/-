@@ -111,7 +111,19 @@ def main() -> None:
     if re.search(r"DropdownMenuItem\(value:\s*'general'", table_editor):
         raise AssertionError("general report mode must not be selectable for new tasks")
     require(table_editor, r"draft\.reportMode == 'general'[\s\S]{0,180}'ready'[\s\S]{0,80}'auto'", "legacy general report mode normalizes to per-task mode")
-    require(table_editor, r"قالب مستقل لكل مهمة:", "individual designer template is clearly labeled per task")
+    require(table_editor, r"labelText: 'عنوان التقرير'", "task report selector is labeled by report title")
+    require(table_editor, r"child: Text\(item\.title, overflow: TextOverflow\.ellipsis\)", "designer template options show only the report title")
+    for obsolete_report_copy in (
+        "قالب مستقل لكل مهمة",
+        "أنشئ قالبًا جديدًا أو عدّل قالبًا",
+        "سيُنشأ نموذج مستقل لهذه المهمة",
+        "يمكن اختبار القالب ومعاينته، ثم تعديله وإضافة حقول",
+    ):
+        if obsolete_report_copy in table_editor:
+            raise AssertionError(
+                "task report selector still contains redundant copy: "
+                + obsolete_report_copy
+            )
     require(table_screen, r"'p_report_template_id': draft\.reportTemplateId", "selected designer template passed to each task")
     require(table_screen, r"report_form_snapshot_immutable[\s\S]{0,400}التقارير السابقة مرتبطة بمهامها", "immutable report keeps historical task linkage")
     require(table_screen, r"if \(!addingRows\)\s*\{\s*await _updateTaskReportConfiguration", "existing per-task report configuration is updated")
