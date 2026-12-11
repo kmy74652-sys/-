@@ -40,6 +40,7 @@ class CachedTasksPage {
     required this.totalCount,
     required this.offset,
     required this.limit,
+    this.isComplete = true,
   });
 
   final List<Map<String, dynamic>> tasks;
@@ -47,6 +48,7 @@ class CachedTasksPage {
   final int totalCount;
   final int offset;
   final int limit;
+  final bool isComplete;
 
   bool get hasMore => offset + tasks.length < totalCount;
 }
@@ -54,9 +56,8 @@ class CachedTasksPage {
 /// Local, per-account task cache.
 ///
 /// Tasks are stored as individual SQLite rows so the cache is not one growing
-/// SharedPreferences string. The current screen still requests a complete
-/// snapshot; SQLite pages and differential snapshot updates are exposed locally
-/// without changing the server or the offline fallback contract.
+/// SharedPreferences string. The task screen can read and update bounded pages;
+/// only a fully synchronized snapshot is marked complete.
 class TaskCache {
   TaskCache._();
 
@@ -74,7 +75,7 @@ class TaskCache {
     final directory = await getDatabasesPath();
     return openDatabase(
       p.join(directory, _databaseName),
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE $_tasksTable (
@@ -88,13 +89,22 @@ class TaskCache {
         await db.execute('''
           CREATE TABLE $_stateTable (
             user_id TEXT NOT NULL PRIMARY KEY,
-            saved_at TEXT NOT NULL
+            saved_at TEXT NOT NULL,
+            is_complete INTEGER NOT NULL DEFAULT 1
           )
         ''');
         await db.execute(
           'CREATE INDEX cached_tasks_user_position_idx '
           'ON $_tasksTable(user_id, position)',
         );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE $_stateTable ADD COLUMN '
+            'is_complete INTEGER NOT NULL DEFAULT 1',
+          );
+        }
       },
     );
   }
@@ -153,6 +163,7 @@ class TaskCache {
         {
           'user_id': uid,
           'saved_at': cached.savedAt.toUtc().toIso8601String(),
+          'is_complete': 1,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -221,18 +232,33 @@ class TaskCache {
 
   static Future<void> upsertTasks(
     String uid,
-    List<Map<String, dynamic>> tasks,
+    List<Map<String, dynamic>> tasks, {
+      int? positionOffset,
+      bool markIncomplete = false,
+      bool markComplete = false,
+    }
   ) async {
-    if (tasks.isEmpty) return;
+    if (tasks.isEmpty && !markComplete) return;
     await _migrateLegacyBeforeMutation(uid);
     final uniqueTasks = <String, Map<String, dynamic>>{};
     for (final task in tasks) {
       final taskId = '${task['id'] ?? ''}'.trim();
       if (taskId.isNotEmpty) uniqueTasks[taskId] = task;
     }
-    if (uniqueTasks.isEmpty) return;
+    if (uniqueTasks.isEmpty && !markComplete) return;
     final db = await _database();
     await db.transaction((txn) async {
+      final cacheState = await txn.query(
+        _stateTable,
+        columns: ['is_complete'],
+        where: 'user_id = ?',
+        whereArgs: [uid],
+        limit: 1,
+      );
+      final isComplete = markComplete ||
+          (!markIncomplete &&
+              cacheState.isNotEmpty &&
+              int.tryParse('${cacheState.first['is_complete'] ?? 0}') == 1);
       final positionResult = await txn.rawQuery(
         'SELECT COALESCE(MAX(position), -1) AS max_position '
         'FROM $_tasksTable WHERE user_id = ?',
@@ -241,6 +267,7 @@ class TaskCache {
       var nextPosition =
           (positionResult.first['max_position'] as int? ?? -1) + 1;
       final batch = txn.batch();
+      var pageIndex = 0;
       for (final entry in uniqueTasks.entries) {
         final existing = await txn.query(
           _tasksTable,
@@ -249,9 +276,12 @@ class TaskCache {
           whereArgs: [uid, entry.key],
           limit: 1,
         );
-        final position = existing.isEmpty
-            ? nextPosition++
-            : (existing.first['position'] as int? ?? nextPosition++);
+        final position = positionOffset == null
+            ? existing.isEmpty
+                  ? nextPosition++
+                  : (existing.first['position'] as int? ?? nextPosition++)
+            : positionOffset + pageIndex;
+        pageIndex++;
         batch.insert(
           _tasksTable,
           {
@@ -263,12 +293,13 @@ class TaskCache {
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
-      await batch.commit(noResult: true);
+      if (uniqueTasks.isNotEmpty) await batch.commit(noResult: true);
       await txn.insert(
         _stateTable,
         {
           'user_id': uid,
           'saved_at': DateTime.now().toUtc().toIso8601String(),
+          'is_complete': isComplete ? 1 : 0,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -282,6 +313,15 @@ class TaskCache {
     await _migrateLegacyBeforeMutation(uid);
     final db = await _database();
     await db.transaction((txn) async {
+      final cacheState = await txn.query(
+        _stateTable,
+        columns: ['is_complete'],
+        where: 'user_id = ?',
+        whereArgs: [uid],
+        limit: 1,
+      );
+      final isComplete = cacheState.isNotEmpty &&
+          int.tryParse('${cacheState.first['is_complete'] ?? 0}') == 1;
       final batch = txn.batch();
       for (final taskId in ids) {
         batch.delete(
@@ -296,6 +336,7 @@ class TaskCache {
         {
           'user_id': uid,
           'saved_at': DateTime.now().toUtc().toIso8601String(),
+          'is_complete': isComplete ? 1 : 0,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -331,7 +372,7 @@ class TaskCache {
       final legacy = await _readLegacy(uid);
       final state = await db.query(
         _stateTable,
-        columns: ['saved_at'],
+        columns: ['saved_at', 'is_complete'],
         where: 'user_id = ?',
         whereArgs: [uid],
         limit: 1,
@@ -390,6 +431,7 @@ class TaskCache {
           totalCount: totalCount,
           offset: safeOffset,
           limit: safeLimit,
+          isComplete: int.tryParse('${state.first['is_complete'] ?? 1}') == 1,
         );
       }
       if (legacy == null) return null;

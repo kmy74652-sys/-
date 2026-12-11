@@ -104,6 +104,30 @@ void main() {
     expect(secondPage?.hasMore, isTrue);
   });
 
+  test('tracks when cached task pages do not represent a complete snapshot', () async {
+    final uid = 'completion-cache-${DateTime.now().microsecondsSinceEpoch}';
+    await TaskCache.save(uid, [
+      {'id': 'task-a', 'title': 'A'},
+      {'id': 'task-b', 'title': 'B'},
+    ]);
+
+    await TaskCache.upsertTasks(
+      uid,
+      [
+        {'id': 'task-a', 'title': 'A refreshed'},
+      ],
+      positionOffset: 0,
+      markIncomplete: true,
+    );
+    expect((await TaskCache.loadPage(uid))?.isComplete, isFalse);
+
+    await TaskCache.save(uid, [
+      {'id': 'task-a', 'title': 'A refreshed'},
+      {'id': 'task-b', 'title': 'B'},
+    ]);
+    expect((await TaskCache.loadPage(uid))?.isComplete, isTrue);
+  });
+
   test('reconciles a full snapshot without retaining removed cached rows', () async {
     final uid = 'snapshot-cache-${DateTime.now().microsecondsSinceEpoch}';
     await TaskCache.save(uid, [
@@ -151,6 +175,58 @@ void main() {
     expect(firstCache?.tasks.map((task) => task['id']), ['task-b', 'task-d']);
     expect(firstCache?.tasks.first['title'], 'B updated');
     expect(secondCache?.tasks.map((task) => task['id']), ['task-c']);
+  });
+
+  test('upserts a server page at its local offset without dropping other rows', () async {
+    final uid = 'paged-upsert-${DateTime.now().microsecondsSinceEpoch}';
+    await TaskCache.save(uid, [
+      for (var index = 0; index < 4; index++)
+        {'id': 'task-$index', 'title': 'Old $index'},
+    ]);
+
+    await TaskCache.upsertTasks(
+      uid,
+      [
+        {'id': 'task-2', 'title': 'Updated 2'},
+        {'id': 'task-3', 'title': 'Updated 3'},
+      ],
+      positionOffset: 2,
+    );
+
+    final page = await TaskCache.loadPage(uid, limit: 10);
+    expect(page?.tasks.map((task) => task['id']), [
+      'task-0',
+      'task-1',
+      'task-2',
+      'task-3',
+    ]);
+    expect(page?.tasks[2]['title'], 'Updated 2');
+  });
+
+  test('marks a cache complete after an empty final server page', () async {
+    final uid = 'empty-final-page-${DateTime.now().microsecondsSinceEpoch}';
+    await TaskCache.save(uid, [
+      {'id': 'task-a', 'title': 'A'},
+    ]);
+    await TaskCache.upsertTasks(
+      uid,
+      [
+        {'id': 'task-a', 'title': 'A'},
+      ],
+      positionOffset: 0,
+      markIncomplete: true,
+    );
+    expect((await TaskCache.loadPage(uid))?.isComplete, isFalse);
+    await TaskCache.upsertTasks(
+      uid,
+      [],
+      positionOffset: 1,
+      markComplete: true,
+    );
+
+    final page = await TaskCache.loadPage(uid);
+    expect(page?.isComplete, isTrue);
+    expect(page?.tasks.map((task) => task['id']), ['task-a']);
   });
 
   test('migrates the legacy snapshot before applying a partial SQLite update', () async {
