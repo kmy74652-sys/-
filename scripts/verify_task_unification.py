@@ -97,8 +97,11 @@ def main() -> None:
             + ", ".join(missing_update_types)
         )
     require(automatic_report_migration, r"jsonb_array_length\(p_report_schema\) > 30", "automatic report RPC 30-field limit")
-    require(table_editor, r"الحقول \(\$\{schema\.length\}/30\)", "task report editor displays the 30-field limit")
     require(table_editor, r"schema\.length >= 30", "task report editor enforces the 30-field limit")
+    require(table_editor, r"maxHeight: MediaQuery\.sizeOf\(context\)\.height \* \.9", "task report editor dialog stays within the mobile viewport")
+    require(table_editor, r"backgroundColor: const Color\(0xffe9e9ee\)", "task report editor uses the reference light background")
+    if "title: const Text('معاينة وتعديل تقرير المهمة'" in table_editor:
+        raise AssertionError("task report editor must not show the removed dialog title")
     require(table_editor, r"validateTaskReportSchemaForStorage", "task report editor validates fields before saving")
     require(table_editor, r"_manualSchemaFor\(UnifiedTaskRowData row\)[\s\S]{0,180}\?\?\s*const <Map<String, dynamic>>\[\]", "task report editor starts with an empty manual schema")
     require(table_editor, r"DropdownMenuItem\(value: 'auto', child: Text\('يدوي'\)\)", "report field mode is labeled manual")
