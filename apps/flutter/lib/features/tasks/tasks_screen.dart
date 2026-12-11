@@ -401,21 +401,22 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         limit: _taskPageSize,
       );
       if (!mounted || generation != _accountGeneration) return;
-      if (cachedPage != null) {
+      final page = cachedPage;
+      if (page != null) {
         setState(() {
           _tasks = _deduplicateVisibleTasks(
-            cachedPage.tasks
+            page.tasks
                 .where((task) => !_isStandaloneReportTask(task))
                 .toList(),
           );
-          _recordTaskReports(cachedPage.tasks, clear: true);
+          _recordTaskReports(page.tasks, clear: true);
           _showingCachedTasks = true;
           _hasLoadedOnce = true;
           _loading = false;
           _refreshing = true;
-          _cacheHasMoreTasks = cachedPage.hasMore;
-          _cacheComplete = cachedPage.isComplete;
-          _nextCacheTaskOffset = cachedPage.offset + cachedPage.tasks.length;
+          _cacheHasMoreTasks = page.hasMore;
+          _cacheComplete = page.isComplete;
+          _nextCacheTaskOffset = page.offset + page.tasks.length;
         });
       }
     }
