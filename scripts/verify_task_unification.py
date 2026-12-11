@@ -202,6 +202,16 @@ def main() -> None:
         raise AssertionError("report date cards must appear below the view tabs and above the toolbar")
     require(tasks_screen, r"get_visible_approved_employee_report_fields[\s\S]{0,250}employeeReportFormsFromApprovedBatch", "employee card loads one approved report-fields bundle")
     require(tasks_screen, r"_view == 'report_log'[\s\S]{0,1200}Icons\.print_outlined[\s\S]{0,400}Icons\.share_outlined", "print and share actions are in the report toolbar")
+    require(tasks_screen, r"bool get _employeeSelectionRequired[\s\S]{0,220}_employeeFilter\.isEmpty", "employee-scoped screens require an explicit employee selection")
+    require(tasks_screen, r"_employeeReportGroups\(\) \{\s*if \(_employeeSelectionRequired\)", "report history is hidden until an employee is selected")
+    if "كل الموظفين" in tasks_screen:
+        raise AssertionError("task screen must not offer or label an all-employees filter")
+    if "tooltip: 'إعادة تعيين الفلاتر'" in tasks_screen or "tooltip: 'تحديث المهام'" in tasks_screen:
+        raise AssertionError("task-screen refresh and reset-filter toolbar actions must be removed")
+    if "_resetFilters" in tasks_screen or "عرض جميع المهام" in tasks_screen:
+        raise AssertionError("task screen must not expose a reset-all-filters action")
+    require(tasks_screen, r"tooltip: _view == 'ledger'[\s\S]{0,350}print: true", "task and ledger tabs expose a real print action")
+    require(tasks_screen, r"if \(print\)\s*\{[\s\S]{0,180}Printing\.layoutPdf", "task print action opens the native print flow")
     require(tasks_screen, r"TextField\([\s\S]{0,250}textInputAction: TextInputAction\.search[\s\S]{0,450}onSubmitted: \(query\)", "task search accepts the keyboard search action")
     require(tasks_screen, r"employeeReportTaskIdChunks\(taskIds\)", "large employee histories are sent in bounded RPC batches")
     require(employee_report_display, r"chunkSize = 50", "client batch size matches the RPC limit")

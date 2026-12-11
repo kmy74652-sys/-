@@ -98,6 +98,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   static final Map<String, _TasksScreenSnapshot> _rememberedScreens = {};
   String? _filterStorageKey;
   bool _loading = true;
+  bool _identityLoaded = false;
   bool _hasLoadedOnce = false;
   bool _refreshing = false;
   String? _error;
@@ -138,7 +139,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   String? _organizationId;
   bool _canEditOfficialTasks = false;
   bool _canFilterEmployees = false;
-  String _employeeFilter = 'all';
+  String _employeeFilter = '';
   DateTime? _employeeReportStartDate;
   DateTime _employeeReportEndDate = DateTime.now();
   List<Map<String, dynamic>> _employees = [];
@@ -186,6 +187,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       _statusFilterByView.addAll(rememberedScreen.statusFilters);
       _priorityFilter = rememberedScreen.priorityFilter;
       _employeeFilter = rememberedScreen.employeeFilter;
+      if (_employeeFilter == 'all') _employeeFilter = '';
       _search = rememberedScreen.search;
       _searchController.text = _search;
       _hasLoadedOnce = rememberedScreen.hasLoadedOnce;
@@ -561,10 +563,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             roles.contains('owner') || roles.contains('admin_followup');
         _canFilterEmployees = canFilter;
         _employees = employees;
+        _identityLoaded = true;
       });
       if (canFilter) await _loadApprovedCycles();
     } catch (_) {
       // Keep the edit affordance hidden; Supabase remains the final authority.
+    } finally {
+      if (mounted && !_identityLoaded) {
+        setState(() => _identityLoaded = true);
+      }
     }
   }
 
@@ -766,6 +773,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   List<Map<String, dynamic>> get _filteredTasks {
+    if (_employeeSelectionRequired) return <Map<String, dynamic>>[];
     final query = _search.trim().toLowerCase();
     final now = DateTime.now();
     return _tasks.where((task) {
@@ -783,24 +791,27 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       return (query.isEmpty || text.contains(query)) &&
           _matchesStatus(task, now) &&
           (_priorityFilter == 'all' || priority == _priorityFilter) &&
-          (_employeeFilter == 'all' ||
-              '${task['assigned_to'] ?? ''}' == _employeeFilter);
+          _employeeMatches('${task['assigned_to'] ?? ''}');
     }).toList();
   }
 
-  void _resetFilters() {
-    setState(() {
-      _search = '';
-      _searchController.clear();
-      _statusFilterByView[_view] = 'all';
-      _priorityFilter = 'all';
-      _employeeFilter = 'all';
-      if (_view == 'report_log') {
-        _employeeReportStartDate = null;
-        final now = DateTime.now();
-        _employeeReportEndDate = DateTime(now.year, now.month, now.day);
-      }
-    });
+  bool get _employeeSelectionRequired =>
+      _canFilterEmployees && (_employeeFilter.isEmpty || _employeeFilter == 'all');
+
+  bool _employeeMatches(String employeeId) {
+    if (!_canFilterEmployees) return true;
+    return !_employeeSelectionRequired && employeeId == _employeeFilter;
+  }
+
+  int get _employeeTaskCount {
+    if (_employeeSelectionRequired) return 0;
+    return _tasks
+        .where(
+          (task) =>
+              !_isUnifiedGroupReportTask(task) &&
+              _employeeMatches('${task['assigned_to'] ?? ''}'),
+        )
+        .length;
   }
 
   Future<void> _selectEmployeeReportDate({required bool isStartDate}) async {
@@ -869,14 +880,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: ListView(
                       children: [
-                        ListTile(
-                          leading: const Icon(Icons.groups_outlined),
-                          title: const Text(
-                            'كل الموظفين',
-                            textAlign: TextAlign.right,
-                          ),
-                          onTap: () => Navigator.of(dialogContext).pop('all'),
-                        ),
                         ...filtered.map((employee) {
                           final name = '${employee['display_name'] ?? 'موظف'}'
                               .trim();
@@ -913,11 +916,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   String _selectedEmployeeLabel() {
-    if (_employeeFilter == 'all') return 'كل الموظفين';
+    if (_employeeSelectionRequired) return 'اختر الموظف';
     for (final employee in _employees) {
       if ('${employee['user_id']}' == _employeeFilter) {
         return '${employee['display_name'] ?? 'موظف'}'.trim();
       }
+    }
+    if (!_canFilterEmployees && _tasks.isNotEmpty) {
+      return _employeeNameForTask(_tasks.first);
     }
     return 'اختر الموظف';
   }
@@ -1116,7 +1122,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     subtitle: null,
     child: RefreshIndicator(
       onRefresh: _load,
-      child: _loading && _tasks.isEmpty && !_hasLoadedOnce
+      child: !_identityLoaded || (_loading && _tasks.isEmpty && !_hasLoadedOnce)
           ? ListView(
               children: const [
                 SizedBox(height: 180),
@@ -1383,6 +1389,18 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  if (_employeeSelectionRequired)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          _employees.isEmpty
+                              ? 'لا توجد قائمة موظفين متاحة للعرض.'
+                              : 'اختر اسم الموظف لعرض المهام والسجلات الخاصة به.',
+                          textAlign: TextAlign.right,
+                        ),
+                      ),
+                    ),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
@@ -1444,7 +1462,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   ? _cyclesLoading
                                         ? 'جارٍ تحميل المهام المعتمدة…'
                                         : 'عدد الدورات والمهام المعتمدة المعروضة: $approvedDisplayCount'
-                                  : 'المعروض ${visibleTasks.length} من ${_tasks.length}',
+                                  : 'المعروض ${visibleTasks.length} من $_employeeTaskCount',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 color: AppColors.muted,
@@ -1467,29 +1485,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   _searchController.clear();
                                 }),
                         ),
-                        IconButton(
-                          tooltip: _view == 'report_log'
-                              ? 'تحديث سجل التقارير'
-                              : 'تحديث المهام',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh, size: 21),
-                          onPressed: () async {
-                            if (_view == 'approved_cycles') {
-                              await Future.wait([
-                                _load(),
-                                _loadApprovedCycles(force: true),
-                              ]);
-                            } else {
-                              await _load();
-                            }
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'إعادة تعيين الفلاتر',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.restart_alt, size: 21),
-                          onPressed: _resetFilters,
-                        ),
                         if (_view == 'report_log' &&
                             reportGroups.isNotEmpty) ...[
                           IconButton(
@@ -1505,6 +1500,20 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                             onPressed: () =>
                                 _openEmployeeReportLogPdf(preview: false),
                             icon: const Icon(Icons.share_outlined, size: 21),
+                          ),
+                        ],
+                        if ((_view == 'tasks' || _view == 'ledger') &&
+                            visibleTasks.isNotEmpty) ...[
+                          IconButton(
+                            tooltip: _view == 'ledger'
+                                ? 'طباعة سجل المهام'
+                                : 'طباعة المهام الحالية',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _exportCurrentTasksPdf(
+                              visibleTasks,
+                              print: true,
+                            ),
+                            icon: const Icon(Icons.print_outlined, size: 22),
                           ),
                         ],
                         if (_view == 'tasks' && visibleTasks.isNotEmpty) ...[
@@ -1578,10 +1587,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   'لا توجد مهام تطابق البحث والمرشحات',
                                   textAlign: TextAlign.center,
                                 ),
-                                TextButton(
-                                  onPressed: _resetFilters,
-                                  child: const Text('عرض جميع المهام'),
-                                ),
                               ],
                             ),
                           ),
@@ -1649,10 +1654,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                               'لا توجد مهام تطابق البحث والمرشحات',
                               textAlign: TextAlign.center,
                             ),
-                            TextButton(
-                              onPressed: _resetFilters,
-                              child: const Text('عرض جميع المهام'),
-                            ),
                           ],
                         ),
                       ),
@@ -1663,9 +1664,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     ),
   );
 
-  String _tasksPdfFileName() {
-    return 'المهام الحالية.pdf';
-  }
+  String _tasksPdfFileName() =>
+      _view == 'ledger' ? 'سجل المهام.pdf' : 'المهام الحالية.pdf';
 
   pw.Widget _tasksPdfCell(
     String value, {
@@ -1804,7 +1804,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return details;
   }
 
-  Future<void> _exportCurrentTasksPdf(List<Map<String, dynamic>> tasks) async {
+  Future<void> _exportCurrentTasksPdf(
+    List<Map<String, dynamic>> tasks, {
+    bool print = false,
+  }) async {
     if (tasks.isEmpty) return;
     try {
       final reportTheme = await ReportPdfTheme.load();
@@ -1850,10 +1853,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           margin: const pw.EdgeInsets.all(28),
           build: (_) => [
             reportTheme.header(
-              'كشف المهام الحالية',
-              employee: employee.isEmpty || employee == 'كل الموظفين'
-                  ? null
-                  : employee,
+              _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
+              employee: employee.isEmpty ? null : employee,
             ),
             pw.Container(
               width: double.infinity,
@@ -1918,10 +1919,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           footer: (context) => reportTheme.footer(context),
         ),
       );
-      await Printing.sharePdf(
-        bytes: await document.save(),
-        filename: _tasksPdfFileName(),
-      );
+      final bytes = await document.save();
+      if (print) {
+        await Printing.layoutPdf(
+          name: _tasksPdfFileName(),
+          onLayout: (_) async => bytes,
+        );
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: _tasksPdfFileName());
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2608,6 +2614,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   int _approvedCyclesDisplayCount() {
+    if (_employeeSelectionRequired) return 0;
     final query = _search.trim().toLowerCase();
     final rolledTasks = _tasks.where((task) {
       if (_isUnifiedGroupReportTask(task)) return false;
@@ -2619,7 +2626,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final priority = _taskPriorityKey(task['priority']);
       final statusMatches = _statusFilter == 'all' || _statusFilter == 'in_progress';
       final searchable = '$title $description $employee'.toLowerCase();
-      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+      return _employeeMatches(employeeId) &&
           (_priorityFilter == 'all' || priority == _priorityFilter) &&
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
@@ -2650,7 +2657,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         'rejected' => !active,
         _ => false,
       };
-      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+      return _employeeMatches(employeeId) &&
           (_priorityFilter == 'all' || priority == _priorityFilter) &&
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
@@ -2659,6 +2666,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   Widget _approvedCyclesCard() {
+    if (_employeeSelectionRequired) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(22),
+          child: Text(
+            'اختر اسم الموظف لعرض المهام المعتمدة الخاصة به.',
+            textAlign: TextAlign.right,
+          ),
+        ),
+      );
+    }
     final query = _search.trim().toLowerCase();
     final rolledTasks =
         _tasks.where((task) {
@@ -2672,7 +2690,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           final statusMatches =
               _statusFilter == 'all' || _statusFilter == 'in_progress';
           final searchable = '$title $description $employee'.toLowerCase();
-          return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+          return _employeeMatches(employeeId) &&
               (_priorityFilter == 'all' || priority == _priorityFilter) &&
               (query.isEmpty || searchable.contains(query)) &&
               statusMatches;
@@ -2712,7 +2730,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         'rejected' => !active,
         _ => false,
       };
-      return (_employeeFilter == 'all' || employeeId == _employeeFilter) &&
+      return _employeeMatches(employeeId) &&
           (_priorityFilter == 'all' || priority == _priorityFilter) &&
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
@@ -3329,10 +3347,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<void> _addOfficialTask() async {
     if (!_canEditOfficialTasks) return;
-    if (_employeeFilter == 'all') {
-      ScaffoldMessenger.of(context).showSnackBar(
+    if (_employeeSelectionRequired) {
+        ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('حدد موظفًا أولًا لعرض جميع مهامه ضمن قسم المهام.'),
+          content: Text('حدد اسم الموظف أولًا لإضافة المهمة إليه.'),
         ),
       );
       return;
@@ -3894,6 +3912,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   List<MapEntry<String, List<Map<String, dynamic>>>> _employeeReportGroups() {
+    if (_employeeSelectionRequired) {
+      return <MapEntry<String, List<Map<String, dynamic>>>>[];
+    }
     final query = _search.trim().toLowerCase();
     final reportsByEmployee = <String, List<Map<String, dynamic>>>{};
     for (final task in _tasks) {
@@ -3909,7 +3930,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       }
       final employeeId = '${task['assigned_to'] ?? ''}'.trim();
       if (employeeId.isEmpty ||
-          (_employeeFilter != 'all' && employeeId != _employeeFilter) ||
+          !_employeeMatches(employeeId) ||
           !_matchesStatus(task, DateTime.now()) ||
           (_priorityFilter != 'all' &&
               _taskPriorityKey(task['priority']) != _priorityFilter)) {
