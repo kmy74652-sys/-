@@ -6,6 +6,7 @@ import '../home/unified_task_table_editor.dart';
 import '../tasks/task_report_display.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
+import '../../shared/delete_error_messages.dart';
 import '../../shared/form_widgets.dart';
 
 class TaskManagementScreen extends StatefulWidget {
@@ -866,7 +867,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
           : 'تم حذف المهمة من الإدارة ومن حساب الموظف.');
       await _load();
     } catch (e) {
-      _message('تعذر حذف المهمة: ${userErrorMessage(e, fallback: 'تحقق من الصلاحية وحالة المهمة ثم حاول مرة أخرى.')}');
+      _message(taskDeleteErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

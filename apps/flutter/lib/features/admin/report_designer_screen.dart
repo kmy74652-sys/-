@@ -9,6 +9,7 @@ import 'report_field_config_editors.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/user_error_messages.dart';
+import '../../shared/delete_error_messages.dart';
 
 class ReportDesignerScreen extends StatefulWidget {
   const ReportDesignerScreen({super.key});
@@ -226,20 +227,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   String _deleteError(Object error) {
-    final message = _message(error);
-    if (message.contains('report_template_has_submissions')) {
-      return 'لا يمكن حذف القالب لأنه مرتبط بتقارير مرسلة محفوظة. أبقيناه للحفاظ على السجل التاريخي.';
-    }
-    if (message.contains('report_template_has_dynamic_reports')) {
-      return 'لا يمكن حذف القالب لأنه مرتبط بتقارير موظفين محفوظة. أبقيناه للحفاظ على السجل التاريخي.';
-    }
-    if (message.contains('report_template_has_snapshots')) {
-      return 'لا يمكن حذف القالب لأنه مستخدم في مهام أو نماذج محفوظة. أبقيناه حتى لا تتضرر البيانات السابقة.';
-    }
-    if (message.contains('management_role_required')) {
-      return 'لا تملك صلاحية حذف قوالب التقارير.';
-    }
-    return 'تعذر حذف القالب: $message';
+    return reportTemplateDeleteErrorMessage(error);
   }
 
   Future<void> _deleteTemplate(Map<String, dynamic> template) async {
