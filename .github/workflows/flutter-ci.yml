@@ -6,11 +6,13 @@ on:
     branches: ['**']
     paths:
       - 'apps/flutter/**'
+      - 'scripts/verify_task_unification.py'
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [main, master, develop]
     paths:
       - 'apps/flutter/**'
+      - 'scripts/verify_task_unification.py'
       - '.github/workflows/flutter-ci.yml'
   # التشغيل اليدوي مفيد لترحيلات Supabase التي لا تغيّر ملفات Flutter.
 
