@@ -157,6 +157,7 @@ void initializeRouter() {
               key: state.pageKey,
               child: TasksScreen(
                 initialStatus: state.uri.queryParameters['status'],
+                initialView: state.uri.queryParameters['view'],
               ),
             ),
           ),

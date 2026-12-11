@@ -661,7 +661,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 return;
               }
               if (item.key == 'submitted') {
-                context.go('/tasks?status=submitted');
+                context.go('/tasks?view=ledger&status=submitted');
                 return;
               }
               if (item.key == 'in_progress') {
