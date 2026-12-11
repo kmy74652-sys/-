@@ -646,22 +646,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     final onTap = _allowed(isReport ? 'reports' : 'tasks')
         ? () {
-            if (isReport) {
-              context.go('/reports?status=submitted');
-              return;
-            }
-            if (item.key == 'all') {
-              context.go('/tasks');
+            if (isReport || item.key == 'submitted') {
+              context.go('/tasks?view=ledger&status=submitted');
               return;
             }
             final status = switch (item.key) {
               'in_progress' => 'in_progress',
-              'submitted' => 'submitted',
               'late' => 'late',
-              _ => null,
+              'all' => 'all',
+              _ => 'all',
             };
-            final route = _manageTasks ? '/admin/tasks' : '/tasks';
-            context.go(status == null ? route : '$route?status=$status');
+            context.go('/tasks?status=$status');
           }
         : null;
 

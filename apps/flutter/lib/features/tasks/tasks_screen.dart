@@ -67,8 +67,9 @@ String _taskPriorityKey(Object? value) {
 }
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, this.initialStatus});
+  const TasksScreen({super.key, this.initialView, this.initialStatus});
 
+  final String? initialView;
   final String? initialStatus;
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -217,6 +218,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (rememberedFilters != null) {
       _statusFilterByView.addAll(rememberedFilters);
     }
+    const supportedViews = {
+      'tasks',
+      'ledger',
+      'report_log',
+      'approved_cycles',
+    };
     const supportedStatuses = {
       'all',
       'pending',
@@ -226,9 +233,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       'rejected',
       'late',
     };
-    if (rememberedScreen == null &&
-        supportedStatuses.contains(widget.initialStatus)) {
-      _statusFilterByView['tasks'] = widget.initialStatus!;
+    if (supportedViews.contains(widget.initialView)) {
+      _view = widget.initialView!;
+    }
+    if (supportedStatuses.contains(widget.initialStatus)) {
+      final filterView = supportedViews.contains(widget.initialView)
+          ? widget.initialView!
+          : 'tasks';
+      _statusFilterByView[filterView] = widget.initialStatus!;
     }
     WidgetsBinding.instance.addObserver(this);
     _load();
@@ -1041,6 +1053,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final due = DateTime.tryParse('${task['due_at'] ?? ''}');
       return status == 'late' ||
           (_view == 'ledger' && due != null && due.isBefore(now));
+    }
+    if (_view == 'ledger' && _statusFilter == 'submitted') {
+      final taskId = '${task['id'] ?? ''}';
+      return status == 'submitted' ||
+          _reportByTask[taskId]?['status'] == 'submitted';
     }
     return status == _statusFilter;
   }
