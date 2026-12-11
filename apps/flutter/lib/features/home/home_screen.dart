@@ -654,38 +654,16 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(15),
-      onTap: _allowed(item.key == 'reports_pending' ? 'reports' : 'tasks')
+      onTap: _allowed('tasks')
           ? () {
-              if (item.key == 'reports_pending') {
-                context.go('/reports?status=submitted');
-                return;
-              }
-              if (item.key == 'submitted') {
-                context.go('/tasks?view=ledger&status=submitted');
-                return;
-              }
-              if (item.key == 'in_progress') {
-                context.go('/tasks?status=in_progress');
-                return;
-              }
-              if (item.key == 'late') {
-                context.go('/tasks?status=late');
-                return;
-              }
-              if (item.key == 'all') {
-                context.go('/tasks');
-                return;
-              }
-              final route = _manageTasks ? '/admin/tasks' : '/tasks';
-              final status = switch (item.key) {
-                'in_progress' => 'in_progress',
-                'submitted' => 'submitted',
-                'late' => 'late',
-                _ => null,
+              final route = switch (item.key) {
+                'reports_pending' || 'submitted' =>
+                  '/tasks?view=ledger&status=submitted',
+                'in_progress' => '/tasks?status=in_progress',
+                'late' => '/tasks?status=late',
+                _ => '/tasks',
               };
-              context.go(
-                status == null ? route : '$route?status=$status',
-              );
+              context.go(route);
             }
           : null,
       child: SizedBox(
