@@ -223,7 +223,7 @@ def main() -> None:
     require(tasks_screen, r"_employeeReportTaskSetKeyByEmployee[\s\S]{0,400}taskSetKey", "report detail cache is keyed to the currently filtered task set")
     current_filter = tasks_screen.split("List<Map<String, dynamic>> get _filteredTasks", 1)[1].split("void _resetFilters", 1)[0]
     require(current_filter, r"_employeeNameForTask\(task\)", "current task search includes employee name")
-    require(tasks_screen, r"عدد الدورات والمهام المعتمدة المعروضة: \$approvedDisplayCount", "approved tab count describes its visible cycle and rolled-task cards")
+    require(tasks_screen, r"المعروض \$approvedShownCount من \$approvedDisplayCount دورة ومهمة معتمدة", "approved tab count distinguishes visible cycle and rolled-task cards from the full filtered total")
     require(tasks_screen, r"int _approvedCyclesDisplayCount\(\)[\s\S]{0,3200}return cycleCount \+ rolledBuckets\.length", "approved tab count includes filtered cycles and grouped rolled tasks")
     require(tasks_screen, r"عدد التقارير المعتمدة: جارٍ الحساب", "report count does not temporarily show the number of tasks as the report total")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
@@ -253,7 +253,7 @@ def main() -> None:
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):
         raise AssertionError("employee report card must show report fields without task details or task rows")
     require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
-    require(tasks_screen, r"\.\.\._employeeReportSlivers\(reportGroups\)", "employee reports are integrated into the main scroll view")
+    require(tasks_screen, r"\.\.\._employeeReportSlivers\(displayedReportGroups\)", "employee reports are integrated into the main scroll view in bounded display batches")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_card, r"_employeeReportDetailsContent\(employeeId, tasks\)", "employee report details are permanently visible beneath the count card")
     if "_expandedEmployeeReportCards" in tasks_screen or "expand_more" in employee_card or "onTap:" in employee_card:

@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
+import 'task_display_window.dart';
 import '../../shared/task_delay.dart';
 import 'task_ledger_grouping.dart';
 import 'task_report_display.dart';
@@ -103,6 +104,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
+  final TaskDisplayWindow _taskDisplayWindow = TaskDisplayWindow();
+  final TaskDisplayWindow _approvedDisplayWindow = TaskDisplayWindow();
+  final TaskDisplayWindow _reportDisplayWindow = TaskDisplayWindow();
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
   final Map<String, Future<List<EmployeeReportFormDetail>>>
@@ -798,6 +802,21 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool get _employeeSelectionRequired =>
       _canFilterEmployees && (_employeeFilter.isEmpty || _employeeFilter == 'all');
 
+  String _displayQueryKey(String listKey) =>
+      '$listKey|${_search.trim().toLowerCase()}|$_statusFilter|$_priorityFilter|$_employeeFilter|$_employeeStartDate|$_employeeEndDate';
+
+  Widget _showMoreButton(TaskDisplayWindow window, String queryKey, int total) {
+    final shown = window.visibleCount(queryKey, total);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: OutlinedButton.icon(
+        onPressed: () => setState(() => window.showMore(queryKey, total)),
+        icon: const Icon(Icons.expand_more),
+        label: Text('عرض المزيد ($shown من $total)'),
+      ),
+    );
+  }
+
   bool _employeeMatches(String employeeId) {
     if (!_canFilterEmployees) return true;
     return !_employeeSelectionRequired && employeeId == _employeeFilter;
@@ -1143,12 +1162,24 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
+                final displayedTasks = _taskDisplayWindow.page(
+                  _displayQueryKey('tasks'),
+                  visibleTasks,
+                );
                 final approvedDisplayCount = _view == 'approved_cycles'
                     ? _approvedCyclesDisplayCount()
                     : 0;
+                final approvedShownCount = _approvedDisplayWindow.visibleCount(
+                  _displayQueryKey('approved_cycles'),
+                  approvedDisplayCount,
+                );
                 final reportGroups = _view == 'report_log'
                     ? _employeeReportGroups()
                     : <MapEntry<String, List<Map<String, dynamic>>>>[];
+                final displayedReportGroups = _reportDisplayWindow.page(
+                  _displayQueryKey('report_log'),
+                  reportGroups,
+                );
                 final headerChildren = <Widget>[
                   if (_refreshing) const LinearProgressIndicator(minHeight: 2),
                   if (_showingCachedTasks)
@@ -1447,6 +1478,18 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       textDirection: TextDirection.rtl,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        if (_view == 'report_log')
+                          Expanded(
+                            child: Text(
+                              'المعروض ${displayedReportGroups.length} من ${reportGroups.length} بطاقة تقرير',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         if (_view != 'report_log') ...[
                           const Icon(
                             Icons.view_list_outlined,
@@ -1461,8 +1504,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                               _view == 'approved_cycles'
                                   ? _cyclesLoading
                                         ? 'جارٍ تحميل المهام المعتمدة…'
-                                        : 'عدد الدورات والمهام المعتمدة المعروضة: $approvedDisplayCount'
-                                  : 'المعروض ${visibleTasks.length} من $_employeeTaskCount',
+                                        : 'المعروض $approvedShownCount من $approvedDisplayCount دورة ومهمة معتمدة'
+                                  : 'المعروض ${displayedTasks.length} من ${visibleTasks.length}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 color: AppColors.muted,
@@ -1509,10 +1552,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                 ? 'طباعة سجل المهام'
                                 : 'طباعة المهام الحالية',
                             visualDensity: VisualDensity.compact,
-                            onPressed: () => _exportCurrentTasksPdf(
-                              visibleTasks,
-                              print: true,
-                            ),
+                            onPressed: () => _exportCurrentTasksPdf(visibleTasks, print: true),
                             icon: const Icon(Icons.print_outlined, size: 22),
                           ),
                         ],
@@ -1520,8 +1560,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           const SizedBox(width: 4),
                           IconButton(
                             tooltip: 'تصدير PDF',
-                            onPressed: () =>
-                                _exportCurrentTasksPdf(visibleTasks),
+                            onPressed: () => _exportCurrentTasksPdf(visibleTasks),
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(
                               Icons.picture_as_pdf_outlined,
@@ -1609,7 +1648,21 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-                      ..._employeeReportSlivers(reportGroups),
+                      ..._employeeReportSlivers(displayedReportGroups),
+                      if (_reportDisplayWindow.hasMore(
+                        _displayQueryKey('report_log'),
+                        reportGroups.length,
+                      ))
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: _showMoreButton(
+                              _reportDisplayWindow,
+                              _displayQueryKey('report_log'),
+                              reportGroups.length,
+                            ),
+                          ),
+                        ),
                       if (reportGroups.isEmpty)
                         const SliverToBoxAdapter(
                           child: Padding(
@@ -1632,8 +1685,31 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     ...headerChildren,
                     if (_view == 'approved_cycles')
                       _approvedCyclesCard()
-                    else if (visibleTasks.isNotEmpty)
-                      _officialTableCard(visibleTasks),
+                    else if (displayedTasks.isNotEmpty)
+                      _officialTableCard(
+                        visibleTasks,
+                        displayedTasks: displayedTasks,
+                      ),
+                    if (_view == 'tasks' &&
+                        _taskDisplayWindow.hasMore(
+                          _displayQueryKey('tasks'),
+                          visibleTasks.length,
+                        ))
+                      _showMoreButton(
+                        _taskDisplayWindow,
+                        _displayQueryKey('tasks'),
+                        visibleTasks.length,
+                      ),
+                    if (_view == 'approved_cycles' &&
+                        _approvedDisplayWindow.hasMore(
+                          _displayQueryKey('approved_cycles'),
+                          approvedDisplayCount,
+                        ))
+                      _showMoreButton(
+                        _approvedDisplayWindow,
+                        _displayQueryKey('approved_cycles'),
+                        approvedDisplayCount,
+                      ),
                     if (_view != 'approved_cycles' && _tasks.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: 72),
@@ -2746,14 +2822,23 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ),
       );
     }
+    final displayLimit = _approvedDisplayWindow.visibleCount(
+      _displayQueryKey('approved_cycles'),
+      cycles.length + rolledBuckets.length,
+    );
+    final visibleRolledBuckets = rolledBuckets.take(displayLimit).toList();
+    final visibleCycleCount = displayLimit > rolledBuckets.length
+        ? displayLimit - rolledBuckets.length
+        : 0;
+    final visibleCycles = cycles.take(visibleCycleCount).toList();
     return Column(
       children: [
-        ...rolledBuckets.map(
+        ...visibleRolledBuckets.map(
           (bucket) => bucket.groupId == null
               ? _rolledUnifiedTaskCard(bucket.tasks.single)
               : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks),
         ),
-        ...cycles.map((cycle) {
+        ...visibleCycles.map((cycle) {
           final active = cycle['active'] == true;
           final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
           final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
@@ -3398,7 +3483,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (mounted) await _load();
   }
 
-  Widget _officialTableCard(List<Map<String, dynamic>> tasks) {
+  Widget _officialTableCard(
+    List<Map<String, dynamic>> tasks, {
+    required List<Map<String, dynamic>> displayedTasks,
+  }) {
     // قد يكون أول سجل تقريرًا قديمًا أو صفًا مختصرًا لا يحتوي بيانات الجدول
     // الموحد، بينما توجد البيانات الكاملة في سجل آخر للموظف نفسه. اختر السجل
     // الذي يحتوي أكبر عدد من الحقول الإدارية والدوام بدل الاعتماد على الترتيب.
@@ -3538,7 +3626,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
       multiLine: true,
     );
-    for (final task in tasks) {
+    for (final task in displayedTasks) {
       final description = '${task['description'] ?? ''}';
       final matches = rowPattern.allMatches(description).toList();
       if (matches.isEmpty) {
