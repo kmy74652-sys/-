@@ -67,6 +67,29 @@ def main() -> None:
     require(detail_screen, r"rpc\(\s*['\"]get_visible_task_details['\"]", "details RPC caller")
     require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")
     require(table_screen, r"rpc\(['\"]create_task_with_report_form['\"]", "create RPC caller")
+    report_field_types = read(
+        "apps/flutter/lib/features/admin/report_designer_field_types.dart"
+    )
+    automatic_report_migration = read(
+        "supabase/migrations/20261211031500_allow_canonical_task_report_types.sql"
+    )
+    designer_type_block = report_field_types.split(
+        "const reportDesignerFieldTypes = <String, String>{", 1
+    )[1].split("};", 1)[0]
+    designer_types = set(re.findall(r"^\s*'([^']+)':", designer_type_block, re.MULTILINE))
+    rpc_type_block = automatic_report_migration.split("v_type NOT IN (", 1)[1].split(")", 1)[0]
+    rpc_types = set(re.findall(r"'([^']+)'", rpc_type_block))
+    missing_rpc_types = sorted(designer_types - rpc_types)
+    if missing_rpc_types:
+        raise AssertionError(
+            "automatic task-report RPC does not accept designer types: "
+            + ", ".join(missing_rpc_types)
+        )
+    require(automatic_report_migration, r"jsonb_array_length\(p_report_schema\) > 30", "automatic report RPC 30-field limit")
+    require(table_editor, r"الحقول \(\$\{schema\.length\}/30\)", "task report editor displays the 30-field limit")
+    require(table_editor, r"schema\.length >= 30", "task report editor enforces the 30-field limit")
+    require(table_editor, r"validateTaskReportSchemaForStorage", "task report editor validates fields before saving")
+    require(table_screen, r"validateTaskReportSchemaForStorage[\s\S]{0,250}reportSchemaForStorage", "task send validates and normalizes automatic report schema")
     if re.search(r"rpc\(['\"]create_unified_table_group_report['\"]", table_screen):
         raise AssertionError("new group report creation must not be called from task creation")
     require(table_screen, r"final reportRequired = draft\.reportRequired", "per-task report requirement")

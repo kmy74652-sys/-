@@ -108,4 +108,74 @@ void main() {
     expect((columns[1] as Map)['options'], ['مكتمل', 'مؤجل']);
     expect(schema.single['type'], 'table');
   });
+
+  test('report schema storage normalizes a legacy field_key', () {
+    final schema = reportSchemaForStorage([
+      {'field_key': 'result_value', 'label': 'النتيجة', 'type': 'textarea'},
+    ]);
+
+    expect(schema.single['key'], 'result_value');
+    expect(schema.single['type'], 'long_text');
+  });
+
+  test('automatic task report schemas validate their RPC contract', () {
+    final valid = [
+      {'key': 'result_value', 'label': 'النتيجة', 'type': 'textarea'},
+      {'key': 'completion', 'label': 'نسبة الإنجاز', 'type': 'number'},
+    ];
+
+    expect(validateTaskReportSchemaForStorage(valid), isNull);
+    expect(
+      validateTaskReportSchemaForStorage(
+        List.generate(
+          30,
+          (index) => {
+            'key': 'field_$index',
+            'label': 'حقل $index',
+            'type': 'text',
+          },
+        ),
+      ),
+      isNull,
+    );
+    expect(
+      validateTaskReportSchemaForStorage(const []),
+      contains('حقلًا واحدًا'),
+    );
+    expect(
+      validateTaskReportSchemaForStorage(
+        List.generate(
+          31,
+          (index) => {
+            'key': 'field_$index',
+            'label': 'حقل $index',
+            'type': 'text',
+          },
+        ),
+      ),
+      contains('30'),
+    );
+  });
+
+  test('automatic task report schemas reject invalid keys, labels, and duplicates', () {
+    expect(
+      validateTaskReportSchemaForStorage([
+        {'key': 'bad key', 'label': 'النتيجة', 'type': 'text'},
+      ]),
+      contains('مفتاح الحقل'),
+    );
+    expect(
+      validateTaskReportSchemaForStorage([
+        {'key': 'result', 'label': ' ', 'type': 'text'},
+      ]),
+      contains('اسمًا واضحًا'),
+    );
+    expect(
+      validateTaskReportSchemaForStorage([
+        {'key': 'result', 'label': 'النتيجة', 'type': 'text'},
+        {'key': 'RESULT', 'label': 'النتيجة الثانية', 'type': 'number'},
+      ]),
+      contains('مكرر'),
+    );
+  });
 }

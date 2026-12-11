@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/task_time_format.dart';
+import '../admin/report_designer_field_types.dart';
 import 'unified_task_report_rpc_params.dart';
 import 'unified_task_table_editor.dart';
 
@@ -1134,6 +1135,24 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           !RegExp(r'^\d{1,2}:\d{2}').hasMatch(_timeSlot(timeText))) {
         return 'الصف $rowNumber (${row.task.trim()}): تنسيق الوقت غير صحيح.';
       }
+      if (draft.reportRequired &&
+          draft.reportMode != 'none' &&
+          draft.reportTemplateId == null &&
+          draft.reportVersionId == null) {
+        final schema = draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
+            _automaticReportSchema(
+              row,
+              purpose: draft.purpose,
+              instructions: draft.instructions,
+              kpis: draft.kpis,
+            );
+        final schemaError = validateTaskReportSchemaForStorage(
+          reportSchemaForStorage(schema),
+        );
+        if (schemaError != null) {
+          return 'الصف $rowNumber (${row.task.trim()}): $schemaError';
+        }
+      }
     }
     return null;
   }
@@ -1389,11 +1408,17 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     required String? reportTemplateId,
     required String? reportVersionId,
   }) async {
+    final storedSchema = reportSchemaForStorage(reportSchema);
+    if (reportRequired &&
+        (reportTemplateId == null || reportTemplateId.trim().isEmpty)) {
+      final schemaError = validateTaskReportSchemaForStorage(storedSchema);
+      if (schemaError != null) throw Exception(schemaError);
+    }
     final params = buildUnifiedTaskReportRpcParams(
       commonParams: commonParams,
       dispatchKey: dispatchKey,
       reportRequired: reportRequired,
-      reportSchema: reportSchema,
+      reportSchema: storedSchema,
       reportTemplateId: reportTemplateId,
       reportVersionId: reportVersionId,
     );
@@ -1589,6 +1614,12 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     }
     if (text.contains('report_form_snapshot_immutable')) {
       return 'لا يمكن استبدال قالب تقرير مثبت على مهمة سابقة. تبقى التقارير السابقة مرتبطة بمهامها؛ اختر قالبًا مستقلًا للمهام الجديدة.';
+    }
+    if (text.contains('invalid_auto_report_field')) {
+      return 'أحد حقول التقرير غير مكتمل أو غير صالح. تحقق من اسم الحقل ومفتاحه ونوعه ثم أعد المحاولة.';
+    }
+    if (text.contains('invalid_auto_report_schema')) {
+      return 'مخطط التقرير التلقائي غير صالح؛ يجب أن يحتوي على حقل واحد إلى 30 حقلًا.';
     }
     if (text.contains('consolidated_report_task_has_report')) {
       return 'لا يمكن تعديل هذه المجموعة لأن أحد تقاريرها أُرسل بالفعل؛ بقي التقرير مرتبطًا بمهمته الأصلية.';

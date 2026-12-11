@@ -115,6 +115,7 @@ List<Map<String, dynamic>> reportSchemaForStorage(
   List<Map<String, dynamic>> schema,
 ) => schema.map((source) {
   final field = Map<String, dynamic>.from(source);
+  field['key'] ??= field['field_key'];
   final type = canonicalTaskReportDesignerFieldType(
     field['type'] ?? field['field_type'],
   );
@@ -140,3 +141,39 @@ List<Map<String, dynamic>> reportSchemaForStorage(
   field['config'] = config;
   return field;
 }).toList();
+
+String? validateTaskReportSchemaForStorage(
+  List<Map<String, dynamic>> schema,
+) {
+  if (schema.isEmpty) return 'أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.';
+  if (schema.length > 30) return 'لا يمكن أن يتجاوز نموذج التقرير 30 حقلًا.';
+
+  final seenKeys = <String>{};
+  for (var index = 0; index < schema.length; index++) {
+    final field = schema[index];
+    final fieldNumber = index + 1;
+    final key = (field['key'] ?? field['field_key'] ?? '').toString().trim();
+    final label = (field['label'] ?? '').toString().trim();
+    final rawType = (field['type'] ?? field['field_type'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final knownType = reportDesignerFieldTypes.containsKey(rawType) ||
+        legacyTaskReportDesignerFieldTypeAliases.containsKey(rawType) ||
+        legacyNumericReportFieldTypes.contains(rawType);
+
+    if (!RegExp(r'^[A-Za-z0-9_-]{2,80}$').hasMatch(key)) {
+      return 'الحقل $fieldNumber: مفتاح الحقل غير صالح.';
+    }
+    if (!seenKeys.add(key.toLowerCase())) {
+      return 'الحقل $fieldNumber: يوجد مفتاح مكرر؛ اجعل مفاتيح الحقول مختلفة.';
+    }
+    if (label.length < 2 || label.length > 200) {
+      return 'الحقل $fieldNumber: اكتب اسمًا واضحًا بين حرفين و200 حرف.';
+    }
+    if (!knownType) {
+      return 'الحقل $fieldNumber: نوع الحقل غير معروف؛ اختر نوعًا من القائمة.';
+    }
+  }
+  return null;
+}

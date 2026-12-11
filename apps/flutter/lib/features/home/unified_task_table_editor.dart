@@ -1195,7 +1195,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       children: [
                         Expanded(
                           child: Text(
-                            'الحقول (${schema.length}/100)',
+                            'الحقول (${schema.length}/30)',
                             textAlign: TextAlign.right,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -1204,7 +1204,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: schema.length >= 100
+                          onPressed: schema.length >= 30
                               ? null
                               : () {
                                   final field = <String, dynamic>{
@@ -1300,7 +1300,20 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-              FilledButton(onPressed: () { _customReportSchemas[unifiedTaskReportKey(row)] = schema; Navigator.pop(dialogContext, {'saved': true}); widget.onChanged?.call(); }, child: const Text('حفظ التعديلات')),
+              FilledButton(onPressed: () {
+                final validationError = validateTaskReportSchemaForStorage(
+                  reportSchemaForStorage(schema),
+                );
+                if (validationError != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(validationError, textAlign: TextAlign.right)),
+                  );
+                  return;
+                }
+                _customReportSchemas[unifiedTaskReportKey(row)] = schema;
+                Navigator.pop(dialogContext, {'saved': true});
+                widget.onChanged?.call();
+              }, child: const Text('حفظ التعديلات')),
             ],
           );
         },
@@ -1869,6 +1882,19 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           _automaticSchemaFor(row),
         ),
     };
+    if (_reportMode == 'auto') {
+      for (final row in tasks) {
+        final validationError = validateTaskReportSchemaForStorage(
+          reportSchemasByTask[unifiedTaskReportKey(row)]!,
+        );
+        if (validationError != null) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(validationError, textAlign: TextAlign.right)),
+          );
+          return;
+        }
+      }
+    }
     setState(() => _sending = true);
     try {
       final draft = UnifiedTaskTableDraft(
