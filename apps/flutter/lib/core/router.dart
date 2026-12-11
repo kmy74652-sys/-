@@ -146,6 +146,7 @@ void initializeRouter() {
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
               child: TasksScreen(
+                initialView: state.uri.queryParameters['view'],
                 initialStatus: state.uri.queryParameters['status'],
               ),
             ),
