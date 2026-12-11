@@ -14,15 +14,8 @@ import '../../shared/user_error_messages.dart';
 import '../admin/report_designer_field_types.dart';
 import '../admin/report_field_config_editors.dart';
 
-typedef AutomaticReportSchemaBuilder = List<Map<String, dynamic>> Function(
-  UnifiedTaskRowData row,
-  String purpose,
-  List<String> instructions,
-  List<String> kpis,
-);
-
 class UnifiedTaskTableEditor extends StatefulWidget {
-  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.reportSchemaBuilder, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
+  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
   final Future<void> Function(UnifiedTaskTableDraft draft) onSend;
   final Future<void> Function(UnifiedTaskTableDraft draft)? onSave;
   final UnifiedTaskTableDraft? initialDraft;
@@ -32,7 +25,6 @@ class UnifiedTaskTableEditor extends StatefulWidget {
   final List<Map<String, dynamic>> previousTasks;
   final VoidCallback? onChanged;
   final Future<void> Function()? onRefreshReports;
-  final AutomaticReportSchemaBuilder? reportSchemaBuilder;
   final bool approvedCycleCustomization;
   final String initialReportMode;
   final String? initialEmployeeUserId;
@@ -618,35 +610,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     return rows;
   }
 
-  List<Map<String, dynamic>> _automaticSchemaFor(UnifiedTaskRowData row) =>
+  List<Map<String, dynamic>> _manualSchemaFor(UnifiedTaskRowData row) =>
       _customReportSchemas[unifiedTaskReportKey(row)] ??
-      widget.reportSchemaBuilder?.call(
-            row,
-            _purpose.text.trim(),
-            _instructions
-                .map((value) => value.text.trim())
-                .where((value) => value.isNotEmpty)
-                .toList(),
-            _kpis
-                .where((value) => value.any((controller) => controller.text.trim().isNotEmpty))
-                .map((value) => '${value[0].text.trim()}: ${value[1].text.trim()}')
-                .toList(),
-          ) ??
-      [
-        {'key': 'actual_result', 'label': 'النتيجة الفعلية', 'type': 'textarea', 'required': true},
-        {'key': 'execution_status', 'label': 'حالة التنفيذ', 'type': 'select', 'required': true, 'options': ['مكتملة', 'مكتملة جزئيًا', 'تعذر التنفيذ']},
-      ];
-  List<Map<String, dynamic>> _generalSchemaFor(UnifiedTaskRowData row) =>
-      _customReportSchemas[unifiedTaskReportKey(row)] ??
-      [
-        {'key': 'execution_status', 'label': 'حالة التنفيذ', 'type': 'select', 'required': true, 'options': ['مكتملة', 'قيد التنفيذ', 'مكتملة جزئيًا', 'تعذر التنفيذ']},
-        {'key': 'all_tasks_results', 'label': 'نتائج تنفيذ جميع المهام', 'type': 'textarea', 'required': true},
-        {'key': 'actual_result', 'label': 'النتيجة الفعلية', 'type': 'textarea', 'required': true},
-        {'key': 'notes', 'label': 'ملاحظات مختصرة', 'type': 'textarea', 'required': false},
-        {'key': 'attachments', 'label': 'المرفقات', 'type': 'attachment', 'required': false},
-      ];
-  List<Map<String, dynamic>> _selectedReportSchemaFor(UnifiedTaskRowData row) =>
-      _reportMode == 'general' ? _generalSchemaFor(row) : _automaticSchemaFor(row);
+      const <Map<String, dynamic>>[];
 
   Widget _taskReportFieldEditorCard({
     required String schemaKey,
@@ -918,7 +884,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             decoration: const InputDecoration(labelText: 'عنوان التقرير', isDense: true),
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
-              const DropdownMenuItem(value: 'auto', child: Text('التلقائي')),
+              const DropdownMenuItem(value: 'auto', child: Text('يدوي')),
               if (widget.reports.isEmpty)
                 const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
               ...widget.reports.map((item) => DropdownMenuItem(
@@ -1036,9 +1002,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               runSpacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: () => _previewAutomaticReport(tasks),
+                  onPressed: () => _editTaskReportManually(tasks),
                   icon: const Icon(Icons.fact_check_outlined),
-                  label: Text(_reportMode == 'general' ? 'معاينة التقرير العام المختصر' : 'معاينة وتعديل تقرير المهمة قبل الإرسال'),
+                  label: Text(_reportMode == 'general' ? 'معاينة التقرير العام المختصر' : 'إضافة وتعديل حقول التقرير يدويًا'),
                 ),
                 if (_reportMode == 'general')
                   OutlinedButton.icon(
@@ -1067,7 +1033,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         title: 'التقرير العام المختصر للمهام',
         footer: reportTheme.settings.reportFooterText.trim().isEmpty ? 'DOUNHI' : reportTheme.settings.reportFooterText,
       );
-      final reportFields = _generalSchemaFor(tasks.first)
+      final reportFields = _manualSchemaFor(tasks.first)
           .map((field) => '${field['label'] ?? 'حقل'}${field['required'] == true ? ' (إلزامي)' : ''}')
           .join('، ');
       final rows = tasks.map((row) => <String>[
@@ -1124,7 +1090,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     }
   }
 
-  Future<void> _previewAutomaticReport(List<UnifiedTaskRowData> tasks) async {
+  Future<void> _editTaskReportManually(List<UnifiedTaskRowData> tasks) async {
     if (_reportMode == 'general') {
       await _previewGeneralReport(tasks);
       return;
@@ -1136,7 +1102,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final row = tasks[selectedIndex];
-          final schema = _selectedReportSchemaFor(row)
+          final schema = _manualSchemaFor(row)
               .map((field) => <String, dynamic>{
                     ...field,
                     if (field['options'] is List) 'options': [...field['options'] as List],
@@ -1207,7 +1173,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     ),
                     if (schema.isEmpty)
                       const Text(
-                        'أضف حقلًا واحدًا على الأقل.',
+                        'لا توجد حقول؛ أضف حقول التقرير يدويًا.',
                         textAlign: TextAlign.right,
                       ),
                     if (schema.isNotEmpty)
@@ -1860,7 +1826,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final reportSchemasByTask = <String, List<Map<String, dynamic>>>{
       for (final row in tasks)
         unifiedTaskReportKey(row): reportSchemaForStorage(
-          _automaticSchemaFor(row),
+          _manualSchemaFor(row),
         ),
     };
     if (_reportMode == 'auto') {

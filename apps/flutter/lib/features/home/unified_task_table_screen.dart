@@ -760,12 +760,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final id = taskId?.toString().trim() ?? '';
     if (organizationId == null || id.isEmpty) return;
     final schema = draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
-        _automaticReportSchema(
-          row,
-          purpose: draft.purpose,
-          instructions: draft.instructions,
-          kpis: draft.kpis,
-        );
+        const <Map<String, dynamic>>[];
     final mode = draft.reportMode == 'ready' ||
             (draft.reportMode == 'general' &&
                 draft.reportTemplateId != null &&
@@ -1145,12 +1140,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           draft.reportTemplateId == null &&
           draft.reportVersionId == null) {
         final schema = draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
-            _automaticReportSchema(
-              row,
-              purpose: draft.purpose,
-              instructions: draft.instructions,
-              kpis: draft.kpis,
-            );
+            const <Map<String, dynamic>>[];
         final schemaError = validateTaskReportSchemaForStorage(
           reportSchemaForStorage(schema),
         );
@@ -1165,244 +1155,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
   String _timeSlot(String value) {
     final match = RegExp(r'(\d{1,2}:\d{2})').firstMatch(value.trim());
     return match?.group(1) ?? value.trim().toLowerCase();
-  }
-
-  bool _hasKeyword(String text, List<String> words) => words.any(text.contains);
-
-  String _fieldKey(String value) {
-    final normalized = value
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    return normalized.isEmpty ? 'custom_field' : 'custom_$normalized';
-  }
-
-  List<Map<String, dynamic>> _automaticReportSchema(
-    UnifiedTaskRowData row, {
-    String purpose = '',
-    List<String> instructions = const [],
-    List<String> kpis = const [],
-  }) {
-    final text = [
-      row.task,
-      row.output,
-      ...row.extras.entries.map((entry) => '${entry.key} ${entry.value}'),
-      purpose,
-      ...instructions,
-      ...kpis,
-    ].join(' ').toLowerCase();
-    final fields = <Map<String, dynamic>>[];
-    final keys = <String>{};
-    final semanticKeys = <String>{};
-
-    String semanticFieldKey(String key, String label) {
-      const families = <String, String>{
-        'action_taken': 'action',
-        'corrective_action': 'action',
-        'administrative_action': 'action',
-        'next_action': 'next_action',
-        'findings': 'findings',
-        'issue_description': 'issue',
-        'actual_result': 'result',
-        'execution_status': 'status',
-        'collection_status': 'account_status',
-        'customer_account_status': 'account_status',
-        'contact_result': 'customer_contact',
-        'customer_contact_summary': 'customer_contact',
-      };
-      final normalizedLabel = label
-          .replaceAll(RegExp(r'[\sـ]+'), '')
-          .replaceAll('وال', 'ال')
-          .trim();
-      return families[key] ?? normalizedLabel;
-    }
-
-    void add(
-      String key,
-      String label,
-      String type, {
-      bool required = false,
-      List<String> options = const [],
-      Map<String, dynamic>? config,
-    }) {
-      final semanticKey = semanticFieldKey(key, label);
-      if (keys.add(key) && semanticKeys.add(semanticKey)) {
-        fields.add({
-          'key': key,
-          'label': label,
-          'type': type,
-          'required': required,
-          if (options.isNotEmpty) 'options': options,
-          if (config != null) 'config': config,
-        });
-      }
-    }
-
-    add('actual_result', 'النتيجة الفعلية', 'textarea', required: true);
-    add('execution_status', 'حالة التنفيذ', 'select',
-        required: true, options: ['مكتملة', 'مكتملة جزئيًا', 'تعذر التنفيذ']);
-
-    if (_hasKeyword(text, ['مخزون', 'كمية', 'مستودع', 'صنف', 'أصناف'])) {
-      add('system_quantity', 'الكمية في النظام', 'number', required: true);
-      add('actual_quantity', 'الكمية الفعلية', 'number', required: true);
-      add('quantity_difference', 'الفرق', 'calculated',
-          config: const {'formula': '{actual_quantity} - {system_quantity}'});
-      add('stock_condition', 'حالة المخزون', 'select',
-          required: true, options: ['مطابق', 'يوجد فرق', 'تالف', 'غير متوفر']);
-    }
-    if (_hasKeyword(text, ['مبيعات', 'بيع', 'فاتورة', 'فواتير', 'إيراد'])) {
-      add('sales_total', 'إجمالي المبيعات', 'number', required: true);
-      add('invoice_count', 'عدد الفواتير', 'number', required: true);
-      add('returns_total', 'قيمة المرتجعات', 'number');
-      add('average_invoice', 'متوسط قيمة الفاتورة', 'calculated',
-          config: const {'formula': '{sales_total} / {invoice_count}'});
-      add('sales_evidence', 'كشف أو صورة المبيعات', 'attachment');
-    }
-    final isEmployeePresenceTask =
-        _hasKeyword(text, ['حضور', 'انصراف', 'دوام', 'تأخير', 'غياب']) ||
-        (_hasKeyword(text, ['موظف', 'موظفين', 'عامل', 'عمال']) &&
-            _hasKeyword(text, ['موجود', 'موجودين', 'متواجد', 'متواجدين', 'تواجد', 'حاضر', 'حاضرين', 'غائب', 'غياب']));
-    if (isEmployeePresenceTask) {
-      add('attendance_time', 'وقت الحضور', 'text', required: true);
-      add('departure_time', 'وقت الانصراف', 'text');
-      add('attendance_status', 'حالة الحضور', 'select',
-          required: true, options: ['حاضر', 'متأخر', 'غائب', 'خروج مبكر']);
-      if (_hasKeyword(text, ['موظف', 'موظفين', 'عامل', 'عمال'])) {
-        add('present_employee_count', 'عدد الموظفين الحاضرين', 'number', required: true);
-        add('absent_employee_names', 'أسماء الموظفين الغائبين', 'textarea');
-        add('presence_verification', 'إثبات التواجد', 'attachment');
-      }
-      add('delay_reason', 'سبب التأخير', 'textarea');
-      add('attendance_evidence', 'إثبات الحضور', 'attachment');
-    }
-    if (_hasKeyword(text, ['صيانة', 'إصلاح', 'عطل'])) {
-      add('issue_description', 'وصف العطل', 'textarea', required: true);
-      add('issue_cause', 'سبب العطل', 'text');
-      add('action_taken', 'الإجراء المتخذ', 'textarea', required: true);
-      add('parts_used', 'قطع الغيار المستخدمة', 'textarea');
-      add('repair_cost', 'تكلفة الإصلاح', 'money');
-      add('repair_status', 'حالة الإصلاح', 'select',
-          required: true,
-          options: ['تم الإصلاح', 'يحتاج متابعة', 'لم يتم الإصلاح']);
-      add('before_repair', 'صورة قبل الإصلاح', 'attachment');
-      add('after_repair', 'صورة بعد الإصلاح', 'attachment');
-    }
-    if (_hasKeyword(text, ['فحص', 'تفتيش', 'مراجعة', 'تدقيق', 'مطابقة'])) {
-      add('inspection_result', 'نتيجة الفحص', 'select',
-          required: true, options: ['سليم', 'يحتاج معالجة', 'غير مطابق']);
-      add('checklist_completed', 'تم تنفيذ قائمة الفحص', 'checkbox',
-          required: true);
-      add('compliance_percent', 'درجة الالتزام', 'percentage');
-      add('findings', 'الملاحظات والنتائج', 'textarea');
-      add('corrective_action', 'الإجراء التصحيحي', 'textarea');
-      add('evidence', 'مرفق الإثبات', 'attachment');
-    }
-    if (_hasKeyword(text, ['تنظيف', 'ترتيب', 'تجهيز', 'إنجاز'])) {
-      add('completion_percent', 'نسبة الإنجاز', 'percentage', required: true);
-      add('work_checklist', 'تم تنفيذ الأعمال المطلوبة', 'checkbox',
-          required: true);
-      add('place_status', 'حالة المكان', 'select',
-          required: true, options: ['جاهز', 'جاهز جزئيًا', 'غير جاهز']);
-      add('before_work', 'صورة قبل التنفيذ', 'attachment');
-      add('completion_evidence', 'صورة الإنجاز', 'attachment');
-    }
-    final hasCustomerContext = _hasKeyword(text, [
-      'عملاء',
-      'عميل',
-      'تحصيل',
-      'المستحق',
-      'مستحقات',
-      'اتصال',
-      'اتصالات',
-      'متابعة',
-    ]);
-    final hasAccountOrMoneyContext = _hasKeyword(text, [
-      'حسابات',
-      'حساب',
-      'فلوس',
-      'أموال',
-      'اموال',
-    ]);
-    final isCustomerCollectionTask = hasCustomerContext ||
-        (hasAccountOrMoneyContext && _hasKeyword(text, ['عملاء', 'عميل']));
-    if (isCustomerCollectionTask) {
-      // كلمات مثل «حسابات» و«فلوس» و«عملاء» تصف سياقًا واحدًا هنا؛
-      // لا ننشئ نموذج حسابات كاملًا فوق نموذج متابعة العملاء.
-      add('customer_account_status', 'حالة الحساب والتحصيل', 'select',
-          required: true,
-          options: [
-            'تم التحصيل',
-            'تحصيل جزئي',
-            'لم يتم التحصيل',
-            'وعد بالسداد',
-            'تعذر التواصل',
-            'لا توجد مستحقات'
-          ]);
-      add('customer_contact_summary', 'ملخص التواصل مع العميل', 'textarea', required: true);
-      add('collection_amount', 'المبلغ المحصل أو المتبقي', 'money');
-    }
-    // A general accounting purpose must not turn a customer-follow-up task
-    // into a generic accounting transaction form.
-    if (!isCustomerCollectionTask &&
-        _hasKeyword(text,
-            ['محاسبة', 'حساب', 'مصروف', 'قبض', 'صرف', 'تحويل', 'تسوية'])) {
-      add('financial_amount', 'المبلغ', 'money', required: true);
-      add('transaction_type', 'نوع العملية', 'select',
-          required: true, options: ['قبض', 'صرف', 'تسوية', 'تحويل']);
-      add('document_number', 'رقم المستند', 'text');
-      add('account_party', 'الحساب أو الجهة', 'text');
-      add('reconciliation_status', 'حالة المطابقة', 'select',
-          required: true, options: ['مطابق', 'غير مطابق', 'يحتاج مراجعة']);
-      add('financial_document', 'صورة المستند المالي', 'attachment');
-      add('accountant_notes', 'ملاحظات المحاسب', 'textarea');
-    }
-    if (_hasKeyword(text, ['خطاب', 'معاملة', 'طلب', 'اعتماد', 'إجراء إداري'])) {
-      add('transaction_number', 'رقم المعاملة', 'text');
-      add('responsible_entity', 'الجهة المعنية', 'text');
-      add('administrative_status', 'حالة المعاملة', 'select',
-          required: true,
-          options: ['جديدة', 'قيد المتابعة', 'مكتملة', 'متوقفة']);
-      add('administrative_action', 'الإجراء المتخذ', 'textarea');
-      add('next_action_date', 'تاريخ الإجراء التالي', 'date');
-      add('administrative_attachments', 'مرفقات المعاملة', 'attachment');
-    }
-    if (_hasKeyword(text, ['تقييم', 'جودة', 'رضا', 'أداء'])) {
-      add('quality_rating', 'التقييم', 'rating', required: true);
-      add('quality_notes', 'ملاحظات الجودة', 'textarea');
-    }
-    var extraIndex = 0;
-    for (final entry in row.extras.entries) {
-      final label = entry.key.trim();
-      if (label.isNotEmpty) {
-        add('${_fieldKey(label)}_$extraIndex', label, 'text');
-        extraIndex++;
-      }
-    }
-    add('execution_date', 'تاريخ التنفيذ', 'date', required: true);
-    add('notes', 'ملاحظات الموظف', 'textarea');
-    final uniqueFields = <Map<String, dynamic>>[];
-    final seenLabels = <String>{};
-    for (final field in fields) {
-      final label = '${field['label'] ?? ''}'
-          .replaceAll(RegExp(r'[\sـ]+'), '')
-          .trim();
-      final key = '${field['key'] ?? ''}';
-      if (seenLabels.add(label) || key == 'execution_date' || key == 'notes') {
-        uniqueFields.add(field);
-      }
-    }
-    // النموذج التلقائي مختصر عمدًا: ستة حقول كحد أعلى. يمكن للمستخدم
-    // إضافة أو حذف أو تعديل الحقول يدويًا من نافذة معاينة التقرير.
-    const maxAutomaticFields = 6;
-    if (uniqueFields.length <= maxAutomaticFields) return uniqueFields;
-    final tail = uniqueFields
-        .where((field) => field['key'] == 'execution_date' || field['key'] == 'notes')
-        .toList();
-    final head = uniqueFields
-        .where((field) => field['key'] != 'execution_date' && field['key'] != 'notes')
-        .take(maxAutomaticFields - (tail.length > maxAutomaticFields ? maxAutomaticFields : tail.length))
-        .toList();
-    return [...head, ...tail.take(maxAutomaticFields - head.length)];
   }
 
   Future<Map<String, dynamic>> _createUnifiedTask({
@@ -1550,12 +1302,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           if (draft.kpis.isNotEmpty) 'مؤشرات الأداء: ${draft.kpis.join('؛ ')}',
         ].join('\n');
         final reportSchema = draft.reportSchemasByTask[unifiedTaskReportKey(row)] ??
-            _automaticReportSchema(
-              row,
-              purpose: draft.purpose,
-              instructions: draft.instructions,
-              kpis: draft.kpis,
-            );
+            const <Map<String, dynamic>>[];
         final reportRequired = draft.reportRequired;
         final commonParams = <String, dynamic>{
           'p_organization_id': organizationId,
@@ -1624,7 +1371,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       return 'أحد حقول التقرير غير مكتمل أو غير صالح. تحقق من اسم الحقل ومفتاحه ونوعه ثم أعد المحاولة.';
     }
     if (text.contains('invalid_auto_report_schema')) {
-      return 'مخطط التقرير التلقائي غير صالح؛ يجب أن يحتوي على حقل واحد إلى 30 حقلًا.';
+      return 'مخطط التقرير غير صالح؛ أضف من حقل واحد إلى 30 حقلًا يدويًا.';
     }
     if (text.contains('consolidated_report_task_has_report')) {
       return 'لا يمكن تعديل هذه المجموعة لأن أحد تقاريرها أُرسل بالفعل؛ بقي التقرير مرتبطًا بمهمته الأصلية.';
@@ -1771,14 +1518,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                                 : (_selectedEmployeeTasks.isNotEmpty
                                   ? _updateSelectedEmployeeTasks
                                   : null),
-                          reportSchemaBuilder:
-                              (row, purpose, instructions, kpis) =>
-                                  _automaticReportSchema(
-                            row,
-                            purpose: purpose,
-                            instructions: instructions,
-                            kpis: kpis,
-                          ),
                           onChanged: () {
                             if (!_hasUnsavedChanges && mounted)
                               setState(() => _hasUnsavedChanges = true);

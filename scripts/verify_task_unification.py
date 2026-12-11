@@ -100,7 +100,21 @@ def main() -> None:
     require(table_editor, r"الحقول \(\$\{schema\.length\}/30\)", "task report editor displays the 30-field limit")
     require(table_editor, r"schema\.length >= 30", "task report editor enforces the 30-field limit")
     require(table_editor, r"validateTaskReportSchemaForStorage", "task report editor validates fields before saving")
-    require(table_screen, r"validateTaskReportSchemaForStorage[\s\S]{0,250}reportSchemaForStorage", "task send validates and normalizes automatic report schema")
+    require(table_editor, r"_manualSchemaFor\(UnifiedTaskRowData row\)[\s\S]{0,180}\?\?\s*const <Map<String, dynamic>>\[\]", "task report editor starts with an empty manual schema")
+    require(table_editor, r"DropdownMenuItem\(value: 'auto', child: Text\('يدوي'\)\)", "report field mode is labeled manual")
+    require(table_editor, r"إضافة وتعديل حقول التقرير يدويًا", "report field editor is explicitly opened for manual entry")
+    if any(
+        marker in table_editor + table_screen
+        for marker in (
+            "reportSchemaBuilder",
+            "_automaticSchemaFor",
+            "_automaticReportSchema",
+            "_generalSchemaFor",
+            "_hasKeyword",
+        )
+    ):
+        raise AssertionError("task reports must not generate fields from task text automatically")
+    require(table_screen, r"reportSchemasByTask\[unifiedTaskReportKey\(row\)\][\s\S]{0,250}validateTaskReportSchemaForStorage", "task send validates the manually entered report schema")
     require(table_screen, r"final normalizedSchema = reportSchemaForStorage\(schema\)[\s\S]{0,500}'p_report_schema': normalizedSchema", "unified report update normalizes the schema before RPC")
     if re.search(r"rpc\(['\"]create_unified_table_group_report['\"]", table_screen):
         raise AssertionError("new group report creation must not be called from task creation")
