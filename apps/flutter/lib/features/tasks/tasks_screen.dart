@@ -54,9 +54,10 @@ class _LedgerApprovedGroup {
 }
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, this.initialStatus});
+  const TasksScreen({super.key, this.initialStatus, this.initialView});
 
   final String? initialStatus;
+  final String? initialView;
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
@@ -134,6 +135,9 @@ class _TasksScreenState extends State<TasksScreen>
   @override
   void initState() {
     super.initState();
+    if (_sectionViews.contains(widget.initialView)) {
+      _view = widget.initialView!;
+    }
     const supportedStatuses = {'all', 'pending', 'in_progress', 'submitted', 'approved', 'rejected', 'late'};
     if (supportedStatuses.contains(widget.initialStatus)) {
       _statusFilter = widget.initialStatus!;
@@ -737,6 +741,11 @@ class _TasksScreenState extends State<TasksScreen>
   bool _matchesStatus(Map<String, dynamic> task, DateTime now) {
     final status = _normalizedStatus(task);
     if (_statusFilter == 'all') return true;
+    if (_statusFilter == 'submitted') {
+      final taskId = '${task['id'] ?? ''}';
+      final reportPendingReview = _reportByTask[taskId]?['status'] == 'submitted';
+      return status == 'submitted' || reportPendingReview;
+    }
     if (_statusFilter == 'late') {
       if (status == 'approved' || status == 'cancelled') return false;
       final due = DateTime.tryParse('${task['due_at'] ?? ''}');
