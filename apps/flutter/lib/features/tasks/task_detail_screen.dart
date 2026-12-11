@@ -1722,6 +1722,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             final reportDate =
                 DateTime.tryParse(dateValue ?? '')?.toLocal() ?? DateTime.now();
             final employeeName = '${_task?['employee_name'] ?? ''}'.trim();
+            final taskTitle = title.trim();
+            final reportHeading = reportTitle.trim();
+            final normalizedTaskTitle = taskTitle.replaceAll(
+              RegExp(r'\s+'),
+              ' ',
+            );
+            final normalizedReportHeading = reportHeading.replaceAll(
+              RegExp(r'\s+'),
+              ' ',
+            );
+            final showTaskTitleSeparately =
+                taskTitle.isNotEmpty &&
+                normalizedTaskTitle != normalizedReportHeading;
             final widgets = <pw.Widget>[
               reportTheme.employeeReportsHeader(
                 title: 'كشف تقارير الموظف',
@@ -1733,23 +1746,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 arabicFont: naskhFont,
               ),
               ReportPdfTheme.employeeReportSectionTitle(
-                reportTitle.trim().isEmpty ? 'نموذج تقرير' : reportTitle,
+                reportHeading.isEmpty ? 'نموذج تقرير' : reportHeading,
                 font: naskhFont,
               ),
-              ReportPdfTheme.employeeReportAnswer(
-                label: 'المهمة',
-                font: naskhFont,
-                value: pw.Text(
-                  reportPdfSafeText(title.trim().isEmpty ? '—' : title),
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: pw.TextStyle(
-                    font: naskhFont,
-                    fontSize: 9,
-                    color: PdfColor.fromHex('#253746'),
+              if (showTaskTitleSeparately)
+                ReportPdfTheme.employeeReportAnswer(
+                  label: 'المهمة',
+                  font: naskhFont,
+                  value: pw.Text(
+                    reportPdfSafeText(taskTitle),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: 9,
+                      color: PdfColor.fromHex('#253746'),
+                    ),
                   ),
                 ),
-              ),
             ];
             void flushNormalFields() {
               if (normalFields.isEmpty) return;
