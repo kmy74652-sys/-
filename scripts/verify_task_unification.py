@@ -73,6 +73,9 @@ def main() -> None:
     automatic_report_migration = read(
         "supabase/migrations/20261211031500_allow_canonical_task_report_types.sql"
     )
+    report_update_migration = read(
+        "supabase/migrations/20261211103500_allow_canonical_task_report_update.sql"
+    )
     designer_type_block = report_field_types.split(
         "const reportDesignerFieldTypes = <String, String>{", 1
     )[1].split("};", 1)[0]
@@ -85,11 +88,20 @@ def main() -> None:
             "automatic task-report RPC does not accept designer types: "
             + ", ".join(missing_rpc_types)
         )
+    update_type_block = report_update_migration.split("v_type not in (", 1)[1].split(") then", 1)[0]
+    update_rpc_types = set(re.findall(r"'([^']+)'", update_type_block))
+    missing_update_types = sorted(designer_types - update_rpc_types)
+    if missing_update_types:
+        raise AssertionError(
+            "unified task-report update RPC does not accept designer types: "
+            + ", ".join(missing_update_types)
+        )
     require(automatic_report_migration, r"jsonb_array_length\(p_report_schema\) > 30", "automatic report RPC 30-field limit")
     require(table_editor, r"الحقول \(\$\{schema\.length\}/30\)", "task report editor displays the 30-field limit")
     require(table_editor, r"schema\.length >= 30", "task report editor enforces the 30-field limit")
     require(table_editor, r"validateTaskReportSchemaForStorage", "task report editor validates fields before saving")
     require(table_screen, r"validateTaskReportSchemaForStorage[\s\S]{0,250}reportSchemaForStorage", "task send validates and normalizes automatic report schema")
+    require(table_screen, r"final normalizedSchema = reportSchemaForStorage\(schema\)[\s\S]{0,500}'p_report_schema': normalizedSchema", "unified report update normalizes the schema before RPC")
     if re.search(r"rpc\(['\"]create_unified_table_group_report['\"]", table_screen):
         raise AssertionError("new group report creation must not be called from task creation")
     require(table_screen, r"final reportRequired = draft\.reportRequired", "per-task report requirement")

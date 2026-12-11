@@ -774,6 +774,11 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         : draft.reportMode == 'general'
             ? 'auto'
             : draft.reportMode;
+    final normalizedSchema = reportSchemaForStorage(schema);
+    final schemaError = validateTaskReportSchemaForStorage(normalizedSchema);
+    if (mode != 'ready' && schemaError != null) {
+      throw Exception(schemaError);
+    }
     try {
       await _db.rpc('admin_update_unified_task_report', params: {
         'p_organization_id': organizationId,
@@ -781,7 +786,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         'p_report_mode': mode,
         'p_report_template_id': draft.reportTemplateId,
         'p_report_version_id': draft.reportVersionId,
-        'p_report_schema': schema,
+        'p_report_schema': normalizedSchema,
       });
     } catch (error) {
       if (error.toString().contains('report_form_snapshot_immutable')) {
