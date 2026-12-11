@@ -1,6 +1,8 @@
 allprojects {
     repositories {
         google()
+        // Google-hosted Maven Central mirror avoids rate limits from the primary endpoint.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         // Central mirror used as a fallback when Maven Central returns HTTP 429.
         maven { url = uri("https://maven.aliyun.com/repository/central") }
         mavenCentral()

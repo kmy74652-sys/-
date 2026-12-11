@@ -11,6 +11,8 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
+        // Google-hosted Maven Central mirror avoids rate limits from the primary endpoint.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         google()
         // Plugin Portal avoids transient Maven Central rate limits for Gradle plugins.
         maven { url = uri("https://plugins.gradle.org/m2/") }
