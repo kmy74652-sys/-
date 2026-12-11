@@ -437,6 +437,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       }
     } on FunctionException catch (error) {
+      if (error.status == 503) {
+        if (mounted) setState(() => _error = null);
+        final refreshed = await _load();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                refreshed
+                    ? 'لم يصل تأكيد من الخدمة. تم تحديث القائمة؛ تحقق من حالة الرمز قبل إعادة المحاولة.'
+                    : 'لم يصل تأكيد من الخدمة وتعذر تحديث القائمة. حدّث الشاشة وتحقق من حالة الرمز قبل إعادة المحاولة.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
       final details = '${error.details ?? ''}';
       final message = switch (details) {
         String value when value.contains('employee_auth_not_linked') =>
@@ -451,8 +468,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'فشل تحديث رمز الدخول في خدمة المصادقة.',
         String value when value.contains('access_code_status_update_failed') =>
           'تم تحديث الرمز لكن تعذر تحديث حالة العضوية؛ أعد تحميل الصفحة قبل المحاولة.',
-        _ when error.status == 503 =>
-          'تم إرسال طلب تغيير الرمز، لكن خدمة المصادقة لم تؤكد النتيجة. أعد تحميل الشاشة وتحقق من وقت آخر تحديث قبل المحاولة مرة أخرى.',
         _ => 'تعذر حفظ الرمز (${error.status}). تحقق من الاتصال والصلاحية ثم حاول مجددًا.',
       };
       if (mounted) setState(() => _error = message);
