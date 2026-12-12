@@ -2109,38 +2109,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     return document.save();
   }
 
-  pw.Widget _classicPdfHeader(ReportPdfTheme theme, _UnifiedPdfTexts texts) => pw.Column(
+  pw.Widget _classicPdfHeader(ReportPdfTheme theme, _UnifiedPdfTexts texts) =>
+      pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          pw.Container(
-            padding: const pw.EdgeInsets.fromLTRB(9, 8, 9, 7),
-            decoration: pw.BoxDecoration(color: PdfColors.white, border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .8), borderRadius: pw.BorderRadius.circular(9)),
-            child: pw.Column(children: [
-              pw.Container(height: 4, color: ReportPdfTheme.officialNavy),
-              pw.SizedBox(height: 3),
-              pw.Container(height: 1.5, color: ReportPdfTheme.officialGold),
-              pw.SizedBox(height: 8),
-              pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-                pw.Container(width: 62, height: 62, padding: const pw.EdgeInsets.all(4), decoration: pw.BoxDecoration(border: pw.Border.all(color: ReportPdfTheme.officialGold, width: 1.2), borderRadius: pw.BorderRadius.circular(31)), child: theme.logo == null ? pw.SizedBox() : pw.Image(theme.logo!, fit: pw.BoxFit.contain)),
-                pw.SizedBox(width: 9),
-                pw.Container(width: 1, height: 58, color: ReportPdfTheme.officialGold),
-                pw.SizedBox(width: 10),
-                pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-                  pw.Text(_pdfSafeText(texts.arabicOrganization), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
-                  pw.SizedBox(height: 3),
-                  pw.Row(children: [pw.Expanded(child: pw.Container(height: .8, color: ReportPdfTheme.officialGold)), pw.SizedBox(width: 5), pw.Container(width: 6, height: 6, color: ReportPdfTheme.officialGold), pw.SizedBox(width: 5), pw.Expanded(child: pw.Container(height: .8, color: ReportPdfTheme.officialGold))]),
-                  pw.SizedBox(height: 3),
-                  pw.Text(_pdfSafeText(theme.settings.reportHeaderText.trim().isEmpty ? 'معًا .. نحو أداء أفضل' : theme.settings.reportHeaderText), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, color: ReportPdfTheme.officialNavy)),
-                ])),
-                pw.SizedBox(width: 10),
-                pw.SizedBox(width: 118, child: pw.Text(_pdfSafeText(texts.englishOrganization), maxLines: 1, textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy))),
-              ]),
-              pw.SizedBox(height: 8),
-              pw.SizedBox(height: 2),
-              pw.Container(color: ReportPdfTheme.officialNavy, padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 8), child: pw.Text(_pdfSafeText(texts.title), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.white))),
-            ]),
-          ),
-          pw.SizedBox(height: 8),
+          theme.officialHeader(texts.title, metadataOverride: const []),
           _pdfInfoTable(),
         ],
       );

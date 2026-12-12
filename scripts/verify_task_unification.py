@@ -232,16 +232,13 @@ def main() -> None:
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
-    require(pdf_builder, r"pw\.Widget employeeReportsHeader\([\s\S]{0,9000}كشف تقارير الموظف[\s\S]{0,1200}metadataCell\('إلى'[\s\S]{0,150}metadataCell\('من'[\s\S]{0,100}metadataCell\('الموظف'", "employee report PDF orders metadata cells right-to-left: employee, start date, end date")
-    header_builder = pdf_builder.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget fieldLabel", 1)[0]
-    require(header_builder, r"color: ReportPdfTheme\.officialNavy[\s\S]{0,300}كشف تقارير الموظف[\s\S]{0,500}color: PdfColors\.white", "employee report title uses the logo navy background with white text")
-    require(header_builder, r"color: ReportPdfTheme\.officialBorder", "employee report header accent uses logo blue instead of gold")
-    require(header_builder, r"pw\.Container\(\s*width: 2\.5,[\s\S]{0,300}width: 56,[\s\S]{0,300}pw\.Expanded\(flex: 2, child: pw\.SizedBox\(\)\)[\s\S]{0,120}pw\.Expanded\(\s*flex: 5,", "employee report logo sits in the left region with organization details on the right")
-    require(header_builder, r"companyName,[\s\S]{0,180}textDirection: pw\.TextDirection\.rtl,[\s\S]{0,100}textAlign: pw\.TextAlign\.right,[\s\S]{0,150}fontSize: 13\.5", "Arabic organization title is prominent and right-aligned")
-    require(header_builder, r"englishCompanyName,[\s\S]{0,400}textAlign: pw\.TextAlign\.right,[\s\S]{0,180}fontSize: 7\.5", "English organization title is right-aligned and legible")
-    require(header_builder, r"metadataCell\('إلى', endDateLabel\)[\s\S]{0,100}metadataCell\('من', startDateLabel\)[\s\S]{0,100}metadataCell\('الموظف', employeeName\)", "metadata cells are ordered right-to-left: employee, from date, to date")
-    if "officialGold" in header_builder or "metadataCell('الفترة'" in header_builder:
-        raise AssertionError("employee report header must omit the gold rule and combined period label")
+    require(pdf_builder, r"reportTheme\.employeeReportsHeader\([\s\S]{0,450}title: 'كشف تقارير الموظف'[\s\S]{0,250}metadata: \[\s*\['إلى', endDateLabel\],\s*\['من', startDateLabel\],\s*\['الموظف', employeeName\]", "employee report PDF delegates to the shared header and preserves employee/date cell order")
+    pdf_theme = read("apps/flutter/lib/shared/report_pdf_theme.dart")
+    header_builder = pdf_theme.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget _metadataCell", 1)[0]
+    require(pdf_theme, r"assets/images/dounhi_pdf_letterhead\.png", "shared PDF header loads the original institution letterhead asset")
+    require(header_builder, r"letterheadImage\(\)[\s\S]{0,1200}reportPdfSafeText\(title\)[\s\S]{0,600}color: PdfColors\.white", "employee report header uses the image and a navy title bar with white text")
+    require(header_builder, r"border: pw\.TableBorder\.all\(color: officialBorder", "employee report metadata keeps the blue table border")
+    require(header_builder, r"for \(final cell in cells\) metadataCell\(cell\[0\], cell\[1\]\)", "employee report metadata keeps the supplied cell order")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")
     require(tasks_screen, r"final startDateLabel = _employeeReportStartDate == null[\s\S]{0,200}final endDateLabel = formatIsoDate\(_employeeReportEndDate\)[\s\S]{0,250}startDateLabel: startDateLabel,[\s\S]{0,100}endDateLabel: endDateLabel", "employee report PDF uses the selected start and end filters separately")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,250}pw\.Align\([\s\S]{0,100}Alignment\.centerRight", "PDF report title background wraps the right-aligned title")
