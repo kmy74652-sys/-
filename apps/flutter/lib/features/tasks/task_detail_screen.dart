@@ -2439,14 +2439,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       textAlignVertical: TextAlignVertical.center,
       minLines: isLongText ? 7 : 1,
       maxLines: isLongText ? 7 : 1,
-      textInputAction: isLongText ? TextInputAction.next : null,
-      onSubmitted: isLongText
-          ? (_) {
-              if (!FocusScope.of(context).nextFocus()) {
-                FocusScope.of(context).unfocus();
-              }
-            }
-          : null,
+      textInputAction: isLongText ? TextInputAction.newline : null,
       inputFormatters:
           [
             'number',
