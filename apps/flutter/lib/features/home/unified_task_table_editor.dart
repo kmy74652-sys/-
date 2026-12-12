@@ -1610,23 +1610,59 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     );
   }
 
-  Widget _rowPriorityField(_UnifiedRow row) => DropdownButtonFormField<String>(
-        value: const ['low', 'normal', 'high', 'urgent'].contains(row.priority) ? row.priority : 'normal',
-        isExpanded: true,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-        decoration: _scheduleInputDecoration('الأولوية', compact: true),
-        items: const [
-          DropdownMenuItem(value: 'low', child: Text('منخفضة')),
-          DropdownMenuItem(value: 'normal', child: Text('عادية')),
-          DropdownMenuItem(value: 'high', child: Text('مرتفعة')),
-          DropdownMenuItem(value: 'urgent', child: Text('عاجلة')),
-        ],
-        onChanged: (value) {
-          if (value == null) return;
-          widget.onChanged?.call();
-          setState(() => row.priority = normalizeUnifiedTaskPriority(value));
-        },
-      );
+  Color _priorityColor(String priority) {
+    switch (normalizeUnifiedTaskPriority(priority)) {
+      case 'low':
+        return const Color(0xFF167044);
+      case 'normal':
+        return const Color(0xFF29465F);
+      case 'high':
+        return const Color(0xFF9A4D00);
+      case 'urgent':
+        return const Color(0xFFB42318);
+      default:
+        return const Color(0xFF29465F);
+    }
+  }
+
+  Widget _rowPriorityField(_UnifiedRow row) {
+    Text priorityText(String value, String label) => Text(
+          label,
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            color: _priorityColor(value),
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        );
+
+    return DropdownButtonFormField<String>(
+      value: const ['low', 'normal', 'high', 'urgent'].contains(row.priority)
+          ? row.priority
+          : 'normal',
+      isExpanded: true,
+      style: TextStyle(
+        color: _priorityColor(row.priority),
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+      ),
+      decoration: _scheduleInputDecoration('الأولوية', compact: true).copyWith(
+        filled: true,
+        fillColor: _priorityColor(row.priority).withValues(alpha: 0.08),
+      ),
+      items: [
+        DropdownMenuItem(value: 'low', child: priorityText('low', 'منخفضة')),
+        DropdownMenuItem(value: 'normal', child: priorityText('normal', 'عادية')),
+        DropdownMenuItem(value: 'high', child: priorityText('high', 'مرتفعة')),
+        DropdownMenuItem(value: 'urgent', child: priorityText('urgent', 'عاجلة')),
+      ],
+      onChanged: (value) {
+        if (value == null) return;
+        widget.onChanged?.call();
+        setState(() => row.priority = normalizeUnifiedTaskPriority(value));
+      },
+    );
+  }
 
   Widget _dateField() => TextField(
         controller: _startDate,
