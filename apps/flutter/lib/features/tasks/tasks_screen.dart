@@ -3958,8 +3958,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         }
       }
     }
-    final reportSummary =
-        'التقارير المستقلة: ${tasks.where((task) => task['report_required'] == true).length}';
     return Card(
       color: const Color(0xFFF8FBFA),
       margin: const EdgeInsets.only(bottom: 10),
@@ -4126,12 +4124,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               const SizedBox(height: 5),
               compactGrid(workFields),
             ],
-            const SizedBox(height: 6),
-            Text(
-              reportSummary,
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: AppColors.muted),
-            ),
           ],
         ),
       ),
