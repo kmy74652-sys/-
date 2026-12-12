@@ -1424,11 +1424,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             elevation: 0,
             color: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(22),
               side: const BorderSide(color: Color(0xFFD8E4E0)),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1436,12 +1436,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     textDirection: TextDirection.rtl,
                     children: [
                       CircleAvatar(
-                        radius: 14,
+                        radius: 20,
                         backgroundColor: const Color(0xFFE7F3EE),
-                        child: Text('${i + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                        child: Text('${i + 1}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                       ),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.navy))),
                       IconButton(
                         tooltip: expanded ? 'طي المهمة' : 'فتح المهمة',
                         onPressed: () {
@@ -1452,12 +1452,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                             row.isExpanded = !expanded;
                           });
                         },
-                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20),
+                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 26),
                       ),
                       IconButton(
                         tooltip: 'إضافة مهمة بعد هذا الصف',
                         onPressed: () => _insertScheduleRow(source, i + 1),
-                        icon: const Icon(Icons.add_circle_outline, size: 20),
+                        icon: const Icon(Icons.add_circle_outline, size: 26),
                       ),
                       IconButton(
                         tooltip: 'حذف المهمة',
@@ -1471,7 +1471,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                             }
                           });
                         },
-                        icon: const Icon(Icons.delete_outline, size: 20),
+                        icon: const Icon(Icons.delete_outline, size: 26),
                       ),
                     ],
                   ),
@@ -1487,12 +1487,30 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       ),
                     ),
                   if (expanded) ...[
-                    const SizedBox(height: 8),
-                    for (final key in ordered)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _scheduleField(key, row),
-                      ),
+                    const SizedBox(height: 14),
+                    _scheduleField('task', row),
+                    if (ordered.contains('output')) ...[
+                      const SizedBox(height: 10),
+                      _scheduleField('output', row),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      textDirection: TextDirection.rtl,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _scheduleField('appointment', row)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _scheduleField('time', row)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _scheduleField('priority', row)),
+                      ],
+                    ),
+                    for (final key in ordered.where((key) =>
+                        !{'task', 'output', 'appointment', 'time', 'priority'}
+                            .contains(key))) ...[
+                      const SizedBox(height: 10),
+                      _scheduleField(key, row),
+                    ],
                   ],
                 ],
               ),
@@ -1508,6 +1526,33 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ? 'الأولوية'
           : AppCustomizer.instance.unifiedLabel(key);
 
+  InputDecoration _scheduleInputDecoration(
+    String label, {
+    Widget? icon,
+    bool compact = false,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(20),
+      borderSide: const BorderSide(color: Color(0xFFD0D3D5), width: 1.2),
+    );
+    return InputDecoration(
+      labelText: label,
+      isDense: false,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 14,
+        vertical: compact ? 14 : 18,
+      ),
+      prefixIcon: icon,
+      prefixIconConstraints:
+          icon == null ? null : const BoxConstraints(minWidth: 32, minHeight: 44),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(color: AppColors.navy, width: 1.6),
+      ),
+    );
+  }
+
   Widget _scheduleField(String key, _UnifiedRow row) {
     if (key == 'time') return _timeRangeField(row);
     if (key == 'appointment') return _rowDateField(row);
@@ -1520,7 +1565,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               : row.custom(key),
       onChanged: (_) => widget.onChanged?.call(),
       textAlign: _textAlign(key),
-      decoration: InputDecoration(isDense: true, labelText: _scheduleColumnLabel(key)),
+      maxLines: key == 'task' || key == 'output' ? 2 : 1,
+      style: const TextStyle(fontSize: 15),
+      decoration: _scheduleInputDecoration(_scheduleColumnLabel(key)),
     );
   }
 
@@ -1531,10 +1578,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       readOnly: true,
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
-      decoration: const InputDecoration(
-        labelText: 'موعد التنفيذ',
-        isDense: true,
-        suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+      style: const TextStyle(fontSize: 10),
+      decoration: _scheduleInputDecoration(
+        'موعد التنفيذ',
+        icon: const Icon(Icons.calendar_today_outlined, size: 18),
+        compact: true,
       ),
       onTap: () async {
         widget.onChanged?.call();
@@ -1556,7 +1604,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _rowPriorityField(_UnifiedRow row) => DropdownButtonFormField<String>(
         value: const ['low', 'normal', 'high', 'urgent'].contains(row.priority) ? row.priority : 'normal',
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'الأولوية', isDense: true),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        decoration: _scheduleInputDecoration('الأولوية', compact: true),
         items: const [
           DropdownMenuItem(value: 'low', child: Text('منخفضة')),
           DropdownMenuItem(value: 'normal', child: Text('عادية')),
@@ -1599,13 +1648,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         maxLines: 1,
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-        style: const TextStyle(fontSize: 12),
-        decoration: const InputDecoration(
-          labelText: 'وقت التنفيذ',
-          hintText: '8:00 ص - 9:00 ص',
-          isDense: true,
-          suffixIcon: Icon(Icons.schedule_outlined, size: 19),
-        ),
+        style: const TextStyle(fontSize: 10),
+        decoration: _scheduleInputDecoration('وقت التنفيذ', compact: true),
         onTap: () {
           widget.onChanged?.call();
           _pickTimeRange(row);
