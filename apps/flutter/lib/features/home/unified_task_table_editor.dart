@@ -852,16 +852,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            textDirection: TextDirection.rtl,
-            children: [
-              IconButton(
-                tooltip: 'فتح مصمم التقارير',
-                onPressed: _openReportDesigner,
-                icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
-              ),
-            ],
-          ),
           DropdownButtonFormField<String>(
             value: _reportMode == 'ready'
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
@@ -980,26 +970,45 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ),
             ),
           ],
-          if (tasks.isNotEmpty)
+          if (tasks.isNotEmpty && _reportMode == 'general')
             Wrap(
               alignment: WrapAlignment.end,
               textDirection: TextDirection.rtl,
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
-                  onPressed: () => _editTaskReportManually(tasks),
-                  icon: const Icon(Icons.fact_check_outlined),
-                  label: Text(_reportMode == 'general' ? 'معاينة التقرير العام المختصر' : 'إضافة وتعديل حقول التقرير يدويًا'),
+                OutlinedButton.icon(
+                  onPressed: () => _shareGeneralReportPdf(tasks),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('تصدير PDF / مشاركة واتساب'),
                 ),
-                if (_reportMode == 'general')
-                  OutlinedButton.icon(
-                    onPressed: () => _shareGeneralReportPdf(tasks),
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
-                    label: const Text('تصدير PDF / مشاركة واتساب'),
-                  ),
               ],
             ),
+        ],
+      ),
+      actions: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.rtl,
+        children: [
+          if (tasks.isNotEmpty)
+            IconButton(
+              tooltip: _reportMode == 'general'
+                  ? 'معاينة التقرير العام المختصر'
+                  : 'إضافة وتعديل حقول التقرير يدويًا',
+              onPressed: () => _editTaskReportManually(tasks),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
+            ),
+          IconButton(
+            tooltip: 'فتح مصمم التقارير',
+            onPressed: _openReportDesigner,
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
+          ),
         ],
       ),
     );
@@ -1771,7 +1780,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
 
-  Widget _section(String title, Widget child) => Container(
+  Widget _section(String title, Widget child, {Widget? actions}) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: const Color(0xFFFAFCFD),
@@ -1787,15 +1796,33 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 color: const Color(0xFFF0F4F8),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(
-                title,
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.navy,
-                  fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
-                ),
-              ),
+              child: actions == null
+                  ? Text(
+                      title,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.navy,
+                        fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+                      ),
+                    )
+                  : Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.navy,
+                              fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+                            ),
+                          ),
+                        ),
+                        actions,
+                      ],
+                    ),
             ),
             const SizedBox(height: 10),
             child,
