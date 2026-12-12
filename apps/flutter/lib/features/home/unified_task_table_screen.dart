@@ -930,6 +930,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     final previousTasks = _selectedEmployeeTasks;
     if (previousTasks.isEmpty) return const SizedBox.shrink();
     final rows = <DataRow>[];
+    final mobileRows = <Widget>[];
     for (final task in previousTasks) {
       final description = _text(task['description']);
       final matches = RegExp(
@@ -949,32 +950,35 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                     match.group(2)?.trim() ?? '',
                   ])
               .toList();
-          for (final row in taskRows) {
-            rows.add(
-              DataRow(
-                cells: [
-                  DataCell(
-                    IconButton(
-                      tooltip: 'تعديل هذه المهمة',
-                      icon: const Icon(Icons.edit_outlined, color: Color(0xFF0B588A)),
-                      onPressed: () {
-                        if (!mounted) return;
-                        setState(() => _editingTask = task);
-                      },
-                    ),
+      for (final row in taskRows) {
+        final taskName = row[1].isEmpty ? '—' : row[1];
+        final executionTime = row[0].isEmpty
+            ? '—'
+            : formatArabicTaskTimeRange(row[0]);
+        mobileRows.add(
+          _previousUnifiedTaskMobileRow(task, taskName, executionTime),
+        );
+        rows.add(
+          DataRow(
+            cells: [
+              DataCell(
+                IconButton(
+                  tooltip: 'تعديل هذه المهمة',
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: Color(0xFF0B588A),
                   ),
-                  DataCell(
-                    Text(row[1].isEmpty ? '—' : row[1], textAlign: TextAlign.right),
-                  ),
-                  DataCell(
-                    Text(
-                      row[0].isEmpty ? '—' : formatArabicTaskTimeRange(row[0]),
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
-                ],
+                  onPressed: () {
+                    if (!mounted) return;
+                    setState(() => _editingTask = task);
+                  },
+                ),
               ),
-            );
+              DataCell(Text(taskName, textAlign: TextAlign.right)),
+              DataCell(Text(executionTime, textAlign: TextAlign.right)),
+            ],
+          ),
+        );
       }
     }
     return Card(
@@ -990,32 +994,118 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'المهام الحالية في الجدول الموحد',
+              'المهام الحالية',
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontWeight: FontWeight.w900,
                 color: Color(0xFF0B3458),
-                fontSize: 16,
+                fontSize: 15,
               ),
             ),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowColor: WidgetStatePropertyAll(Color(0xFFEAF1EF)),
-                columns: const [
-                  DataColumn(label: Text('إجراء')),
-                  DataColumn(label: Text('المهمة')),
-                  DataColumn(label: Text('وقت التنفيذ')),
-                ],
-                rows: rows,
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) => constraints.maxWidth < 520
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: mobileRows,
+                    )
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        headingRowColor: const WidgetStatePropertyAll(
+                          Color(0xFFEAF1EF),
+                        ),
+                        columns: const [
+                          DataColumn(label: Text('إجراء')),
+                          DataColumn(label: Text('المهمة')),
+                          DataColumn(label: Text('وقت التنفيذ')),
+                        ],
+                        rows: rows,
+                      ),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _previousUnifiedTaskMobileRow(
+    Map<String, dynamic> task,
+    String taskName,
+    String executionTime,
+  ) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFE1E8E5)),
+          ),
+        ),
+        child: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    taskName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: Color(0xFF17324D),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      const Icon(
+                        Icons.schedule_outlined,
+                        size: 15,
+                        color: Color(0xFF637381),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          'وقت التنفيذ: $executionTime',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: Color(0xFF637381),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'تعديل هذه المهمة',
+              onPressed: () {
+                if (!mounted) return;
+                setState(() => _editingTask = task);
+              },
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              icon: const Icon(
+                Icons.edit_outlined,
+                size: 21,
+                color: Color(0xFF0B588A),
+              ),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _updateExistingTask(UnifiedTaskTableDraft draft) async {
     final task = _editingTask;
