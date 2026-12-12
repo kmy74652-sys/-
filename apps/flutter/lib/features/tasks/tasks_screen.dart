@@ -2284,9 +2284,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               title: _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
               metadata: [
                 ['عدد المهام', '${rows.length}'],
-                ['تاريخ التصدير', exportDate],
+                ['تاريخ التصدير', '$exportDate\n$exportTime'],
                 ['الموظف', employeeLabel],
-                ['وقت التصدير', exportTime],
               ],
               arabicFont: naskhFont,
             ),
