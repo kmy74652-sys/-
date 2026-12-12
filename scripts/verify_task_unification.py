@@ -235,8 +235,11 @@ def main() -> None:
     require(pdf_builder, r"reportTheme\.employeeReportsHeader\([\s\S]{0,450}title: 'كشف تقارير الموظف'[\s\S]{0,250}metadata: \[\s*\['إلى', endDateLabel\],\s*\['من', startDateLabel\],\s*\['الموظف', employeeName\]", "employee report PDF delegates to the shared header and preserves employee/date cell order")
     pdf_theme = read("apps/flutter/lib/shared/report_pdf_theme.dart")
     header_builder = pdf_theme.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget _metadataCell", 1)[0]
-    require(pdf_theme, r"assets/images/dounhi_pdf_letterhead\.png", "shared PDF header loads the original institution letterhead asset")
-    require(header_builder, r"letterheadImage\(\)[\s\S]{0,1200}reportPdfSafeText\(title\)[\s\S]{0,600}color: PdfColors\.white", "employee report header uses the image and a navy title bar with white text")
+    require(pdf_theme, r"OrganizationBrandingStore\.instance\.forSession\(\)[\s\S]{0,1800}logoUrl[\s\S]{0,700}pw\.MemoryImage\(response\.bodyBytes\)", "shared PDF theme loads the current institution logo from application branding")
+    require(header_builder, r"logo == null[\s\S]{0,150}pw\.Image\(logo!", "employee report header renders the institution logo dynamically")
+    require(header_builder, r"settings\.reportCompanyName[\s\S]{0,400}settings\.reportEnglishCompanyName", "employee report header uses the institution names configured in the application")
+    if "dounhi_pdf_letterhead.png" in pdf_theme or "letterheadBanner" in pdf_theme:
+        raise AssertionError("PDF headers must be composed from live branding, not a static banner image")
     require(header_builder, r"border: pw\.TableBorder\.all\(color: officialBorder", "employee report metadata keeps the blue table border")
     require(header_builder, r"for \(final cell in cells\) metadataCell\(cell\[0\], cell\[1\]\)", "employee report metadata keeps the supplied cell order")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")

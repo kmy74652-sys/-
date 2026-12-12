@@ -113,17 +113,10 @@ pw.Widget reportPdfSignatureWidget(Object? raw) {
 }
 
 class ReportPdfTheme {
-  ReportPdfTheme(
-    this.settings, {
-    this.logo,
-    required this.letterheadBanner,
-    required this.latinRegular,
-    required this.latinBold,
-  });
+  ReportPdfTheme(this.settings, {this.logo, required this.latinRegular, required this.latinBold});
 
   final AppCustomizer settings;
   final pw.ImageProvider? logo;
-  final pw.ImageProvider letterheadBanner;
   final pw.Font latinRegular;
   final pw.Font latinBold;
 
@@ -143,12 +136,6 @@ class ReportPdfTheme {
     if (organizationBranding.address.trim().isNotEmpty) {
       settings.reportAddress = organizationBranding.address;
     }
-    final letterheadData = await rootBundle.load(
-      'assets/images/dounhi_pdf_letterhead.png',
-    );
-    final letterheadBanner = pw.MemoryImage(
-      letterheadData.buffer.asUint8List(),
-    );
     pw.ImageProvider? logo;
     // الشعار اختياري صراحةً. لا نستخدم شعار المؤسسة المشترك كـ fallback؛
     // حتى يبقى حذف الشعار من إعدادات الهوية محترمًا في ملفات PDF الجديدة.
@@ -165,13 +152,7 @@ class ReportPdfTheme {
     }
     final latinRegular = await ReportPdfTheme.latinRegularFont();
     final latinBold = await ReportPdfTheme.latinBoldFont();
-    return ReportPdfTheme(
-      settings,
-      logo: logo,
-      letterheadBanner: letterheadBanner,
-      latinRegular: latinRegular,
-      latinBold: latinBold,
-    );
+    return ReportPdfTheme(settings, logo: logo, latinRegular: latinRegular, latinBold: latinBold);
   }
 
   static final officialNavy = PdfColor.fromHex('#004A87');
@@ -190,23 +171,6 @@ class ReportPdfTheme {
   PdfColor get primary => officialNavy;
   PdfColor get heading => officialNavy;
   double get fontSize => settings.reportFontSize;
-  double get letterheadWidth => (PdfPageFormat.a4.width - 66) * .88;
-
-  pw.Widget letterheadImage() {
-    final width = letterheadWidth;
-    final height = width * 360 / 1536;
-    return pw.Center(
-      child: pw.SizedBox(
-        width: width,
-        height: height,
-        child: pw.Image(letterheadBanner, fit: pw.BoxFit.fill),
-      ),
-    );
-  }
-
-  pw.Widget _centerAtLetterheadWidth(pw.Widget child) => pw.Center(
-    child: pw.SizedBox(width: letterheadWidth, child: child),
-  );
 
   pw.Widget header(
     String title, {
@@ -243,66 +207,79 @@ class ReportPdfTheme {
     String? englishOrganization,
     List<List<String>>? metadataOverride,
   }) {
+    final organization = reportPdfSafeText(arabicOrganization ?? settings.reportCompanyName);
+    final englishName = reportPdfSafeText(englishOrganization ?? settings.reportEnglishCompanyName);
     final metadata = (metadataOverride ?? <List<String>>[
       ['القسم', department ?? settings.reportBranchName],
       ['الموظف', employee ?? ''],
       ['الفرع', branch ?? ''],
       ['الحالة', status ?? ''],
-      [
-        'التاريخ',
-        createdAt ??
-            (settings.reportShowExportDate
-                ? DateTime.now().toLocal().toString().split('.').first
-                : ''),
-      ],
+      ['التاريخ', createdAt ?? (settings.reportShowExportDate ? DateTime.now().toLocal().toString().split('.').first : '')],
       ['الفترة', period ?? ''],
     ]).where((item) => item.length >= 2 && item[1].trim().isNotEmpty).toList();
     final metadataRows = <pw.TableRow>[];
     for (var index = 0; index < metadata.length; index += 2) {
       final right = metadata[index];
       final left = index + 1 < metadata.length ? metadata[index + 1] : const ['', ''];
-      metadataRows.add(
-        pw.TableRow(
-          children: [
-            _metadataCell(right[0], right[1]),
-            _metadataCell(left[0], left[1]),
-          ],
-        ),
-      );
+      metadataRows.add(pw.TableRow(children: [_metadataCell(right[0], right[1]), _metadataCell(left[0], left[1])]));
     }
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      children: [
-        letterheadImage(),
-        pw.SizedBox(height: 8),
-        _centerAtLetterheadWidth(
-          pw.Container(
-            color: officialNavy,
-            padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 8),
-            child: pw.Text(
-              reportPdfSafeText(title),
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                fontSize: 15,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 12),
+      padding: const pw.EdgeInsets.all(8),
+      decoration: pw.BoxDecoration(border: pw.Border.all(color: officialBorder, width: .8), borderRadius: pw.BorderRadius.circular(8)),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Container(height: 5, color: officialNavy),
+          pw.Container(height: 2, margin: const pw.EdgeInsets.only(top: 2, bottom: 8), color: officialGold),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              if (logo != null) pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 10), child: pw.Image(logo!, width: 58, height: 58, fit: pw.BoxFit.contain)) else pw.SizedBox(width: 78),
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Text(
+                      organization,
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: officialNavy,
+                      ),
+                    ),
+                    if (settings.reportHeaderText.trim().isNotEmpty)
+                      pw.Text(
+                        reportPdfSafeText(settings.reportHeaderText),
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(fontSize: 8, color: officialNavy),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        ),
-        if (metadataRows.isNotEmpty)
-          _centerAtLetterheadWidth(
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(top: 8),
-              child: pw.Table(
-                border: pw.TableBorder.all(color: officialBorder, width: .5),
-                children: metadataRows,
+              pw.Expanded(
+                child: pw.Text(
+                  englishName,
+                  textDirection: pw.TextDirection.ltr,
+                  textAlign: pw.TextAlign.right,
+                  style: pw.TextStyle(
+                    font: latinBold,
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                    color: officialNavy,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        pw.SizedBox(height: 12),
-      ],
+          pw.SizedBox(height: 8),
+          pw.Container(color: officialNavy, padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 8), child: pw.Text(reportPdfSafeText(title), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: PdfColors.white))),
+          if (metadataRows.isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 8), child: pw.Table(border: pw.TableBorder.all(color: officialBorder, width: .5), children: metadataRows)),
+        ],
+      ),
     );
   }
 
@@ -311,12 +288,21 @@ class ReportPdfTheme {
     required List<List<String>> metadata,
     required pw.Font arabicFont,
   }) {
+    final companyName = reportPdfSafeText(
+      settings.reportCompanyName.isEmpty
+          ? 'مؤسسة الشاعري للتجارة العامة'
+          : settings.reportCompanyName,
+    );
+    final englishCompanyName = reportPdfSafeText(
+      settings.reportEnglishCompanyName,
+    );
+
     pw.Widget metadataCell(String label, String value) {
       if (label.trim().isEmpty && value.trim().isEmpty) {
         return pw.SizedBox();
       }
       return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         child: pw.RichText(
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
@@ -356,14 +342,67 @@ class ReportPdfTheme {
       );
     }
 
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      children: [
-        letterheadImage(),
-        pw.SizedBox(height: 8),
-        _centerAtLetterheadWidth(
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 10),
+      padding: const pw.EdgeInsets.all(9),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        border: pw.Border.all(color: officialBorder, width: .8),
+        borderRadius: pw.BorderRadius.circular(7),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Container(width: 2.5, height: 54, color: officialNavy),
+              pw.SizedBox(width: 10),
+              pw.SizedBox(
+                width: 56,
+                height: 56,
+                child: logo == null ? null : pw.Image(logo!, fit: pw.BoxFit.contain),
+              ),
+              pw.SizedBox(width: 12),
+              pw.Expanded(flex: 2, child: pw.SizedBox()),
+              pw.Expanded(
+                flex: 5,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      companyName,
+                      textDirection: pw.TextDirection.rtl,
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(
+                        font: arabicFont,
+                        fontSize: 15.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('#003B67'),
+                      ),
+                    ),
+                    if (englishCompanyName.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        englishCompanyName,
+                        textDirection: pw.TextDirection.ltr,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          font: latinBold,
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColor.fromHex('#003B67'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 8),
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: pw.BoxDecoration(
               color: officialNavy,
               borderRadius: pw.BorderRadius.circular(4),
@@ -380,33 +419,27 @@ class ReportPdfTheme {
               ),
             ),
           ),
-        ),
-        if (metadataRows.isNotEmpty) ...[
-          pw.SizedBox(height: 5),
-          _centerAtLetterheadWidth(
+          if (metadataRows.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
             pw.Table(
               border: pw.TableBorder.all(color: officialBorder, width: .5),
               children: metadataRows,
             ),
-          ),
+          ],
         ],
-        pw.SizedBox(height: 10),
-      ],
-    );
-  }
-
-  pw.Widget _metadataCell(String label, String value) {
-    if (label.trim().isEmpty && value.trim().isEmpty) return pw.SizedBox();
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: pw.Text(
-        reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
-        textDirection: pw.TextDirection.rtl,
-        textAlign: pw.TextAlign.right,
-        style: const pw.TextStyle(fontSize: pdfMetadataFontSize),
       ),
     );
   }
+
+  pw.Widget _metadataCell(String label, String value) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+    child: pw.Text(
+      reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      style: const pw.TextStyle(fontSize: pdfMetadataFontSize),
+    ),
+  );
 
   pw.Widget sectionHeader(String title) => pw.Container(
     width: double.infinity,
@@ -549,25 +582,20 @@ class ReportPdfTheme {
     );
     final pageWidth = PdfPageFormat.a4.width;
     final pageHeight = PdfPageFormat.a4.height;
-    const fixedBrandKeys = {'logo', 'company', 'headerText'};
     final keys = <String>[
-      ...settings.reportHeaderOrder.where((key) => !fixedBrandKeys.contains(key)),
+      'logo',
+      ...settings.reportHeaderOrder,
       'signature',
       'footer',
-      ...settings.reportCustomElements.keys.where(
-        (key) => !fixedBrandKeys.contains(key),
-      ),
+      ...settings.reportCustomElements.keys,
     ];
 
     Map<String, double> positionFor(String key, int index) {
       if (settings.reportCustomElements.containsKey(key) || settings.reportElementPositions.containsKey(key)) {
-        final position = settings.reportElementPosition(key);
-        return {
-          ...position,
-          'top': position['top']!.clamp(.20, .72).toDouble(),
-        };
+        return settings.reportElementPosition(key);
       }
-      return {'left': .08, 'top': (.20 + (index * .055)).clamp(.20, .72).toDouble(), 'width': .84, 'height': .045};
+      if (key == 'logo') return {'left': .06, 'top': .04, 'width': .18, 'height': .11};
+      return {'left': .08, 'top': (.04 + ((index + 1) * .055)).clamp(.02, .72).toDouble(), 'width': .84, 'height': .045};
     }
 
     String valueFor(String key) {
@@ -633,15 +661,15 @@ class ReportPdfTheme {
         build: (_) => pw.Stack(
           children: [
             pw.Positioned.fill(
-              child: pw.Container(color: PdfColors.white),
-            ),
-            pw.Positioned(
-              left: ((pageWidth - letterheadWidth) / 2).toDouble(),
-              top: (.035 * pageHeight).toDouble(),
-              child: pw.SizedBox(
-                width: letterheadWidth,
-                height: (letterheadWidth * 360 / 1536).toDouble(),
-                child: pw.Image(letterheadBanner, fit: pw.BoxFit.fill),
+              child: pw.Container(
+                color: PdfColors.white,
+                child: pw.Container(
+                  margin: const pw.EdgeInsets.all(18),
+                  decoration: pw.BoxDecoration(
+                    color: settings.reportHeaderStyle == 'minimal' ? PdfColors.white : PdfColor.fromHex('#EAF4F0'),
+                    border: settings.reportHeaderStyle == 'boxed' ? pw.Border.all(color: primary, width: .8) : null,
+                  ),
+                ),
               ),
             ),
             for (var index = 0; index < keys.length; index++)
