@@ -182,9 +182,10 @@ class ReportPdfTheme {
   PdfColor get primary => officialNavy;
   PdfColor get heading => officialNavy;
   double get fontSize => settings.reportFontSize;
+  double get letterheadWidth => (PdfPageFormat.a4.width - 66) * .88;
 
   pw.Widget letterheadImage() {
-    final width = PdfPageFormat.a4.width - 66;
+    final width = letterheadWidth;
     final height = width * 360 / 1536;
     return pw.Center(
       child: pw.SizedBox(
@@ -194,6 +195,10 @@ class ReportPdfTheme {
       ),
     );
   }
+
+  pw.Widget _centerAtLetterheadWidth(pw.Widget child) => pw.Center(
+    child: pw.SizedBox(width: letterheadWidth, child: child),
+  );
 
   pw.Widget header(
     String title, {
@@ -262,26 +267,30 @@ class ReportPdfTheme {
       children: [
         letterheadImage(),
         pw.SizedBox(height: 8),
-        pw.Container(
-          color: officialNavy,
-          padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 8),
-          child: pw.Text(
-            reportPdfSafeText(title),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(
-              fontSize: 15,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.white,
+        _centerAtLetterheadWidth(
+          pw.Container(
+            color: officialNavy,
+            padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 8),
+            child: pw.Text(
+              reportPdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                fontSize: 15,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
             ),
           ),
         ),
         if (metadataRows.isNotEmpty)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 8),
-            child: pw.Table(
-              border: pw.TableBorder.all(color: officialBorder, width: .5),
-              children: metadataRows,
+          _centerAtLetterheadWidth(
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 8),
+              child: pw.Table(
+                border: pw.TableBorder.all(color: officialBorder, width: .5),
+                children: metadataRows,
+              ),
             ),
           ),
         pw.SizedBox(height: 12),
@@ -344,29 +353,33 @@ class ReportPdfTheme {
       children: [
         letterheadImage(),
         pw.SizedBox(height: 8),
-        pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: pw.BoxDecoration(
-            color: officialNavy,
-            borderRadius: pw.BorderRadius.circular(4),
-          ),
-          child: pw.Text(
-            reportPdfSafeText(title),
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(
-              font: arabicFont,
-              fontSize: 11,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.white,
+        _centerAtLetterheadWidth(
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: pw.BoxDecoration(
+              color: officialNavy,
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Text(
+              reportPdfSafeText(title),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
             ),
           ),
         ),
         if (metadataRows.isNotEmpty) ...[
           pw.SizedBox(height: 5),
-          pw.Table(
-            border: pw.TableBorder.all(color: officialBorder, width: .5),
-            children: metadataRows,
+          _centerAtLetterheadWidth(
+            pw.Table(
+              border: pw.TableBorder.all(color: officialBorder, width: .5),
+              children: metadataRows,
+            ),
           ),
         ],
         pw.SizedBox(height: 10),
@@ -615,11 +628,11 @@ class ReportPdfTheme {
               child: pw.Container(color: PdfColors.white),
             ),
             pw.Positioned(
-              left: (.06 * pageWidth).toDouble(),
+              left: ((pageWidth - letterheadWidth) / 2).toDouble(),
               top: (.035 * pageHeight).toDouble(),
               child: pw.SizedBox(
-                width: (.88 * pageWidth).toDouble(),
-                height: (.88 * pageWidth * 360 / 1536).toDouble(),
+                width: letterheadWidth,
+                height: (letterheadWidth * 360 / 1536).toDouble(),
                 child: pw.Image(letterheadBanner, fit: pw.BoxFit.fill),
               ),
             ),
