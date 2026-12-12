@@ -2161,8 +2161,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   pw.Widget _pdfInfoCell(String text) {
     final parts = text.split('\n');
     return pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      pw.Expanded(child: pw.Text(_pdfSafeText(parts.length > 1 ? parts.sublist(1).join(' ') : text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8))),
-      if (parts.first.trim().isNotEmpty) ...[pw.SizedBox(width: 5), pw.Container(padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3), decoration: pw.BoxDecoration(color: ReportPdfTheme.officialNavy, borderRadius: pw.BorderRadius.circular(4)), child: pw.Text(_pdfSafeText(parts.first), textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 7, color: PdfColors.white)))],
+      pw.Expanded(child: pw.Text(_pdfSafeText(parts.length > 1 ? parts.sublist(1).join(' ') : text), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize))),
+      if (parts.first.trim().isNotEmpty) ...[pw.SizedBox(width: 5), pw.Container(padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3), decoration: pw.BoxDecoration(color: ReportPdfTheme.officialNavy, borderRadius: pw.BorderRadius.circular(4)), child: pw.Text(_pdfSafeText(parts.first), textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldLabelFontSize, color: PdfColors.white)))],
     ]));
   }
 
@@ -2225,7 +2225,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           textDirection: pw.TextDirection.rtl,
                           textAlign: pw.TextAlign.center,
                           style: const pw.TextStyle(
-                            fontSize: 8,
+                            fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
                             color: PdfColors.white,
                           ),
                         ),
@@ -2241,7 +2241,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
 
   pw.Widget _pdfTableCell(String value, {bool bold = false}) => pw.Padding(
     padding: const pw.EdgeInsets.all(6),
-    child: pw.Text(_pdfSafeText(value.trim().isEmpty ? 'لا يوجد' : value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+    child: pw.Text(_pdfSafeText(value.trim().isEmpty ? 'لا يوجد' : value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: ReportPdfTheme.pdfTableCellFontSize, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
   );
 
   String _pdfSafeText(String value) {

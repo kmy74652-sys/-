@@ -659,7 +659,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 textAlign: pw.TextAlign.center,
                 style: pw.TextStyle(
                   color: reportTheme.primary,
-                  fontSize: 9,
+                  fontSize: ReportPdfTheme.pdfFieldValueFontSize,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
@@ -801,7 +801,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _pdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
       textDirection: pw.TextDirection.rtl,
       textAlign: pw.TextAlign.right,
-      style: const pw.TextStyle(fontSize: 8.5),
+      style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfMetadataFontSize),
     ),
   );
 
@@ -810,7 +810,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
+        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldLabelFontSize, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
         pw.SizedBox(height: 3),
         pw.Container(
           width: double.infinity,
@@ -819,7 +819,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             _pdfSafeText(value.trim().isEmpty ? '—' : value),
             textDirection: _isLeftToRightPdfValue(value) ? pw.TextDirection.ltr : pw.TextDirection.rtl,
             textAlign: pw.TextAlign.right,
-            style: const pw.TextStyle(fontSize: 9),
+            style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
           ),
         ),
       ],
@@ -832,7 +832,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
+        pw.Text(_pdfSafeText(label), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: ReportPdfTheme.pdfMetadataFontSize, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy)),
         pw.SizedBox(height: 5),
         child,
       ],
@@ -845,7 +845,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     child: pw.Container(
       width: double.infinity,
       alignment: pw.Alignment.centerRight,
-      child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+      child: pw.Text(_pdfSafeText(value), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize)),
     ),
   );
 
@@ -1169,7 +1169,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               for (final key in keys.reversed)
                 pw.Padding(
                   padding: const pw.EdgeInsets.all(4),
-                  child: pw.Text(_pdfSafeText(_pdfColumnLabel(key, columns)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                  child: pw.Text(_pdfSafeText(_pdfColumnLabel(key, columns)), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: ReportPdfTheme.pdfTableSmallFontSize)),
                 ),
             ],
           ),
@@ -1182,7 +1182,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: pw.Container(
                       width: double.infinity,
                       alignment: pw.Alignment.centerRight,
-                      child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8)),
+                      child: pw.Text(_pdfSafeText(_displayValue(item[key])), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfTableSmallFontSize)),
                     ),
                   ),
               ],

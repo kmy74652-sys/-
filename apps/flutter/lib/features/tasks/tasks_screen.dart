@@ -2079,7 +2079,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     String value, {
     bool bold = false,
     pw.Font? font,
-    double fontSize = 8.5,
+    double fontSize = ReportPdfTheme.pdfTableCellFontSize,
     double horizontalPadding = 5,
     double verticalPadding = 5,
   }) => pw.Padding(
@@ -4700,7 +4700,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         textAlign: pw.TextAlign.right,
         style: pw.TextStyle(
           font: naskhFont,
-          fontSize: 8.5,
+          fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
           fontWeight: pw.FontWeight.bold,
           color: ReportPdfTheme.officialNavy,
         ),
@@ -4723,7 +4723,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             font: naskhFont,
-            fontSize: 9,
+            fontSize: ReportPdfTheme.pdfSectionTitleFontSize,
             fontWeight: pw.FontWeight.bold,
             color: ReportPdfTheme.officialNavy,
           ),
@@ -4754,7 +4754,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
                   font: naskhFont,
-                  fontSize: 9,
+                  fontSize: ReportPdfTheme.pdfFieldValueFontSize,
                   color: PdfColor.fromHex('#253746'),
                 ),
               ),
@@ -4794,7 +4794,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       'لا توجد صفوف قابلة للعرض.',
                       textDirection: pw.TextDirection.rtl,
                       textAlign: pw.TextAlign.right,
-                      style: pw.TextStyle(font: naskhFont, fontSize: 9),
+                      style: pw.TextStyle(font: naskhFont, fontSize: ReportPdfTheme.pdfTableSmallFontSize),
                     )
                   else
                     pw.Table(
@@ -4828,7 +4828,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   textAlign: pw.TextAlign.right,
                                   style: pw.TextStyle(
                                     font: naskhFont,
-                                    fontSize: 8,
+                                    fontSize: ReportPdfTheme.pdfTableSmallFontSize,
                                     fontWeight: pw.FontWeight.bold,
                                   ),
                                 ),
@@ -4855,7 +4855,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                     textAlign: pw.TextAlign.right,
                                     style: pw.TextStyle(
                                       font: naskhFont,
-                                      fontSize: 8,
+                                      fontSize: ReportPdfTheme.pdfTableSmallFontSize,
                                     ),
                                   ),
                                 ),

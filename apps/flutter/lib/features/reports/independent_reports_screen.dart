@@ -1477,7 +1477,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                       reportPdfSafeText(_historyPdfValue(value)),
                       textDirection: pw.TextDirection.rtl,
                       textAlign: pw.TextAlign.right,
-                      style: const pw.TextStyle(fontSize: 9),
+                      style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
                     ),
                   ),
                 );
@@ -1491,7 +1491,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                     'لا توجد بيانات مدخلة.',
                     textDirection: pw.TextDirection.rtl,
                     textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: 9),
+                    style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
                   ),
                 ),
               );
@@ -1506,7 +1506,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                     reportPdfSafeText(reviewNote),
                     textDirection: pw.TextDirection.rtl,
                     textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: 9),
+                    style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
                   ),
                 ),
               );
@@ -1536,7 +1536,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
-            fontSize: 9,
+            fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
             fontWeight: pw.FontWeight.bold,
             color: ReportPdfTheme.officialNavy,
           ),
@@ -1555,7 +1555,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         'لا توجد صفوف قابلة للعرض.',
         textDirection: pw.TextDirection.rtl,
         textAlign: pw.TextAlign.right,
-        style: const pw.TextStyle(fontSize: 8),
+        style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfTableSmallFontSize),
       );
     }
     pw.Widget cell(String text, {bool header = false}) => pw.Container(
@@ -1567,7 +1567,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         textDirection: pw.TextDirection.rtl,
         textAlign: pw.TextAlign.right,
         style: pw.TextStyle(
-          fontSize: 8,
+          fontSize: ReportPdfTheme.pdfTableSmallFontSize,
           fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
           color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
         ),

@@ -179,6 +179,14 @@ class ReportPdfTheme {
   static final officialGold = PdfColor.fromHex('#D9A52B');
   static final officialBorder = PdfColor.fromHex('#6EA6D8');
 
+  static const double pdfMetadataFontSize = 9.5;
+  static const double pdfFieldLabelFontSize = 9.5;
+  static const double pdfFieldValueFontSize = 10;
+  static const double pdfTableCellFontSize = 9.5;
+  static const double pdfTableSmallFontSize = 9;
+  static const double pdfSectionTitleFontSize = 10;
+  static const double pdfFooterFontSize = 8;
+
   PdfColor get primary => officialNavy;
   PdfColor get heading => officialNavy;
   double get fontSize => settings.reportFontSize;
@@ -308,7 +316,7 @@ class ReportPdfTheme {
         return pw.SizedBox();
       }
       return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         child: pw.RichText(
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
@@ -318,14 +326,14 @@ class ReportPdfTheme {
                 text: '${reportPdfSafeText(label)}: ',
                 style: pw.TextStyle(
                   font: arabicFont,
-                  fontSize: 8.5,
+                  fontSize: pdfMetadataFontSize,
                   fontWeight: pw.FontWeight.bold,
                   color: officialNavy,
                 ),
               ),
               pw.TextSpan(
                 text: reportPdfSafeText(value),
-                style: pw.TextStyle(font: arabicFont, fontSize: 8.5),
+                style: pw.TextStyle(font: arabicFont, fontSize: pdfMetadataFontSize),
               ),
             ],
           ),
@@ -355,7 +363,7 @@ class ReportPdfTheme {
         pw.SizedBox(height: 8),
         _centerAtLetterheadWidth(
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             decoration: pw.BoxDecoration(
               color: officialNavy,
               borderRadius: pw.BorderRadius.circular(4),
@@ -390,12 +398,12 @@ class ReportPdfTheme {
   pw.Widget _metadataCell(String label, String value) {
     if (label.trim().isEmpty && value.trim().isEmpty) return pw.SizedBox();
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: pw.Text(
         reportPdfSafeText('$label: ${value.trim().isEmpty ? '—' : value}'),
         textDirection: pw.TextDirection.rtl,
         textAlign: pw.TextAlign.right,
-        style: const pw.TextStyle(fontSize: 8),
+        style: const pw.TextStyle(fontSize: pdfMetadataFontSize),
       ),
     );
   }
@@ -424,7 +432,7 @@ class ReportPdfTheme {
       textAlign: pw.TextAlign.right,
       style: pw.TextStyle(
         font: font,
-        fontSize: 8.5,
+        fontSize: pdfFieldLabelFontSize,
         fontWeight: pw.FontWeight.bold,
         color: officialNavy,
       ),
@@ -478,7 +486,7 @@ class ReportPdfTheme {
         textAlign: pw.TextAlign.right,
         style: pw.TextStyle(
           font: font,
-          fontSize: 9,
+          fontSize: pdfSectionTitleFontSize,
           fontWeight: pw.FontWeight.bold,
           color: officialNavy,
         ),
@@ -495,8 +503,8 @@ class ReportPdfTheme {
     child: pw.Row(
       children: [
         pw.Expanded(child: _contactBlock()),
-        pw.Expanded(child: pw.Column(children: [pw.Text('${context == null ? '' : 'صفحة ${context.pageNumber} من ${context.pagesCount}'}', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7, color: officialNavy)), pw.Text(reportPdfSafeText(footerText ?? settings.reportFooterText), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7, color: officialNavy))])),
-        pw.Expanded(child: pw.Text(reportPdfSafeText(settings.reportCompanyName), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7, color: officialNavy))),
+        pw.Expanded(child: pw.Column(children: [pw.Text('${context == null ? '' : 'صفحة ${context.pageNumber} من ${context.pagesCount}'}', textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: pdfFooterFontSize, color: officialNavy)), pw.Text(reportPdfSafeText(footerText ?? settings.reportFooterText), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: pdfFooterFontSize, color: officialNavy))])),
+        pw.Expanded(child: pw.Text(reportPdfSafeText(settings.reportCompanyName), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: pdfFooterFontSize, color: officialNavy))),
       ],
     ),
   );
@@ -513,7 +521,7 @@ class ReportPdfTheme {
             reportPdfSafeText('الهاتف: $phone'),
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.left,
-            style: const pw.TextStyle(fontSize: 7),
+            style: const pw.TextStyle(fontSize: pdfFooterFontSize),
           ),
         if (address.isNotEmpty)
           pw.Text(
@@ -521,7 +529,7 @@ class ReportPdfTheme {
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.left,
             maxLines: 2,
-            style: const pw.TextStyle(fontSize: 7),
+            style: const pw.TextStyle(fontSize: pdfFooterFontSize),
           ),
       ],
     );
@@ -661,8 +669,8 @@ class ReportPdfTheme {
                   ['08:00', 'مهمة حالية', 'لا يوجد', 'جديدة'],
                   ['—', 'مهمة استثنائية', 'لا يوجد', 'جديدة'],
                 ],
-                headerStyle: pw.TextStyle(font: boldFontValue, fontSize: 9, color: primary),
-                cellStyle: pw.TextStyle(font: regular, fontSize: 8),
+                headerStyle: pw.TextStyle(font: boldFontValue, fontSize: pdfTableCellFontSize, color: primary),
+                cellStyle: pw.TextStyle(font: regular, fontSize: pdfTableSmallFontSize),
                 headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#EAF1EF')),
                 border: tableBorder,
                 cellAlignment: pw.Alignment.centerRight,
