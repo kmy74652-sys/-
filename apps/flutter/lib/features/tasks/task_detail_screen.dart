@@ -2430,19 +2430,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if ((type == 'date' || type == 'datetime') &&
         (controller?.text.isEmpty ?? true))
       controller?.text = DateTime.now().toUtc().toIso8601String();
+    final isLongText =
+        const {'textarea', 'long_text', 'notes', 'decision_notes'}.contains(type);
     return TextField(
       controller: controller,
       readOnly: type == 'date' || type == 'datetime',
       textAlign: TextAlign.right,
       textAlignVertical: TextAlignVertical.center,
-      minLines:
-          ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
-          ? 7
-          : 1,
-      maxLines:
-          ['textarea', 'long_text', 'notes', 'decision_notes'].contains(type)
-          ? 7
-          : 1,
+      minLines: isLongText ? 7 : 1,
+      maxLines: isLongText ? 7 : 1,
+      textInputAction: isLongText ? TextInputAction.next : null,
+      onSubmitted: isLongText
+          ? (_) {
+              if (!FocusScope.of(context).nextFocus()) {
+                FocusScope.of(context).unfocus();
+              }
+            }
+          : null,
       inputFormatters:
           [
             'number',
@@ -2455,17 +2459,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ].contains(type)
           ? [reportNumberInputFormatter]
           : null,
-      keyboardType:
-          const {
-            'number',
-            'integer',
-            'decimal',
-            'percentage',
-            'quantity',
-            'money',
-          }.contains(type)
+      keyboardType: const {
+        'number',
+        'integer',
+        'decimal',
+        'percentage',
+        'quantity',
+        'money',
+      }.contains(type)
           ? const TextInputType.numberWithOptions(decimal: true, signed: true)
-          : TextInputType.text,
+          : isLongText
+              ? TextInputType.multiline
+              : TextInputType.text,
       decoration: InputDecoration(
         labelText: title,
         helperText: '${field['description'] ?? ''}',
