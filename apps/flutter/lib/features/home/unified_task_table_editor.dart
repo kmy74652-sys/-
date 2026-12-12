@@ -68,6 +68,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     AppCustomizer.instance.load();
     _startDate.text = _formatDate(DateTime.now());
     _applyInitialDraft(widget.initialDraft);
+    if (_rows.isNotEmpty) _rows.first.isExpanded = true;
     if (widget.initialReportMode == 'general') {
       _reportMode = _reportTemplateId != null && _reportVersionId != null
           ? 'ready'
@@ -287,8 +288,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
       'exception': _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
       'report': _reportSelector(),
-      'kpi': _kpiTable(),
-      'notes': _section(store.unifiedLabel('notes'), TextField(controller: _reportNotes, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 3, decoration: const InputDecoration(hintText: 'تعليمات إضافية اختيارية؛ نموذج التقرير يحدده القالب المعتمد'))),
     };
     final visibleKeys = store.unifiedSectionOrder
         .where((key) => key != 'approval')
@@ -349,10 +348,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            onPressed: () {
-              widget.onChanged?.call();
-              setState(() => _rows.add(_UnifiedRow('', '', '')));
-            },
+            onPressed: () => _insertScheduleRow(_rows, _rows.length),
             icon: const Icon(Icons.add_box_outlined, size: 21),
             tooltip: 'إضافة مهمة يومية',
             padding: EdgeInsets.zero,
@@ -360,10 +356,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             constraints: const BoxConstraints.tightFor(width: 34, height: 34),
           ),
           IconButton(
-            onPressed: () {
-              widget.onChanged?.call();
-              setState(() => _exceptionRows.add(_UnifiedRow('', '', '')));
-            },
+            onPressed: () => _insertScheduleRow(_exceptionRows, _exceptionRows.length),
             icon: const Icon(Icons.event_available_outlined, size: 21),
             tooltip: 'إضافة مهمة استثنائية',
             padding: EdgeInsets.zero,
@@ -1397,6 +1390,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _scheduleTable(String title, List<_UnifiedRow> source) =>
       _section(title, _scheduleRows(source));
 
+  void _insertScheduleRow(List<_UnifiedRow> source, int index) {
+    widget.onChanged?.call();
+    final row = _UnifiedRow('', '', '');
+    for (final existing in source) {
+      existing.isExpanded = false;
+    }
+    row.isExpanded = true;
+    setState(() => source.insert(index, row));
+  }
+
   Widget _scheduleRows(List<_UnifiedRow> source) {
     final configured = AppCustomizer.instance.unifiedScheduleColumns
         .where((key) => !{'time', 'task', 'output'}.contains(key) || AppCustomizer.instance.isUnifiedFieldVisible(key))
@@ -1415,6 +1418,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         children: source.asMap().entries.map((entry) {
           final i = entry.key;
           final row = entry.value;
+          final expanded = row.isExpanded;
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
             elevation: 0,
@@ -1439,23 +1443,57 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       const SizedBox(width: 8),
                       Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
                       IconButton(
+                        tooltip: expanded ? 'طي المهمة' : 'فتح المهمة',
+                        onPressed: () {
+                          setState(() {
+                            for (final item in source) {
+                              item.isExpanded = false;
+                            }
+                            row.isExpanded = !expanded;
+                          });
+                        },
+                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20),
+                      ),
+                      IconButton(
                         tooltip: 'إضافة مهمة بعد هذا الصف',
-                        onPressed: () { widget.onChanged?.call(); setState(() => source.insert(i + 1, _UnifiedRow('', '', ''))); },
+                        onPressed: () => _insertScheduleRow(source, i + 1),
                         icon: const Icon(Icons.add_circle_outline, size: 20),
                       ),
                       IconButton(
                         tooltip: 'حذف المهمة',
-                        onPressed: source.isEmpty ? null : () { widget.onChanged?.call(); final removed = source.removeAt(i); removed.dispose(); setState(() {}); },
+                        onPressed: source.isEmpty ? null : () {
+                          widget.onChanged?.call();
+                          setState(() {
+                            final removed = source.removeAt(i);
+                            removed.dispose();
+                            if (removed.isExpanded && source.isNotEmpty) {
+                              source[i < source.length ? i : source.length - 1].isExpanded = true;
+                            }
+                          });
+                        },
                         icon: const Icon(Icons.delete_outline, size: 20),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  for (final key in ordered)
+                  if (!expanded && row.task.text.trim().isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _scheduleField(key, row),
+                      padding: const EdgeInsets.only(top: 4, right: 36),
+                      child: Text(
+                        row.task.text.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
                     ),
+                  if (expanded) ...[
+                    const SizedBox(height: 8),
+                    for (final key in ordered)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _scheduleField(key, row),
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -1688,54 +1726,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     return align == 'left' ? TextAlign.left : align == 'center' ? TextAlign.center : TextAlign.right;
   }
 
-
-  Widget _kpiTable() => _section(
-    'مؤشرات تقييم الأداء',
-    Column(
-      children: [
-        for (var i = 0; i < _kpis.length; i++)
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _kpis[i][0],
-                  onChanged: (_) => widget.onChanged?.call(),
-                  textAlign: TextAlign.right,
-                  decoration: const InputDecoration(labelText: 'المؤشر', isDense: true),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _kpis[i][1],
-                  onChanged: (_) => widget.onChanged?.call(),
-                  textAlign: TextAlign.right,
-                  decoration: const InputDecoration(labelText: 'معيار الإنجاز / القياس', isDense: true),
-                ),
-              ),
-              IconButton(
-                onPressed: _kpis.length == 1
-                    ? null
-                    : () {
-                        final row = _kpis.removeAt(i);
-                        for (final controller in row) controller.dispose();
-                        setState(() {});
-                      },
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
-          ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _kpis.add([TextEditingController(), TextEditingController()])),
-            icon: const Icon(Icons.add),
-            label: const Text('إضافة مؤشر'),
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _section(String title, Widget child) => Container(
         padding: const EdgeInsets.all(12),
@@ -2329,6 +2319,7 @@ class _UnifiedRow {
   final String localId;
   final TextEditingController time, endTime, appointmentDate, task, output;
   String priority;
+  bool isExpanded = false;
   final Map<String, TextEditingController> _extras;
   String get timeValue {
     final start = _standardUnifiedTime(time.text);
