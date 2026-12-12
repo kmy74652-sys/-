@@ -1429,15 +1429,20 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           final row = entry.value;
           final expanded = row.isExpanded;
           return Card(
-            margin: const EdgeInsets.only(bottom: 10),
+            margin: const EdgeInsets.only(bottom: 8),
             elevation: 0,
             color: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(18),
               side: const BorderSide(color: Color(0xFFD8E4E0)),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                expanded ? 12 : 8,
+                12,
+                expanded ? 12 : 8,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1445,12 +1450,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     textDirection: TextDirection.rtl,
                     children: [
                       CircleAvatar(
-                        radius: 20,
+                        radius: 18,
                         backgroundColor: const Color(0xFFE7F3EE),
-                        child: Text('${i + 1}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                        child: Text('${i + 1}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.navy))),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.navy))),
                       IconButton(
                         tooltip: expanded ? 'طي المهمة' : 'فتح المهمة',
                         onPressed: () {
@@ -1461,12 +1466,18 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                             row.isExpanded = !expanded;
                           });
                         },
-                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 26),
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 23, color: AppColors.navy),
                       ),
                       IconButton(
                         tooltip: 'إضافة مهمة بعد هذا الصف',
                         onPressed: () => _insertScheduleRow(source, i + 1),
-                        icon: const Icon(Icons.add_circle_outline, size: 26),
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                        icon: const Icon(Icons.add_circle_outline, size: 22, color: AppColors.green),
                       ),
                       IconButton(
                         tooltip: 'حذف المهمة',
@@ -1480,23 +1491,30 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                             }
                           });
                         },
-                        icon: const Icon(Icons.delete_outline, size: 26),
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                        icon: const Icon(Icons.delete_outline, size: 22, color: Color(0xFFB42318)),
                       ),
                     ],
                   ),
                   if (!expanded && row.task.text.trim().isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(top: 4, right: 36),
+                      padding: const EdgeInsets.only(top: 2, right: 42),
                       child: Text(
                         row.task.text.trim(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
-                        style: const TextStyle(color: Colors.black54),
+                        style: const TextStyle(
+                          color: Color(0xFF586775),
+                          fontSize: 12,
+                          height: 1.25,
+                        ),
                       ),
                     ),
                   if (expanded) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     _scheduleField('task', row),
                     if (ordered.contains('output')) ...[
                       const SizedBox(height: 10),
