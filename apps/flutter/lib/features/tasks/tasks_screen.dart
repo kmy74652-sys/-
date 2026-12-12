@@ -3759,48 +3759,13 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   Future<void> _addOfficialTask() async {
     if (!_canEditOfficialTasks) return;
     if (_employeeSelectionRequired) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('حدد اسم الموظف أولًا لإضافة المهمة إليه.'),
         ),
       );
       return;
     }
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      builder: (sheetContext) => Directionality(
-        textDirection: Directionality.of(context),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text(
-                  'إضافة إلى مهام الموظف',
-                  textAlign: TextAlign.right,
-                ),
-                subtitle: Text(
-                  'اختر نوع الإضافة المطلوبة',
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.add_task_outlined),
-                title: const Text('مهمة جديدة', textAlign: TextAlign.right),
-                subtitle: const Text(
-                  'إنشاء مهمة مستقلة للموظف',
-                  textAlign: TextAlign.right,
-                ),
-                onTap: () => Navigator.of(sheetContext).pop('task'),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || action == null) return;
     final route = Uri(
       path: '/admin/unified-tasks',
       queryParameters: {'employee': _employeeFilter},
