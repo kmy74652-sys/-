@@ -54,11 +54,6 @@ String _displayTaskTableTime(Object? raw) {
 String _taskPdfExportDate(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
-String _taskPdfExportTime(DateTime value) {
-  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
-  return '$hour:${value.minute.toString().padLeft(2, '0')} ${value.hour < 12 ? 'ص' : 'م'}';
-}
-
 String _taskPriorityKey(Object? value) {
   switch ('$value'.trim().toLowerCase()) {
     case 'low':
@@ -2244,7 +2239,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final employeeLabel = employee.isEmpty ? 'جميع الموظفين' : employee;
       final exportedAt = DateTime.now().toLocal();
       final exportDate = _taskPdfExportDate(exportedAt);
-      final exportTime = _taskPdfExportTime(exportedAt);
       pw.Widget textSection(String title, List<String> values) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -2284,7 +2278,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               title: _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
               metadata: [
                 ['عدد المهام', '${rows.length}'],
-                ['تاريخ التصدير', '$exportDate\n$exportTime'],
+                ['تاريخ التصدير', exportDate],
                 ['الموظف', employeeLabel],
               ],
               arabicFont: naskhFont,
