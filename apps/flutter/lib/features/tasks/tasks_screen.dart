@@ -151,7 +151,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _openingLedgerDetails = false;
   bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
-  bool _administrativeDetailsCollapsed = true;
   String? _organizationId;
   bool _canEditOfficialTasks = false;
   bool _canFilterEmployees = false;
@@ -3902,16 +3901,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       if (secondPeriod != '—' && secondPeriod.isNotEmpty)
         ('الفترة الثانية', secondPeriod),
     ];
-    final recommendations = value('التوصيات الإدارية') != '—'
-        ? value('التوصيات الإدارية')
-        : value('التعليمات');
-    final detailFields = <(String, String)>[
-      ('المسؤوليات الأساسية', value('المسؤوليات')),
-      ('الصلاحيات', value('الصلاحيات')),
-      ('التوصيات الإدارية', recommendations),
-      ('مؤشرات تقييم الأداء', value('مؤشرات الأداء')),
-      ('ملاحظات وتعليمات للإدارة أو الموظف', value('ملاحظات وتعليمات إضافية')),
-    ];
+    String officialCardStatusLabel(Map<String, dynamic> task) {
+      final label = _taskStatusDisplayLabel(task);
+      return label == 'التقرير بانتظار المراجعة' ? 'مراجعة' : label;
+    }
+
     final officialRows = <Map<String, dynamic>>[];
     final rowPattern = RegExp(
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
@@ -3945,7 +3939,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             outputLine.replaceFirst('المخرج المطلوب:', ''),
           ),
           'statusKey': _normalizedStatus(task),
-          'status': _taskStatusDisplayLabel(task),
+          'status': officialCardStatusLabel(task),
         });
       } else {
         for (final match in matches) {
@@ -3959,7 +3953,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               match.group(3)?.trim() ?? '',
             ),
             'statusKey': _normalizedStatus(task),
-            'status': _taskStatusDisplayLabel(task),
+            'status': officialCardStatusLabel(task),
           });
         }
       }
@@ -3978,22 +3972,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              textDirection: Directionality.of(context),
-              children: [
-                const Expanded(
-                  child: Text(
-                    'المهام الحالية',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
             Row(
               textDirection: Directionality.of(context),
               children: [
@@ -4147,43 +4125,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 5),
               compactGrid(workFields),
-            ],
-            const SizedBox(height: 6),
-            Row(
-              textDirection: Directionality.of(context),
-              children: [
-                Expanded(
-                  child: const Text(
-                    'التفاصيل الإدارية',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: _administrativeDetailsCollapsed
-                      ? 'إظهار التفاصيل'
-                      : 'إخفاء التفاصيل',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    _administrativeDetailsCollapsed
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 19,
-                    color: AppColors.navy,
-                  ),
-                  onPressed: () => setState(() {
-                    _administrativeDetailsCollapsed =
-                        !_administrativeDetailsCollapsed;
-                  }),
-                ),
-              ],
-            ),
-            if (!_administrativeDetailsCollapsed) ...[
-              const SizedBox(height: 5),
-              compactGrid(detailFields),
             ],
             const SizedBox(height: 6),
             Text(
