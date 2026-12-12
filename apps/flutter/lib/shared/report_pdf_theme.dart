@@ -229,7 +229,7 @@ class ReportPdfTheme {
             children: [
               if (logo != null) pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 10), child: pw.Image(logo!, width: 58, height: 58, fit: pw.BoxFit.contain)) else pw.SizedBox(width: 78),
               pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [pw.Text(organization, textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: officialNavy)), if (settings.reportHeaderText.trim().isNotEmpty) pw.Text(reportPdfSafeText(settings.reportHeaderText), textDirection: pw.TextDirection.rtl, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, color: officialNavy))])),
-              pw.Expanded(child: pw.Text(englishName, textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: latinBold, fontSize: 9, color: officialNavy))),
+              pw.Expanded(child: pw.Text(englishName, textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.right, style: pw.TextStyle(font: latinBold, fontSize: 14, fontWeight: pw.FontWeight.bold, color: officialNavy))),
             ],
           ),
           pw.SizedBox(height: 8),
@@ -340,8 +340,9 @@ class ReportPdfTheme {
                         textDirection: pw.TextDirection.ltr,
                         textAlign: pw.TextAlign.right,
                         style: pw.TextStyle(
-                          font: latinRegular,
-                          fontSize: 7.5,
+                          font: latinBold,
+                          fontSize: 13.5,
+                          fontWeight: pw.FontWeight.bold,
                           color: PdfColor.fromHex('#435363'),
                         ),
                       ),

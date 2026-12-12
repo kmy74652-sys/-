@@ -51,6 +51,14 @@ String _displayTaskTableTime(Object? raw) {
       : one(value);
 }
 
+String _taskPdfExportDate(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+String _taskPdfExportTime(DateTime value) {
+  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+  return '$hour:${value.minute.toString().padLeft(2, '0')} ${value.hour < 12 ? 'ص' : 'م'}';
+}
+
 String _taskPriorityKey(Object? value) {
   switch ('$value'.trim().toLowerCase()) {
     case 'low':
@@ -152,6 +160,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
   String? _organizationId;
+  String _currentEmployeeName = '';
   bool _canEditOfficialTasks = false;
   bool _canFilterEmployees = false;
   String _employeeFilter = '';
@@ -268,6 +277,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         _employeeFilter = '';
         _employees = [];
         _organizationId = null;
+        _currentEmployeeName = '';
         _canFilterEmployees = false;
         _canEditOfficialTasks = false;
         _serverHasMoreTasks = false;
@@ -794,6 +804,13 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   profile['institution_id'] ??
                   profile['organization_id'])
               ?.toString();
+      final employeeName = (profile['fullName'] ??
+              profile['full_name'] ??
+              profile['display_name'] ??
+              profile['employee_name'] ??
+              '')
+          .toString()
+          .trim();
       var employees = <Map<String, dynamic>>[];
       final canFilter =
           permissions.contains('tasks.manage') ||
@@ -818,6 +835,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           Supabase.instance.client.auth.currentUser?.id != uid) return;
       setState(() {
         _organizationId = organization;
+        _currentEmployeeName = employeeName;
         _canEditOfficialTasks =
             roles.contains('owner') || roles.contains('admin_followup');
         _canFilterEmployees = canFilter;
@@ -1229,6 +1247,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       }
     }
     if (!_canFilterEmployees && _tasks.isNotEmpty) {
+      if (_currentEmployeeName.isNotEmpty) return _currentEmployeeName;
       return _employeeNameForTask(_tasks.first);
     }
     return 'اختر الموظف';
@@ -2214,6 +2233,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     tasks = _filteredTasks;
     if (tasks.isEmpty) return;
     try {
+      if (!_identityLoaded) await _loadTaskEditIdentity();
       final reportTheme = await ReportPdfTheme.load();
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
       final naskhFont = await ReportPdfTheme.naskhFont();
@@ -2222,7 +2242,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final administrativeDetails = _tasksPdfAdministrativeDetails(tasks);
       final employee = _selectedEmployeeLabel().trim();
       final employeeLabel = employee.isEmpty ? 'جميع الموظفين' : employee;
-      final exportDate = DateTime.now().toLocal().toString().split('.').first;
+      final exportedAt = DateTime.now().toLocal();
+      final exportDate = _taskPdfExportDate(exportedAt);
+      final exportTime = _taskPdfExportTime(exportedAt);
       pw.Widget textSection(String title, List<String> values) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -2264,6 +2286,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 ['عدد المهام', '${rows.length}'],
                 ['تاريخ التصدير', exportDate],
                 ['الموظف', employeeLabel],
+                ['وقت التصدير', exportTime],
               ],
               arabicFont: naskhFont,
             ),
