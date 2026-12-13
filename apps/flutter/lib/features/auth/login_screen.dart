@@ -142,52 +142,95 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _LoginBrandLogo(branding: _branding),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'بوابة العمل والتواصل الإداري',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'DOUNHI',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Smart Business Management',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFFD9A441),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: .3,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'سجّل دخولك للوصول إلى مهامك، تقاريرك، وتنبيهات العمل في مكان واحد.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.muted, height: 1.5),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _LoginBrandLogo(branding: _branding),
+                        const SizedBox(width: 12),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'DOUNHI',
+                              style: TextStyle(
+                                fontSize: 25,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.navy,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            SizedBox(height: 3),
+                            Text(
+                              'Smart Business Management',
+                              style: TextStyle(
+                                color: Color(0xFFD9A441),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: .2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 20),
+                    Container(height: 1, color: const Color(0xFFE7EDF3)),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'بوابة العمل والتواصل الإداري',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: AppColors.navy,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'سجّل دخولك للوصول إلى مهامك، تقاريرك، وتنبيهات العمل في مكان واحد.',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                        height: 1.6,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(color: Colors.red),
-                          textAlign: TextAlign.right,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF1F0),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFF1C8C5)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: Color(0xFFB54745),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: const TextStyle(
+                                    color: Color(0xFF9F3836),
+                                    fontSize: 12,
+                                    height: 1.5,
+                                  ),
+                                  textAlign: TextAlign.right,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     TextField(
@@ -243,9 +286,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'نسيت رمز الدخول أو لم يُعيّن لك بعد؟ تواصل مع الإدارة.',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(color: AppColors.muted),
+                      'نسيت رمز الدخول أو لم يُعيّن لك بعد؟',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'تواصل مع الإدارة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.navy,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
@@ -273,8 +330,8 @@ class _LoginBrandLogo extends StatelessWidget {
     final url = branding.logoUrl;
     if (url == null || url.trim().isEmpty) {
       return Container(
-        height: 78,
-        width: 78,
+        height: 62,
+        width: 62,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -290,11 +347,12 @@ class _LoginBrandLogo extends StatelessWidget {
     }
     return Image.network(
       url,
-      height: 78,
+      height: 62,
+      width: 62,
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => const Icon(
         Icons.business_center_outlined,
-        size: 46,
+        size: 40,
         color: AppColors.navy,
       ),
     );
