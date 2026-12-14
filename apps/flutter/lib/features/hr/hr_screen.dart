@@ -14,8 +14,6 @@ class HrScreen extends StatefulWidget {
 
 class _HrScreenState extends State<HrScreen> {
   final _client = Supabase.instance.client;
-  static const _tabs = ['العقود', 'الدوام', 'الحضور', 'الرواتب'];
-  int _tab = 0;
   bool _loading = true, _busy = false, _canManage = false;
   String? _error, _notice, _organizationId;
   List<Map<String, dynamic>> _members = [],
@@ -23,7 +21,8 @@ class _HrScreenState extends State<HrScreen> {
       _schedules = [],
       _attendance = [],
       _periods = [];
-  String? _memberId, _periodId;
+  String? _contractMemberId, _scheduleMemberId, _attendanceMemberId;
+  String? _payrollMemberId, _periodId;
   final Map<String, TextEditingController> _c = {};
   TextEditingController field(String key, String initial) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
@@ -39,6 +38,8 @@ class _HrScreenState extends State<HrScreen> {
       'salary': '',
       'duties': '',
       'scheduleName': 'الدوام الأساسي',
+      'scheduleStartDate': DateTime.now().toIso8601String().substring(0, 10),
+      'scheduleEndDate': '',
       'startTime': '08:00',
       'endTime': '17:00',
       'breakMinutes': '60',
@@ -46,7 +47,8 @@ class _HrScreenState extends State<HrScreen> {
       'attendanceStatus': 'present',
       'checkIn': '08:00',
       'checkOut': '17:00',
-      'note': '',
+      'attendanceNote': '',
+      'payrollNote': '',
       'periodStart': '${DateTime.now().toIso8601String().substring(0, 7)}-01',
       'periodEnd': DateTime.now().toIso8601String().substring(0, 10),
       'base': '',
@@ -151,8 +153,18 @@ class _HrScreenState extends State<HrScreen> {
           p['entries'] = [];
         }
       }
-      if (_memberId == null || !_members.any((m) => m['id'] == _memberId))
-        _memberId = _members.isEmpty ? null : _members.first['id'].toString();
+      final memberIds = _members.map((m) => m['id'].toString()).toSet();
+      final defaultMemberId = _members.isEmpty
+          ? null
+          : _members.first['id'].toString();
+      if (!memberIds.contains(_contractMemberId))
+        _contractMemberId = defaultMemberId;
+      if (!memberIds.contains(_scheduleMemberId))
+        _scheduleMemberId = defaultMemberId;
+      if (!memberIds.contains(_attendanceMemberId))
+        _attendanceMemberId = defaultMemberId;
+      if (!memberIds.contains(_payrollMemberId))
+        _payrollMemberId = defaultMemberId;
       if (_periodId != null &&
           !_periods.any((p) => p['id'].toString() == _periodId))
         _periodId = null;
@@ -209,7 +221,7 @@ class _HrScreenState extends State<HrScreen> {
   }
 
   Future<void> _contract() async {
-    final id = _memberId;
+    final id = _contractMemberId;
     final start = _text('startDate');
     final end = _text('endDate');
     final salary = _number('salary');
@@ -245,9 +257,9 @@ class _HrScreenState extends State<HrScreen> {
   }
 
   Future<void> _schedule() async {
-    final id = _memberId;
-    final start = _text('startDate');
-    final end = _text('endDate');
+    final id = _scheduleMemberId;
+    final start = _text('scheduleStartDate');
+    final end = _text('scheduleEndDate');
     final mins = int.tryParse(_text('breakMinutes'));
     if (id == null ||
         _text('scheduleName').isEmpty ||
@@ -303,7 +315,7 @@ class _HrScreenState extends State<HrScreen> {
   }
 
   Future<void> _recordAttendance() async {
-    final id = _memberId;
+    final id = _attendanceMemberId;
     final date = _text('workDate');
     final status = _text('attendanceStatus');
     final ci = _text('checkIn'), co = _text('checkOut');
@@ -341,7 +353,7 @@ class _HrScreenState extends State<HrScreen> {
           'p_check_out_at': co.isEmpty
               ? null
               : _adenUtc(date, co),
-          'p_note': _text('note'),
+          'p_note': _text('attendanceNote'),
         },
       );
     });
@@ -366,7 +378,7 @@ class _HrScreenState extends State<HrScreen> {
   }
 
   Future<void> _payrollEntry() async {
-    final id = _memberId;
+    final id = _payrollMemberId;
     final period = _periodId;
     final base = _number('base'),
         additions = _number('additions'),
@@ -393,7 +405,7 @@ class _HrScreenState extends State<HrScreen> {
           'p_additions': additions,
           'p_deductions': deductions,
           'p_currency': 'YER',
-          'p_note': _text('note'),
+          'p_note': _text('payrollNote'),
         },
       );
     });
@@ -433,8 +445,11 @@ class _HrScreenState extends State<HrScreen> {
           : Text(label),
     ),
   );
-  Widget _memberPicker() => DropdownButtonFormField<String>(
-    value: _memberId,
+  Widget _memberPicker(
+    String? value,
+    ValueChanged<String?> onChanged,
+  ) => DropdownButtonFormField<String>(
+    value: value,
     isExpanded: true,
     decoration: const InputDecoration(
       labelText: 'الموظف',
@@ -451,13 +466,40 @@ class _HrScreenState extends State<HrScreen> {
           ),
         )
         .toList(),
-    onChanged: _busy ? null : (v) => setState(() => _memberId = v),
+    onChanged: _busy ? null : onChanged,
   );
   Widget _card(String title, List<Widget> children) => SectionCard(
     title: title,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
+    ),
+  );
+  Widget _hrSection(
+    String title, {
+    required Widget? form,
+    required List<Widget> records,
+    bool initiallyExpanded = false,
+  }) => Card(
+    margin: const EdgeInsets.symmetric(vertical: 6),
+    clipBehavior: Clip.antiAlias,
+    child: ExpansionTile(
+      initiallyExpanded: initiallyExpanded,
+      title: Text(
+        title,
+        textAlign: TextAlign.right,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text('السجلات: ${records.length}', textAlign: TextAlign.right),
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      children: [
+        if (form != null) form,
+        if (records.isEmpty)
+          _card('لا توجد سجلات', [
+            Text('لا توجد سجلات في قسم $title', textAlign: TextAlign.right),
+          ]),
+        ...records,
+      ],
     ),
   );
   Widget _entry(String title, String detail) => Card(
@@ -491,172 +533,225 @@ class _HrScreenState extends State<HrScreen> {
       ),
     ),
   );
-  Widget _form() {
-    if (!_canManage)
-      return _card('عرض فقط', [
-        const Text(
-          'لا تملك صلاحية employee_hr.manage. يمكنك الاطلاع على السجلات التي تسمح بها سياسات الوصول.',
-          textAlign: TextAlign.right,
-        ),
-      ]);
-    if (_members.isEmpty)
-      return _card('لا يوجد موظفون نشطون', [
-        const Text(
-          'تعذر تقديم نماذج الموارد البشرية دون عضو نشط في المؤسسة.',
-          textAlign: TextAlign.right,
-        ),
-      ]);
-    if (_tab == 0)
-      return _card('إضافة عقد موظف', [
-        _memberPicker(),
-        _field('contractNo', 'رقم العقد'),
-        _field('contractType', 'نوع العقد', hint: 'دوام وظيفي'),
-        _field('startDate', 'تاريخ البداية', hint: 'YYYY-MM-DD'),
-        _field('endDate', 'تاريخ النهاية (اختياري)', hint: 'YYYY-MM-DD'),
-        _field(
-          'salary',
-          'الراتب الأساسي (YER)',
-          type: const TextInputType.numberWithOptions(decimal: true),
-        ),
-        _field('duties', 'المهام والمسؤوليات (كل مسؤولية في سطر)', lines: 3),
-        _action('حفظ العقد', _contract),
-      ]);
-    if (_tab == 1)
-      return _card('جدول الدوام', [
-        _memberPicker(),
-        _field('scheduleName', 'اسم الجدول'),
-        _field('startDate', 'تاريخ السريان', hint: 'YYYY-MM-DD'),
-        _field('endDate', 'نهاية السريان (اختياري)', hint: 'YYYY-MM-DD'),
-        _field('startTime', 'بداية الدوام', hint: '08:00'),
-        _field('endTime', 'نهاية الدوام', hint: '17:00'),
-        _field('breakMinutes', 'دقائق الاستراحة', type: TextInputType.number),
-        _action('حفظ جدول الدوام', _schedule),
-      ]);
-    if (_tab == 2)
-      return _card('تسجيل حضور أو انصراف', [
-        _memberPicker(),
-        _field('workDate', 'تاريخ الدوام', hint: 'YYYY-MM-DD'),
-        _field(
-          'attendanceStatus',
-          'الحالة',
-          hint: 'حاضر / غائب / متأخر / إجازة / عطلة',
-        ),
-        _field('checkIn', 'وقت الدخول (اختياري)', hint: '08:00'),
-        _field('checkOut', 'وقت الخروج (اختياري)', hint: '17:00'),
-        _field('note', 'ملاحظة', lines: 2),
-        _action('حفظ سجل الحضور', _recordAttendance),
-      ]);
-    return _card('إدارة الرواتب', [
-      _field('periodStart', 'بداية الفترة', hint: 'YYYY-MM-DD'),
-      _field('periodEnd', 'نهاية الفترة', hint: 'YYYY-MM-DD'),
-      _action('إنشاء فترة الرواتب', _period),
-      const Divider(),
-      DropdownButtonFormField<String>(
-        value: _periodId,
-        decoration: const InputDecoration(
-          labelText: 'فترة الرواتب',
-          border: OutlineInputBorder(),
-        ),
-        items: _periods
-            .map(
-              (p) => DropdownMenuItem(
-                value: p['id'].toString(),
-                child: Text(
-                  '${_value(p['period_start'])} إلى ${_value(p['period_end'])} · ${_statusLabel(p['status'])}',
-                  textDirection: TextDirection.rtl,
+  List<Widget> _sections() {
+    final canEdit = _canManage && _members.isNotEmpty;
+    final sections = <Widget>[];
+    if (!_canManage) {
+      sections.add(
+        _card('عرض فقط', [
+          const Text(
+            'لا تملك صلاحية employee_hr.manage. يمكنك الاطلاع على السجلات التي تسمح بها سياسات الوصول.',
+            textAlign: TextAlign.right,
+          ),
+        ]),
+      );
+    } else if (_members.isEmpty) {
+      sections.add(
+        _card('لا يوجد موظفون نشطون', [
+          const Text(
+            'تعذر تقديم نماذج الموارد البشرية دون عضو نشط في المؤسسة.',
+            textAlign: TextAlign.right,
+          ),
+        ]),
+      );
+    }
+
+    sections.add(
+      _hrSection(
+        'العقود',
+        initiallyExpanded: true,
+        form: canEdit
+            ? _card('إضافة عقد موظف', [
+                _memberPicker(
+                  _contractMemberId,
+                  (v) => setState(() => _contractMemberId = v),
                 ),
+                _field('contractNo', 'رقم العقد'),
+                _field('contractType', 'نوع العقد', hint: 'دوام وظيفي'),
+                _field('startDate', 'تاريخ البداية', hint: 'YYYY-MM-DD'),
+                _field('endDate', 'تاريخ النهاية (اختياري)', hint: 'YYYY-MM-DD'),
+                _field(
+                  'salary',
+                  'الراتب الأساسي (YER)',
+                  type: const TextInputType.numberWithOptions(decimal: true),
+                ),
+                _field(
+                  'duties',
+                  'المهام والمسؤوليات (كل مسؤولية في سطر)',
+                  lines: 3,
+                ),
+                _action('حفظ العقد', _contract),
+              ])
+            : null,
+        records: _contracts
+            .map(
+              (r) => _entry(
+                '${_value(r['contract_no'])} — ${_memberName(r['membership_id'])}',
+                '${_value(r['start_date'])} إلى ${_value(r['end_date'])} · ${_statusLabel(r['status'])} · ${_value(r['base_salary'])} ${uiCurrencyLabel(_value(r['salary_currency']))}',
               ),
             )
             .toList(),
-        onChanged: (v) => setState(() => _periodId = v),
       ),
-      const SizedBox(height: 8),
-      _memberPicker(),
-      _field(
-        'base',
-        'الراتب الأساسي (YER)',
-        type: const TextInputType.numberWithOptions(decimal: true),
-      ),
-      _field(
-        'additions',
-        'الإضافات',
-        type: const TextInputType.numberWithOptions(decimal: true),
-      ),
-      _field(
-        'deductions',
-        'الاستقطاعات',
-        type: const TextInputType.numberWithOptions(decimal: true),
-      ),
-      _field('note', 'ملاحظة', lines: 2),
-      _action('حفظ قيد الراتب', _payrollEntry),
-    ]);
-  }
+    );
 
-  List<Widget> _list() {
-    if (_tab == 0)
-      return _contracts
-          .map(
-            (r) => _entry(
-              '${_value(r['contract_no'])} — ${_memberName(r['membership_id'])}',
-              '${_value(r['start_date'])} إلى ${_value(r['end_date'])} · ${_statusLabel(r['status'])} · ${_value(r['base_salary'])} ${uiCurrencyLabel(_value(r['salary_currency']))}',
-            ),
-          )
-          .toList();
-    if (_tab == 1)
-      return _schedules
-          .map(
-            (r) => _entry(
-              '${_value(r['name'])} — ${_memberName(r['membership_id'])}',
-              '${_value(r['start_time'])} إلى ${_value(r['end_time'])} · استراحة ${_value(r['break_minutes'])} دقيقة · ${_value(r['effective_from'])}',
-            ),
-          )
-          .toList();
-    if (_tab == 2)
-      return _attendance
-          .map(
-            (r) => _entry(
-              '${_value(r['work_date'])} — ${_memberName(r['membership_id'])}',
-              '${_statusLabel(r['status'])} · دخول ${_value(r['check_in_at'])} · خروج ${_value(r['check_out_at'])} · ${_value(r['note'])}',
-            ),
-          )
-          .toList();
-    return _periods.map((r) {
-      final entries = (r['entries'] as List? ?? []);
-      return Card(
-        child: ExpansionTile(
-          title: Text(
-            '${_value(r['period_start'])} إلى ${_value(r['period_end'])} · ${_statusLabel(r['status'])}',
-            textAlign: TextAlign.right,
-          ),
-          subtitle: Text(
-            'اضغط لاختيار الفترة · ${entries.length} قيود',
-            textAlign: TextAlign.right,
-          ),
-          onExpansionChanged: (_) =>
-              setState(() => _periodId = r['id'].toString()),
-          children: entries
-              .map<Widget>(
-                (e) => ListTile(
-                  title: Text(
-                    _memberName(e['membership_id']),
-                    textAlign: TextAlign.right,
-                  ),
-                  subtitle: Text(
-                    'صافي ${_value(e['net_amount'])} ${_value(e['currency'])}',
-                    textAlign: TextAlign.right,
-                  ),
+    sections.add(
+      _hrSection(
+        'الدوام',
+        form: canEdit
+            ? _card('جدول الدوام', [
+                _memberPicker(
+                  _scheduleMemberId,
+                  (v) => setState(() => _scheduleMemberId = v),
                 ),
-              )
-              .toList(),
-        ),
-      );
-    }).toList();
+                _field('scheduleName', 'اسم الجدول'),
+                _field('scheduleStartDate', 'تاريخ السريان', hint: 'YYYY-MM-DD'),
+                _field(
+                  'scheduleEndDate',
+                  'نهاية السريان (اختياري)',
+                  hint: 'YYYY-MM-DD',
+                ),
+                _field('startTime', 'بداية الدوام', hint: '08:00'),
+                _field('endTime', 'نهاية الدوام', hint: '17:00'),
+                _field('breakMinutes', 'دقائق الاستراحة', type: TextInputType.number),
+                _action('حفظ جدول الدوام', _schedule),
+              ])
+            : null,
+        records: _schedules
+            .map(
+              (r) => _entry(
+                '${_value(r['name'])} — ${_memberName(r['membership_id'])}',
+                '${_value(r['start_time'])} إلى ${_value(r['end_time'])} · استراحة ${_value(r['break_minutes'])} دقيقة · ${_value(r['effective_from'])}',
+              ),
+            )
+            .toList(),
+      ),
+    );
+
+    sections.add(
+      _hrSection(
+        'الحضور',
+        form: canEdit
+            ? _card('تسجيل حضور أو انصراف', [
+                _memberPicker(
+                  _attendanceMemberId,
+                  (v) => setState(() => _attendanceMemberId = v),
+                ),
+                _field('workDate', 'تاريخ الدوام', hint: 'YYYY-MM-DD'),
+                _field(
+                  'attendanceStatus',
+                  'الحالة',
+                  hint: 'حاضر / غائب / متأخر / إجازة / عطلة',
+                ),
+                _field('checkIn', 'وقت الدخول (اختياري)', hint: '08:00'),
+                _field('checkOut', 'وقت الخروج (اختياري)', hint: '17:00'),
+                _field('attendanceNote', 'ملاحظة', lines: 2),
+                _action('حفظ سجل الحضور', _recordAttendance),
+              ])
+            : null,
+        records: _attendance
+            .map(
+              (r) => _entry(
+                '${_value(r['work_date'])} — ${_memberName(r['membership_id'])}',
+                '${_statusLabel(r['status'])} · دخول ${_value(r['check_in_at'])} · خروج ${_value(r['check_out_at'])} · ${_value(r['note'])}',
+              ),
+            )
+            .toList(),
+      ),
+    );
+
+    final payrollForm = canEdit
+        ? _card('إدارة الرواتب', [
+            _field('periodStart', 'بداية الفترة', hint: 'YYYY-MM-DD'),
+            _field('periodEnd', 'نهاية الفترة', hint: 'YYYY-MM-DD'),
+            _action('إنشاء فترة الرواتب', _period),
+            const Divider(),
+            DropdownButtonFormField<String>(
+              value: _periodId,
+              decoration: const InputDecoration(
+                labelText: 'فترة الرواتب',
+                border: OutlineInputBorder(),
+              ),
+              items: _periods
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p['id'].toString(),
+                      child: Text(
+                        '${_value(p['period_start'])} إلى ${_value(p['period_end'])} · ${_statusLabel(p['status'])}',
+                        textDirection: TextDirection.rtl,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => _periodId = v),
+            ),
+            const SizedBox(height: 8),
+            _memberPicker(
+              _payrollMemberId,
+              (v) => setState(() => _payrollMemberId = v),
+            ),
+            _field(
+              'base',
+              'الراتب الأساسي (YER)',
+              type: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            _field(
+              'additions',
+              'الإضافات',
+              type: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            _field(
+              'deductions',
+              'الاستقطاعات',
+              type: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            _field('payrollNote', 'ملاحظة', lines: 2),
+            _action('حفظ قيد الراتب', _payrollEntry),
+          ])
+        : null;
+    sections.add(
+      _hrSection(
+        'الرواتب',
+        form: payrollForm,
+        records: _periods.map((r) {
+          final entries = (r['entries'] as List? ?? []);
+          return Card(
+            child: ExpansionTile(
+              title: Text(
+                '${_value(r['period_start'])} إلى ${_value(r['period_end'])} · ${_statusLabel(r['status'])}',
+                textAlign: TextAlign.right,
+              ),
+              subtitle: Text(
+                'اضغط لاختيار الفترة · ${entries.length} قيود',
+                textAlign: TextAlign.right,
+              ),
+              onExpansionChanged: (_) =>
+                  setState(() => _periodId = r['id'].toString()),
+              children: entries
+                  .map<Widget>(
+                    (e) => ListTile(
+                      title: Text(
+                        _memberName(e['membership_id']),
+                        textAlign: TextAlign.right,
+                      ),
+                      subtitle: Text(
+                        'صافي ${_value(e['net_amount'])} ${_value(e['currency'])}',
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+    return sections;
   }
 
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'الموارد البشرية',
-    subtitle: 'العقود والدوام والرواتب',
+    subtitle: 'العقود والدوام والحضور والرواتب',
     child: Directionality(
       textDirection: TextDirection.rtl,
       child: RefreshIndicator(
@@ -666,22 +761,6 @@ class _HrScreenState extends State<HrScreen> {
             : ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: List.generate(
-                        _tabs.length,
-                        (i) => Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: ChoiceChip(
-                            label: Text(_tabs[i]),
-                            selected: _tab == i,
-                            onSelected: (_) => setState(() => _tab = i),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                   if (_error != null)
                     _card('تعذر إتمام العملية', [
                       Text(_error!, textAlign: TextAlign.right),
@@ -694,16 +773,7 @@ class _HrScreenState extends State<HrScreen> {
                     _card('تمت العملية', [
                       Text(_notice!, textAlign: TextAlign.right),
                     ]),
-                  _form(),
-                  if (_list().isEmpty)
-                    _card('لا توجد سجلات', [
-                      Text(
-                        'لا توجد سجلات في قسم ${_tabs[_tab]}',
-                        textAlign: TextAlign.right,
-                      ),
-                    ])
-                  else
-                    ..._list(),
+                  ..._sections(),
                 ],
               ),
       ),
