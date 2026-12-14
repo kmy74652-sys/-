@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
+import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/user_error_messages.dart';
@@ -621,24 +622,141 @@ class _HrScreenState extends State<HrScreen> {
       keyboardType: type,
       maxLines: lines,
       textDirection: TextDirection.rtl,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        border: const OutlineInputBorder(),
-        isDense: true,
-      ),
+      decoration: _hrInputDecoration(label, hint: hint),
     ),
   );
+
+  InputDecoration _hrInputDecoration(
+    String label, {
+    String? hint,
+    Widget? prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.border),
+    );
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      filled: true,
+      fillColor: Colors.white,
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(color: AppColors.green, width: 1.5),
+      ),
+    );
+  }
+
+  String _shortDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  Widget _datePickerField(
+    String key,
+    String label, {
+    bool optional = false,
+  }) {
+    final selected = DateTime.tryParse(_text(key));
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _busy
+          ? null
+          : () async {
+              final now = DateTime.now();
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: selected ?? now,
+                firstDate: DateTime(1900),
+                lastDate: DateTime(2100, 12, 31),
+                helpText: label,
+                confirmText: 'تأكيد',
+                cancelText: 'إلغاء',
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  _c[key]!.text = picked.toIso8601String().substring(0, 10);
+                });
+              }
+            },
+      child: InputDecorator(
+        decoration: _hrInputDecoration(
+          label,
+          hint: optional ? 'اختياري' : null,
+          prefixIcon: const Icon(Icons.calendar_month_outlined),
+          suffixIcon: optional && selected != null
+              ? IconButton(
+                  tooltip: 'مسح التاريخ',
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _c[key]!.clear()),
+                  icon: const Icon(Icons.close_rounded),
+                )
+              : null,
+        ),
+        child: Text(
+          selected == null
+              ? (optional ? 'غير محدد' : 'اختر التاريخ')
+              : _shortDate(selected),
+          textAlign: TextAlign.right,
+          style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
+  Widget _timePickerField(String key, String label) {
+    final parts = _text(key).split(':');
+    final initial = parts.length == 2
+        ? TimeOfDay(
+            hour: int.tryParse(parts[0]) ?? 8,
+            minute: int.tryParse(parts[1]) ?? 0,
+          )
+        : const TimeOfDay(hour: 8, minute: 0);
+    final display = _text(key).isEmpty
+        ? 'اختر الوقت'
+        : formatArabicTime(DateTime(2020, 1, 1, initial.hour, initial.minute));
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _busy
+          ? null
+          : () async {
+              final picked = await showTimePicker(
+                context: context,
+                initialTime: initial,
+                helpText: label,
+                confirmText: 'تأكيد',
+                cancelText: 'إلغاء',
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  _c[key]!.text =
+                      '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+                });
+              }
+            },
+      child: InputDecorator(
+        decoration: _hrInputDecoration(
+          label,
+          prefixIcon: const Icon(Icons.schedule_outlined),
+        ),
+        child: Text(
+          display,
+          textAlign: TextAlign.right,
+          style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
 
   Widget _salaryCurrencyField() => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: DropdownButtonFormField<String>(
       initialValue: _text('salaryCurrency'),
-      decoration: const InputDecoration(
-        labelText: 'العملة',
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
+      decoration: _hrInputDecoration('العملة'),
       items: const ['YER', 'SAR', 'USD', 'EUR']
           .map(
             (code) => DropdownMenuItem(
@@ -661,11 +779,7 @@ class _HrScreenState extends State<HrScreen> {
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: DropdownButtonFormField<String>(
       initialValue: _text('attendanceStatus'),
-      decoration: const InputDecoration(
-        labelText: 'حالة الدوام',
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
+      decoration: _hrInputDecoration('حالة الدوام'),
       items: const {
         'present': 'حاضر',
         'absent': 'غائب',
@@ -704,16 +818,32 @@ class _HrScreenState extends State<HrScreen> {
           : Text(label),
     ),
   );
+
+  Widget _agreementSaveButton() => SizedBox(
+    width: double.infinity,
+    child: FilledButton.icon(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        backgroundColor: AppColors.navy,
+      ),
+      onPressed: _busy ? null : _saveAgreement,
+      icon: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.save_outlined),
+      label: const Text('حفظ اتفاقية العمل'),
+    ),
+  );
   Widget _memberPicker(
     String? value,
     ValueChanged<String?> onChanged,
   ) => DropdownButtonFormField<String>(
     initialValue: value,
     isExpanded: true,
-    decoration: const InputDecoration(
-      labelText: 'الموظف',
-      border: OutlineInputBorder(),
-    ),
+    decoration: _hrInputDecoration('الموظف'),
     items: _members
         .map(
           (m) => DropdownMenuItem(
@@ -814,58 +944,171 @@ class _HrScreenState extends State<HrScreen> {
   );
   Widget _agreementSection(bool canEdit) => _card('اتفاقية العمل', [
     if (canEdit) ...[
-      _memberPicker(
-        _agreementMemberId,
-        (v) => setState(() => _agreementMemberId = v),
-      ),
-      _field('startDate', 'تاريخ بداية الاتفاقية', hint: 'مثال: 2026-12-14'),
-      _field(
-        'endDate',
-        'تاريخ نهاية الاتفاقية (اختياري)',
-        hint: 'مثال: 2026-12-14',
-      ),
-      _groupHeading('بيانات العقد'),
-      _field('contractNo', 'رقم العقد'),
-      _field('contractType', 'نوع العقد', hint: 'عقد عمل'),
-      Row(
-        textDirection: TextDirection.rtl,
-        children: [
-          Expanded(
-            flex: 2,
-            child: _field(
-              'salary',
-              'مبلغ الراتب',
-              type: const TextInputType.numberWithOptions(decimal: true),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.navy,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(28),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.assignment_outlined, color: Colors.white),
             ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'نموذج اتفاقية عمل',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'بيانات وظيفية موثقة للموظف المحدد',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      FormSection(
+        title: 'بيانات الموظف والاتفاقية',
+        icon: Icons.badge_outlined,
+        note: 'حدد الموظف ومدة الاتفاقية ورقمها.',
+        children: [
+          _memberPicker(
+            _agreementMemberId,
+            (v) => setState(() => _agreementMemberId = v),
           ),
-          const SizedBox(width: 8),
-          Expanded(flex: 3, child: _salaryCurrencyField()),
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(child: _datePickerField('startDate', 'تاريخ البداية')),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _datePickerField(
+                  'endDate',
+                  'تاريخ النهاية (اختياري)',
+                  optional: true,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(child: _field('contractNo', 'رقم العقد')),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _field('contractType', 'نوع العقد', hint: 'عقد عمل'),
+              ),
+            ],
+          ),
         ],
       ),
-      _field('duties', 'المهام والمسؤوليات (كل مسؤولية في سطر)', lines: 3),
-      const Divider(height: 24),
-      _groupHeading('بيانات الدوام'),
-      _field('scheduleName', 'اسم الجدول'),
-      _field('startTime', 'بداية الدوام', hint: '08:00'),
-      _field('endTime', 'نهاية الدوام', hint: '17:00'),
-      _field('breakMinutes', 'دقائق الاستراحة', type: TextInputType.number),
-      const Divider(height: 24),
-      _groupHeading('بيانات الراتب'),
-      _field('periodStart', 'بداية فترة الرواتب', hint: 'مثال: 2026-12-01'),
-      _field('periodEnd', 'نهاية فترة الرواتب', hint: 'مثال: 2026-12-14'),
-      _field(
-        'additions',
-        'الإضافات',
-        type: const TextInputType.numberWithOptions(decimal: true),
+      FormSection(
+        title: 'الأجر والمسؤوليات',
+        icon: Icons.payments_outlined,
+        note: 'حدد مبلغ الراتب وعملته والمهام المطلوبة من الموظف.',
+        children: [
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(
+                flex: 3,
+                child: _field(
+                  'salary',
+                  'مبلغ الراتب',
+                  type: const TextInputType.numberWithOptions(decimal: true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: _salaryCurrencyField()),
+            ],
+          ),
+          _field('duties', 'المهام والمسؤوليات', lines: 3),
+        ],
       ),
-      _field(
-        'deductions',
-        'الاستقطاعات',
-        type: const TextInputType.numberWithOptions(decimal: true),
+      FormSection(
+        title: 'تنظيم الدوام',
+        icon: Icons.schedule_outlined,
+        note: 'تحدد هذه البيانات ساعات العمل اليومية والاستراحة.',
+        children: [
+          _field('scheduleName', 'اسم جدول الدوام'),
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(child: _timePickerField('startTime', 'بداية الدوام')),
+              const SizedBox(width: 10),
+              Expanded(child: _timePickerField('endTime', 'نهاية الدوام')),
+            ],
+          ),
+          _field(
+            'breakMinutes',
+            'مدة الاستراحة بالدقائق',
+            type: TextInputType.number,
+          ),
+        ],
       ),
-      _field('payrollNote', 'ملاحظة الراتب', lines: 2),
-      const SizedBox(height: 8),
-      _action('حفظ اتفاقية العمل', _saveAgreement),
+      FormSection(
+        title: 'فترة الرواتب والاستحقاقات',
+        icon: Icons.receipt_long_outlined,
+        note: 'الفترة المحاسبية مستقلة عن مدة اتفاقية العمل.',
+        children: [
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(
+                child: _datePickerField('periodStart', 'بداية فترة الرواتب'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _datePickerField('periodEnd', 'نهاية فترة الرواتب'),
+              ),
+            ],
+          ),
+          Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(
+                child: _field(
+                  'additions',
+                  'الإضافات',
+                  type: const TextInputType.numberWithOptions(decimal: true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _field(
+                  'deductions',
+                  'الاستقطاعات',
+                  type: const TextInputType.numberWithOptions(decimal: true),
+                ),
+              ),
+            ],
+          ),
+          _field('payrollNote', 'ملاحظة الراتب', lines: 2),
+        ],
+      ),
+      _agreementSaveButton(),
     ] else if (_agreementMemberId != null) ...[
       Text(
         'الموظف: ${_memberName(_agreementMemberId)}',
