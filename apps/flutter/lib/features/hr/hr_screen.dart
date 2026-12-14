@@ -239,7 +239,9 @@ class _HrScreenState extends State<HrScreen> {
           .eq('period_start', start)
           .eq('period_end', end)
           .maybeSingle();
-      return row is Map && row['id'] != null ? row['id'].toString() : null;
+      if (row == null) return null;
+      final id = row['id'];
+      return id == null ? null : id.toString();
     }
 
     final existing = await findPeriod();
@@ -631,7 +633,7 @@ class _HrScreenState extends State<HrScreen> {
   Widget _salaryCurrencyField() => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: DropdownButtonFormField<String>(
-      value: _text('salaryCurrency'),
+      initialValue: _text('salaryCurrency'),
       decoration: const InputDecoration(
         labelText: 'العملة',
         border: OutlineInputBorder(),
@@ -658,7 +660,7 @@ class _HrScreenState extends State<HrScreen> {
   Widget _attendanceStatusField() => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: DropdownButtonFormField<String>(
-      value: _text('attendanceStatus'),
+      initialValue: _text('attendanceStatus'),
       decoration: const InputDecoration(
         labelText: 'حالة الدوام',
         border: OutlineInputBorder(),
@@ -706,7 +708,7 @@ class _HrScreenState extends State<HrScreen> {
     String? value,
     ValueChanged<String?> onChanged,
   ) => DropdownButtonFormField<String>(
-    value: value,
+    initialValue: value,
     isExpanded: true,
     decoration: const InputDecoration(
       labelText: 'الموظف',
