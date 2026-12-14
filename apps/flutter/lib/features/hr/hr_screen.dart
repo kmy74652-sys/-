@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
+import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/user_error_messages.dart';
 import '../../core/theme.dart';
@@ -21,7 +25,7 @@ class _HrScreenState extends State<HrScreen> {
       _schedules = [],
       _attendance = [],
       _periods = [];
-  String? _agreementMemberId, _attendanceMemberId, _periodId;
+  String? _agreementMemberId, _attendanceMemberId;
   final Map<String, TextEditingController> _c = {};
   TextEditingController field(String key, String initial) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
@@ -31,10 +35,11 @@ class _HrScreenState extends State<HrScreen> {
     super.initState();
     for (final e in {
       'contractNo': '',
-      'contractType': 'employment',
+      'contractType': 'عقد عمل',
       'startDate': DateTime.now().toIso8601String().substring(0, 10),
       'endDate': '',
       'salary': '',
+      'salaryCurrency': 'YER',
       'duties': '',
       'scheduleName': 'الدوام الأساسي',
       'startTime': '08:00',
@@ -157,9 +162,6 @@ class _HrScreenState extends State<HrScreen> {
         _agreementMemberId = defaultMemberId;
       if (!memberIds.contains(_attendanceMemberId))
         _attendanceMemberId = defaultMemberId;
-      if (_periodId != null &&
-          !_periods.any((p) => p['id'].toString() == _periodId))
-        _periodId = null;
     } catch (e) {
       _error = userErrorMessage(e, fallback: 'تعذر تحميل بيانات الموارد البشرية. تحقق من الاتصال والصلاحيات.');
     } finally {
@@ -171,8 +173,16 @@ class _HrScreenState extends State<HrScreen> {
       (value as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   String _value(dynamic value) =>
       value == null || value.toString().isEmpty ? '—' : value.toString();
-  String _statusLabel(dynamic value) =>
-      uiStatusLabel(_value(value));
+  String _statusLabel(dynamic value) {
+    final status = _value(value);
+    return const {
+          'processing': 'قيد المعالجة',
+          'paid': 'مدفوعة',
+          'closed': 'مغلقة',
+          'suspended': 'معلّقة',
+        }[status] ??
+        uiStatusLabel(status);
+  }
   String _memberName(dynamic id) {
     for (final m in _members) {
       if (m['id'] == id) return _value(m['display_name']);
@@ -212,31 +222,103 @@ class _HrScreenState extends State<HrScreen> {
     }
   }
 
-  Future<void> _contract() async {
+  String _storedContractType(String value) =>
+      value.trim() == 'عقد عمل' ? 'employment' : value.trim();
+
+  String _contractTypeLabel(dynamic value) {
+    final type = _value(value);
+    return type == 'employment' ? 'عقد عمل' : type;
+  }
+
+  Future<String> _ensurePayrollPeriod(String start, String end) async {
+    Future<String?> findPeriod() async {
+      final row = await _client
+          .from('employee_payroll_periods')
+          .select('id')
+          .eq('organization_id', _organizationId!)
+          .eq('period_start', start)
+          .eq('period_end', end)
+          .maybeSingle();
+      return row is Map && row['id'] != null ? row['id'].toString() : null;
+    }
+
+    final existing = await findPeriod();
+    if (existing != null) return existing;
+    try {
+      final created = await _client.rpc(
+        'create_employee_payroll_period',
+        params: {
+          'p_organization_id': _organizationId,
+          'p_period_start': start,
+          'p_period_end': end,
+        },
+      );
+      if (created == null || created.toString().isEmpty) {
+        throw Exception('تعذر الحصول على معرّف فترة الرواتب.');
+      }
+      return created.toString();
+    } catch (_) {
+      // In case another request created the same unique period concurrently.
+      final concurrent = await findPeriod();
+      if (concurrent != null) return concurrent;
+      rethrow;
+    }
+  }
+
+  Future<void> _saveAgreement() async {
     final id = _agreementMemberId;
-    final start = _text('startDate');
-    final end = _text('endDate');
+    final start = _text('startDate'), end = _text('endDate');
+    final periodStart = _text('periodStart'), periodEnd = _text('periodEnd');
     final salary = _number('salary');
+    final additions = _number('additions'), deductions = _number('deductions');
+    final breakMinutes = int.tryParse(_text('breakMinutes'));
+    final startMinutes = _timeMinutes(_text('startTime'));
+    final endMinutes = _timeMinutes(_text('endTime'));
     if (id == null ||
         _text('contractNo').isEmpty ||
         !_validDate(start) ||
         (end.isNotEmpty && (!_validDate(end) || end.compareTo(start) < 0)) ||
-        (_text('salary').isNotEmpty && (salary == null || salary < 0))) {
-      setState(() => _error = 'تحقق من الموظف ورقم العقد والتواريخ والراتب.');
+        !_validDate(periodStart) ||
+        !_validDate(periodEnd) ||
+        periodStart.compareTo(periodEnd) > 0 ||
+        salary == null ||
+        salary < 0 ||
+        additions == null ||
+        additions < 0 ||
+        deductions == null ||
+        deductions < 0 ||
+        _text('scheduleName').isEmpty ||
+        breakMinutes == null ||
+        breakMinutes < 0 ||
+        breakMinutes > 720 ||
+        startMinutes == null ||
+        endMinutes == null ||
+        endMinutes <= startMinutes) {
+      setState(
+        () => _error =
+            'تحقق من الموظف ورقم العقد وتواريخ الاتفاقية وفترة الراتب والمبلغ وبيانات الدوام.',
+      );
       return;
     }
-    await _run('تم حفظ عقد الموظف.', () async {
+    if (_busy) return;
+    final completed = <String>[];
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
       await _client.rpc(
         'create_employee_contract',
         params: {
           'p_organization_id': _organizationId,
           'p_membership_id': id,
           'p_contract_no': _text('contractNo'),
-          'p_contract_type': _text('contractType'),
+          'p_contract_type': _storedContractType(_text('contractType')),
           'p_start_date': start,
           'p_end_date': end.isEmpty ? null : end,
           'p_base_salary': salary,
-          'p_currency': 'YER',
+          'p_currency': _text('salaryCurrency'),
           'p_pay_frequency': 'monthly',
           'p_duties': _text('duties')
               .split('\n')
@@ -245,31 +327,7 @@ class _HrScreenState extends State<HrScreen> {
               .toList(),
         },
       );
-    });
-  }
-
-  Future<void> _schedule() async {
-    final id = _agreementMemberId;
-    final start = _text('startDate');
-    final end = _text('endDate');
-    final mins = int.tryParse(_text('breakMinutes'));
-    if (id == null ||
-        _text('scheduleName').isEmpty ||
-        !_validDate(start) ||
-        (end.isNotEmpty && (!_validDate(end) || end.compareTo(start) < 0)) ||
-        mins == null ||
-        mins < 0 ||
-        mins > 720 ||
-        !_time(_text('startTime')) ||
-        !_time(_text('endTime')) ||
-        _timeMinutes(_text('endTime'))! <= _timeMinutes(_text('startTime'))!) {
-      setState(
-        () =>
-            _error = 'تحقق من اسم الجدول والتواريخ والأوقات ودقائق الاستراحة.',
-      );
-      return;
-    }
-    await _run('تم حفظ جدول الدوام.', () async {
+      completed.add('العقد');
       await _client.rpc(
         'create_employee_work_schedule',
         params: {
@@ -280,12 +338,209 @@ class _HrScreenState extends State<HrScreen> {
           'p_work_days': [6, 0, 1, 2, 3, 4],
           'p_start_time': _text('startTime'),
           'p_end_time': _text('endTime'),
-          'p_break_minutes': mins,
+          'p_break_minutes': breakMinutes,
           'p_effective_from': start,
           'p_effective_to': end.isEmpty ? null : end,
         },
       );
-    });
+      completed.add('الدوام');
+      final periodId = await _ensurePayrollPeriod(periodStart, periodEnd);
+      completed.add('فترة الرواتب');
+      await _client.rpc(
+        'upsert_employee_payroll_entry',
+        params: {
+          'p_organization_id': _organizationId,
+          'p_period_id': periodId,
+          'p_membership_id': id,
+          'p_base_amount': salary,
+          'p_additions': additions,
+          'p_deductions': deductions,
+          'p_currency': _text('salaryCurrency'),
+          'p_note': _text('payrollNote'),
+        },
+      );
+      completed.add('قيد الراتب');
+      if (mounted) {
+        setState(() => _notice = 'تم حفظ اتفاقية العمل وبياناتها بنجاح.');
+      }
+      await _load();
+    } catch (e) {
+      final reason = userErrorMessage(
+        e,
+        fallback: 'تعذر إكمال حفظ اتفاقية العمل. تحقق من البيانات والصلاحيات.',
+      );
+      if (mounted) {
+        setState(() {
+          _error = completed.isEmpty
+              ? reason
+              : 'تعذر إكمال الحفظ. تم حفظ ${completed.join('، ')} بالفعل؛ راجع السجلات قبل إعادة المحاولة لتجنب تكرارها.\n$reason';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportAgreementPdf({required bool print}) async {
+    final memberId = _agreementMemberId;
+    if (memberId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر موظفًا قبل طباعة الاتفاقية أو مشاركتها.')),
+      );
+      return;
+    }
+    try {
+      final reportTheme = await ReportPdfTheme.load();
+      final arabicFont = await ReportPdfTheme.naskhFont();
+      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final savedContracts = _contracts
+          .where((row) => row['membership_id']?.toString() == memberId)
+          .toList();
+      final savedSchedules = _schedules
+          .where((row) => row['membership_id']?.toString() == memberId)
+          .toList();
+      Map<String, dynamic>? savedPayrollPeriod;
+      Map<String, dynamic>? savedPayrollEntry;
+      for (final period in _periods) {
+        final entries = period['entries'];
+        if (entries is! List) continue;
+        for (final entry in entries) {
+          if (entry is Map && entry['membership_id']?.toString() == memberId) {
+            savedPayrollPeriod = period;
+            savedPayrollEntry = Map<String, dynamic>.from(entry);
+            break;
+          }
+        }
+        if (savedPayrollEntry != null) break;
+      }
+      final useDraft = _text('contractNo').isNotEmpty;
+      final savedContract = savedContracts.isEmpty ? null : savedContracts.first;
+      final savedSchedule = savedSchedules.isEmpty ? null : savedSchedules.first;
+      String value(String key, [dynamic saved]) {
+        final draft = useDraft ? _text(key) : '';
+        final text = draft.isNotEmpty ? draft : (saved?.toString() ?? '');
+        return text.isEmpty ? '—' : reportPdfSafeText(text);
+      }
+
+      String timeValue(String key, dynamic saved) {
+        final text = value(key, saved);
+        return text.length > 5 ? text.substring(0, 5) : text;
+      }
+
+      String dutiesValue() {
+        if (useDraft) return value('duties');
+        final saved = savedContract?['duties'];
+        if (saved is List) {
+          final duties = saved.map((item) => item.toString().trim()).where((item) => item.isNotEmpty).toList();
+          return duties.isEmpty ? '—' : reportPdfSafeText(duties.join('\n'));
+        }
+        return value('duties', saved);
+      }
+
+      pw.Widget cell(String text, {bool label = false}) => pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+        decoration: label ? reportTheme.tableHeaderDecoration : null,
+        child: pw.Text(
+          reportPdfSafeText(text),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            font: arabicFont,
+            fontSize: 9.5,
+            fontWeight: label ? pw.FontWeight.bold : pw.FontWeight.normal,
+            color: PdfColor.fromHex('#17344D'),
+          ),
+        ),
+      );
+
+      pw.Widget section(String title, List<List<String>> rows) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          reportTheme.sectionHeader(title),
+          pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: pw.Table(
+              border: reportTheme.tableBorder,
+              columnWidths: const {
+                0: pw.FlexColumnWidth(1.1),
+                1: pw.FlexColumnWidth(2.9),
+              },
+              children: rows
+                  .map(
+                    (row) => pw.TableRow(
+                      children: [cell(row[0], label: true), cell(row[1])],
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          pw.SizedBox(height: 8),
+        ],
+      );
+
+      final employeeName = _memberName(memberId);
+      final currency = useDraft
+          ? _text('salaryCurrency')
+          : '${savedContract?['salary_currency'] ?? savedPayrollEntry?['currency'] ?? 'YER'}';
+      final salaryLabel = '${value('salary', savedContract?['base_salary'] ?? savedPayrollEntry?['base_amount'])} ${uiCurrencyLabel(currency)}';
+      final savedPeriodStart = savedPayrollPeriod?['period_start'];
+      final savedPeriodEnd = savedPayrollPeriod?['period_end'];
+      final exportedAt = DateTime.now().toLocal().toIso8601String().substring(0, 10);
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.fromLTRB(28, 24, 28, 30),
+          build: (_) => [
+            reportTheme.employeeReportsHeader(
+              title: 'اتفاقية العمل',
+              metadata: [
+                ['الموظف', employeeName],
+                ['رقم العقد', value('contractNo', savedContract?['contract_no'])],
+                ['فترة الاتفاقية', '${value('startDate', savedContract?['start_date'])} إلى ${value('endDate', savedContract?['end_date'])}'],
+                ['فترة الرواتب', '${value('periodStart', savedPeriodStart)} إلى ${value('periodEnd', savedPeriodEnd)}'],
+                ['تاريخ الإصدار', exportedAt],
+              ],
+              arabicFont: arabicFont,
+            ),
+            section('بيانات العقد', [
+              ['نوع العقد', _contractTypeLabel(useDraft ? _text('contractType') : savedContract?['contract_type'] ?? 'عقد عمل')],
+              ['مبلغ الراتب', salaryLabel],
+              ['المهام والمسؤوليات', dutiesValue()],
+            ]),
+            section('بيانات الدوام', [
+              ['اسم الجدول', value('scheduleName', savedSchedule?['name'])],
+              ['وقت الدوام', '${timeValue('startTime', savedSchedule?['start_time'])} إلى ${timeValue('endTime', savedSchedule?['end_time'])}'],
+              ['دقائق الاستراحة', value('breakMinutes', savedSchedule?['break_minutes'])],
+            ]),
+            section('بيانات الراتب', [
+              ['الإضافات', '${value('additions', savedPayrollEntry?['additions'])} ${uiCurrencyLabel(currency)}'],
+              ['الاستقطاعات', '${value('deductions', savedPayrollEntry?['deductions'])} ${uiCurrencyLabel(currency)}'],
+              ['ملاحظة', value('payrollNote')],
+            ]),
+          ],
+          footer: (context) => reportTheme.footer(context),
+        ),
+      );
+      final bytes = await document.save();
+      const fileName = 'اتفاقية_العمل.pdf';
+      if (print) {
+        await Printing.layoutPdf(
+          name: fileName,
+          onLayout: (_) async => bytes,
+        );
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userErrorMessage(e, fallback: 'تعذر إعداد ملف اتفاقية العمل. تحقق من إعدادات الطباعة والمشاركة.'),
+          ),
+        ),
+      );
+    }
   }
 
   bool _time(String v) => RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v);
@@ -327,7 +582,7 @@ class _HrScreenState extends State<HrScreen> {
             co.isNotEmpty &&
             _timeMinutes(co)! < _timeMinutes(ci)!)) {
       setState(
-        () => _error = 'تحقق من التاريخ والحالة (present/absent/late/leave/holiday/incomplete) والأوقات.',
+        () => _error = 'تحقق من تاريخ الدوام والحالة وأوقات الدخول والخروج.',
       );
       return;
     }
@@ -346,61 +601,6 @@ class _HrScreenState extends State<HrScreen> {
               ? null
               : _adenUtc(date, co),
           'p_note': _text('attendanceNote'),
-        },
-      );
-    });
-  }
-
-  Future<void> _period() async {
-    final start = _text('periodStart'), end = _text('periodEnd');
-    if (!_validDate(start) || !_validDate(end) || start.compareTo(end) > 0) {
-      setState(() => _error = 'أدخل تاريخي بداية ونهاية صحيحين للفترة.');
-      return;
-    }
-    await _run('تم إنشاء فترة الرواتب.', () async {
-      await _client.rpc(
-        'create_employee_payroll_period',
-        params: {
-          'p_organization_id': _organizationId,
-          'p_period_start': start,
-          'p_period_end': end,
-        },
-      );
-    });
-  }
-
-  Future<void> _payrollEntry() async {
-    final id = _agreementMemberId;
-    final period = _periodId;
-    final base = _number('salary'),
-        additions = _number('additions'),
-        deductions = _number('deductions');
-    if (id == null ||
-        period == null ||
-        base == null ||
-        additions == null ||
-        deductions == null ||
-        base < 0 ||
-        additions < 0 ||
-        deductions < 0) {
-      setState(
-        () => _error =
-            'تحقق من الموظف المحدد أعلى الاتفاقية وفترة الراتب والمبالغ.',
-      );
-      return;
-    }
-    await _run('تم حفظ قيد الراتب.', () async {
-      await _client.rpc(
-        'upsert_employee_payroll_entry',
-        params: {
-          'p_organization_id': _organizationId,
-          'p_period_id': period,
-          'p_membership_id': id,
-          'p_base_amount': base,
-          'p_additions': additions,
-          'p_deductions': deductions,
-          'p_currency': 'YER',
-          'p_note': _text('payrollNote'),
         },
       );
     });
@@ -427,6 +627,68 @@ class _HrScreenState extends State<HrScreen> {
       ),
     ),
   );
+
+  Widget _salaryCurrencyField() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: DropdownButtonFormField<String>(
+      value: _text('salaryCurrency'),
+      decoration: const InputDecoration(
+        labelText: 'العملة',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      items: const ['YER', 'SAR', 'USD', 'EUR']
+          .map(
+            (code) => DropdownMenuItem(
+              value: code,
+              child: Text(uiCurrencyLabel(code), textDirection: TextDirection.rtl),
+            ),
+          )
+          .toList(),
+      onChanged: _busy
+          ? null
+          : (value) {
+              if (value != null) {
+                setState(() => _c['salaryCurrency']!.text = value);
+              }
+            },
+    ),
+  );
+
+  Widget _attendanceStatusField() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: DropdownButtonFormField<String>(
+      value: _text('attendanceStatus'),
+      decoration: const InputDecoration(
+        labelText: 'حالة الدوام',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      items: const {
+        'present': 'حاضر',
+        'absent': 'غائب',
+        'late': 'متأخر',
+        'leave': 'إجازة',
+        'holiday': 'عطلة',
+        'incomplete': 'غير مكتمل',
+      }.entries
+          .map(
+            (entry) => DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value, textDirection: TextDirection.rtl),
+            ),
+          )
+          .toList(),
+      onChanged: _busy
+          ? null
+          : (value) {
+              if (value != null) {
+                setState(() => _c['attendanceStatus']!.text = value);
+              }
+            },
+    ),
+  );
+
   Widget _action(String label, VoidCallback onTap) => SizedBox(
     width: double.infinity,
     child: FilledButton(
@@ -554,54 +816,41 @@ class _HrScreenState extends State<HrScreen> {
         _agreementMemberId,
         (v) => setState(() => _agreementMemberId = v),
       ),
-      _field('startDate', 'تاريخ بداية الاتفاقية', hint: 'YYYY-MM-DD'),
+      _field('startDate', 'تاريخ بداية الاتفاقية', hint: 'مثال: 2026-12-14'),
       _field(
         'endDate',
         'تاريخ نهاية الاتفاقية (اختياري)',
-        hint: 'YYYY-MM-DD',
+        hint: 'مثال: 2026-12-14',
       ),
       _groupHeading('بيانات العقد'),
       _field('contractNo', 'رقم العقد'),
-      _field('contractType', 'نوع العقد', hint: 'دوام وظيفي'),
-      _field(
-        'salary',
-        'الراتب الأساسي (YER)',
-        type: const TextInputType.numberWithOptions(decimal: true),
+      _field('contractType', 'نوع العقد', hint: 'عقد عمل'),
+      Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          Expanded(
+            flex: 2,
+            child: _field(
+              'salary',
+              'مبلغ الراتب',
+              type: const TextInputType.numberWithOptions(decimal: true),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(flex: 3, child: _salaryCurrencyField()),
+        ],
       ),
       _field('duties', 'المهام والمسؤوليات (كل مسؤولية في سطر)', lines: 3),
-      _action('حفظ بيانات العقد', _contract),
       const Divider(height: 24),
       _groupHeading('بيانات الدوام'),
       _field('scheduleName', 'اسم الجدول'),
       _field('startTime', 'بداية الدوام', hint: '08:00'),
       _field('endTime', 'نهاية الدوام', hint: '17:00'),
       _field('breakMinutes', 'دقائق الاستراحة', type: TextInputType.number),
-      _action('حفظ جدول الدوام', _schedule),
       const Divider(height: 24),
       _groupHeading('بيانات الراتب'),
-      _field('periodStart', 'بداية فترة الرواتب', hint: 'YYYY-MM-DD'),
-      _field('periodEnd', 'نهاية فترة الرواتب', hint: 'YYYY-MM-DD'),
-      _action('إنشاء فترة الرواتب', _period),
-      const SizedBox(height: 8),
-      DropdownButtonFormField<String>(
-        value: _periodId,
-        decoration: const InputDecoration(
-          labelText: 'فترة الرواتب',
-          border: OutlineInputBorder(),
-        ),
-        items: _periods
-            .map(
-              (p) => DropdownMenuItem(
-                value: p['id'].toString(),
-                child: Text(
-                  '${_value(p['period_start'])} إلى ${_value(p['period_end'])} · ${_statusLabel(p['status'])}',
-                  textDirection: TextDirection.rtl,
-                ),
-              ),
-            )
-            .toList(),
-        onChanged: (v) => setState(() => _periodId = v),
-      ),
+      _field('periodStart', 'بداية فترة الرواتب', hint: 'مثال: 2026-12-01'),
+      _field('periodEnd', 'نهاية فترة الرواتب', hint: 'مثال: 2026-12-14'),
       _field(
         'additions',
         'الإضافات',
@@ -613,7 +862,35 @@ class _HrScreenState extends State<HrScreen> {
         type: const TextInputType.numberWithOptions(decimal: true),
       ),
       _field('payrollNote', 'ملاحظة الراتب', lines: 2),
-      _action('حفظ قيد الراتب', _payrollEntry),
+      const SizedBox(height: 8),
+      _action('حفظ اتفاقية العمل', _saveAgreement),
+    ] else if (_agreementMemberId != null) ...[
+      Text(
+        'الموظف: ${_memberName(_agreementMemberId)}',
+        textAlign: TextAlign.right,
+      ),
+    ],
+    if (_agreementMemberId != null) ...[
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => _exportAgreementPdf(print: true),
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('طباعة'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => _exportAgreementPdf(print: false),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('مشاركة'),
+            ),
+          ),
+        ],
+      ),
     ],
     _groupHeading('السجلات المحفوظة'),
     _recordsGroup(
@@ -649,11 +926,9 @@ class _HrScreenState extends State<HrScreen> {
               textAlign: TextAlign.right,
             ),
             subtitle: Text(
-              'اضغط لاختيار الفترة · ${entries.length} قيود',
+              'عدد القيود: ${entries.length}',
               textAlign: TextAlign.right,
             ),
-            onExpansionChanged: (_) =>
-                setState(() => _periodId = r['id'].toString()),
             children: entries
                 .map<Widget>(
                   (e) => ListTile(
@@ -662,7 +937,7 @@ class _HrScreenState extends State<HrScreen> {
                       textAlign: TextAlign.right,
                     ),
                     subtitle: Text(
-                      'صافي ${_value(e['net_amount'])} ${_value(e['currency'])}',
+                      'صافي ${_value(e['net_amount'])} ${uiCurrencyLabel(_value(e['currency']))}',
                       textAlign: TextAlign.right,
                     ),
                   ),
@@ -681,7 +956,7 @@ class _HrScreenState extends State<HrScreen> {
       sections.add(
         _card('عرض فقط', [
           const Text(
-            'لا تملك صلاحية employee_hr.manage. يمكنك الاطلاع على السجلات التي تسمح بها سياسات الوصول.',
+            'ليست لديك صلاحية إدارة بيانات الموارد البشرية. يمكنك الاطلاع على السجلات التي تسمح بها سياسات الوصول.',
             textAlign: TextAlign.right,
           ),
         ]),
@@ -707,12 +982,8 @@ class _HrScreenState extends State<HrScreen> {
                   _attendanceMemberId,
                   (v) => setState(() => _attendanceMemberId = v),
                 ),
-                _field('workDate', 'تاريخ الدوام', hint: 'YYYY-MM-DD'),
-                _field(
-                  'attendanceStatus',
-                  'الحالة',
-                  hint: 'حاضر / غائب / متأخر / إجازة / عطلة',
-                ),
+                _field('workDate', 'تاريخ الدوام', hint: 'مثال: 2026-12-14'),
+                _attendanceStatusField(),
                 _field('checkIn', 'وقت الدخول (اختياري)', hint: '08:00'),
                 _field('checkOut', 'وقت الخروج (اختياري)', hint: '17:00'),
                 _field('attendanceNote', 'ملاحظة', lines: 2),
