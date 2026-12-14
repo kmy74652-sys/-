@@ -464,13 +464,13 @@ class _HrScreenState extends State<HrScreen> {
             child: pw.Table(
               border: reportTheme.tableBorder,
               columnWidths: const {
-                0: pw.FlexColumnWidth(1.1),
-                1: pw.FlexColumnWidth(2.9),
+                0: pw.FlexColumnWidth(2.9),
+                1: pw.FlexColumnWidth(1.1),
               },
               children: rows
                   .map(
                     (row) => pw.TableRow(
-                      children: [cell(row[0], label: true), cell(row[1])],
+                      children: [cell(row[1]), cell(row[0], label: true)],
                     ),
                   )
                   .toList(),
