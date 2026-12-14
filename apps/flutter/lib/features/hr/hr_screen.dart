@@ -496,11 +496,10 @@ class _HrScreenState extends State<HrScreen> {
             reportTheme.employeeReportsHeader(
               title: 'اتفاقية العمل',
               metadata: [
-                ['الموظف', employeeName],
-                ['رقم العقد', value('contractNo', savedContract?['contract_no'])],
                 ['فترة الاتفاقية', '${value('startDate', savedContract?['start_date'])} إلى ${value('endDate', savedContract?['end_date'])}'],
-                ['فترة الرواتب', '${value('periodStart', savedPeriodStart)} إلى ${value('periodEnd', savedPeriodEnd)}'],
-                ['تاريخ الإصدار', exportedAt],
+                ['رقم العقد', value('contractNo', savedContract?['contract_no'])],
+                ['الموظف', employeeName],
+                ['التاريخ', exportedAt],
               ],
               arabicFont: arabicFont,
             ),
@@ -515,6 +514,7 @@ class _HrScreenState extends State<HrScreen> {
               ['دقائق الاستراحة', value('breakMinutes', savedSchedule?['break_minutes'])],
             ]),
             section('بيانات الراتب', [
+              ['فترة الرواتب', '${value('periodStart', savedPeriodStart)} إلى ${value('periodEnd', savedPeriodEnd)}'],
               ['الإضافات', '${value('additions', savedPayrollEntry?['additions'])} ${uiCurrencyLabel(currency)}'],
               ['الاستقطاعات', '${value('deductions', savedPayrollEntry?['deductions'])} ${uiCurrencyLabel(currency)}'],
               ['ملاحظة', value('payrollNote')],
