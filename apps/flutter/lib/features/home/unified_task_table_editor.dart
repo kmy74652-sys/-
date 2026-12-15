@@ -481,14 +481,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints.tightFor(width: 34, height: 34),
           ),
-          IconButton(
-            onPressed: () => _insertScheduleRow(_exceptionRows, _exceptionRows.length),
-            icon: const Icon(Icons.event_available_outlined, size: 21),
-            tooltip: 'إضافة مهمة استثنائية',
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-          ),
+          if (!widget.flatStyle)
+            IconButton(
+              onPressed: () => _insertScheduleRow(_exceptionRows, _exceptionRows.length),
+              icon: const Icon(Icons.event_available_outlined, size: 21),
+              tooltip: 'إضافة مهمة استثنائية',
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            ),
         ],
       );
 
@@ -559,7 +560,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ),
         if (store.isUnifiedVisible('daily'))
           _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
-        if (store.isUnifiedVisible('exception'))
+        if (store.isUnifiedVisible('exception') && !widget.flatStyle)
           _detailSubsection(
             '${store.unifiedLabel('exception')} ($_exception)',
             _scheduleRows(_exceptionRows),
@@ -1044,13 +1045,37 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.flatStyle)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Text(
+                  'عنوان التقرير',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
           DropdownButtonFormField<String>(
             value: _reportMode == 'ready'
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
                 : _reportMode,
             isExpanded: true,
             style: _flatInputStyle,
-            decoration: const InputDecoration(labelText: 'عنوان التقرير', isDense: true),
+            decoration: widget.flatStyle
+                ? const InputDecoration(
+                    hintText: 'اختر عنوان التقرير',
+                    isDense: true,
+                  )
+                : const InputDecoration(
+                    labelText: 'عنوان التقرير',
+                    isDense: true,
+                  ),
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
               const DropdownMenuItem(value: 'auto', child: Text('يدوي')),
@@ -1596,6 +1621,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           final i = entry.key;
           final row = entry.value;
           final expanded = row.isExpanded;
+          final taskTitle = row.task.text.trim();
           final rowContent = Padding(
               padding: EdgeInsets.fromLTRB(
                 widget.flatStyle ? 0 : 12,
@@ -1615,7 +1641,23 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                         child: Text('${i + 1}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
                       ),
                       const SizedBox(width: 6),
-                      Expanded(child: Text('المهمة ${i + 1}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.navy))),
+                      Expanded(
+                        child: Text(
+                          widget.flatStyle && taskTitle.isNotEmpty
+                              ? taskTitle
+                              : 'المهمة ${i + 1}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: widget.flatStyle ? 7 : 16,
+                            fontWeight: widget.flatStyle
+                                ? FontWeight.w800
+                                : FontWeight.w900,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
                       IconButton(
                         tooltip: expanded ? 'طي المهمة' : 'فتح المهمة',
                         onPressed: () {
@@ -1658,11 +1700,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       ),
                     ],
                   ),
-                  if (!expanded && row.task.text.trim().isNotEmpty)
+                  if (!widget.flatStyle &&
+                      !expanded &&
+                      taskTitle.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2, right: 42),
                       child: Text(
-                        row.task.text.trim(),
+                        taskTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
