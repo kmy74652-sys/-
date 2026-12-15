@@ -284,7 +284,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final sections = <String, Widget>{
       'employee': _taskDetailsCard(store),
       'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 2, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
-      'hours': _workHours(),
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
       'exception': _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
       'report': _reportSelector(),
@@ -294,7 +293,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         .where((key) => store.isUnifiedVisible(key))
         .where(sections.containsKey)
         .toList();
-    const groupedKeys = {'employee', 'purpose', 'hours', 'daily', 'exception'};
+    const groupedKeys = {'employee', 'purpose', 'daily', 'exception'};
     final orderedKeys = <String>[];
     var detailsGroupAdded = false;
     for (final key in visibleKeys) {
@@ -413,8 +412,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 _employeeCard(),
                 actions: _toolbar(),
               ),
-            if (store.isUnifiedVisible('hours'))
-              _detailSubsection(store.unifiedLabel('hours'), _workHoursFields()),
             if (store.isUnifiedVisible('purpose'))
               Padding(
                 padding: EdgeInsets.only(bottom: AppCustomizer.instance.unifiedSpacing),
@@ -479,11 +476,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Alignment _alignment(String value) => value == 'left' ? Alignment.centerLeft : value == 'center' ? Alignment.center : Alignment.centerRight;
 
   Widget _employeeField() => widget.employees.isEmpty
-      ? _input(_employee, AppCustomizer.instance.unifiedLabel('employeeField'))
+      ? _input(_employee, 'اسم الموظف فقط')
       : DropdownButtonFormField<String>(
           value: widget.employees.any((item) => item.name == _employee.text) ? _employee.text : null,
           isExpanded: true,
-          decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('employeeField'), isDense: true),
+          decoration: const InputDecoration(labelText: 'اسم الموظف فقط', isDense: true),
           items: widget.employees.map((item) => DropdownMenuItem(value: item.name, child: Text(item.name, overflow: TextOverflow.ellipsis))).toList(),
           onChanged: (value) {
             widget.onChanged?.call();
@@ -495,7 +492,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _roleField() => DropdownButtonFormField<String>(
     value: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].contains(_role.text) ? _role.text : null,
     isExpanded: true,
-    decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('roleField'), isDense: true),
+    decoration: const InputDecoration(labelText: 'اسم الوظيفة', isDense: true),
     items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
     onChanged: (value) {
       if (value == null) return;
@@ -1370,32 +1367,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     );
   }
 
-  Widget _workHours() => _section(
-    AppCustomizer.instance.unifiedLabel('hours'),
-    _workHoursFields(),
-  );
-
-  Widget _workHoursFields() => LayoutBuilder(
-        builder: (context, constraints) {
-          const spacing = 8.0;
-          final columns = constraints.maxWidth >= 280 ? 3 : constraints.maxWidth >= 190 ? 2 : 1;
-          final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
-          return Wrap(
-            textDirection: TextDirection.rtl,
-            spacing: spacing,
-            runSpacing: spacing,
-            children: [
-              _drop('نظام الدوام', _workType, ['دوام كامل', 'دوام جزئي', 'مناوبة'], (v) => setState(() => _workType = v), width: width),
-              _drop('أيام العمل', _days, ['الأحد - الخميس', 'السبت - الخميس', 'حسب المناوبة'], (v) => setState(() => _days = v), width: width),
-              _drop('يوم الاستثناء', _exception, ['الجمعة', 'الأحد', 'لا يوجد'], (v) => setState(() => _exception = v), width: width),
-              _periodField(_firstPeriod, 'الفترة الأولى', const TimeOfDay(hour: 8, minute: 0), const TimeOfDay(hour: 12, minute: 0), width: width),
-              _periodField(_breakPeriod, 'فترة الراحة', const TimeOfDay(hour: 12, minute: 0), const TimeOfDay(hour: 13, minute: 0), width: width),
-              _periodField(_secondPeriod, 'الفترة الثانية', const TimeOfDay(hour: 13, minute: 0), const TimeOfDay(hour: 17, minute: 0), width: width),
-            ],
-          );
-        },
-      );
-
   Widget _scheduleTable(String title, List<_UnifiedRow> source) =>
       _section(title, _scheduleRows(source));
 
@@ -1689,7 +1660,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         textDirection: TextDirection.ltr,
         style: const TextStyle(fontSize: 12),
         decoration: InputDecoration(
-          labelText: AppCustomizer.instance.unifiedLabel('startDate'),
+          labelText: 'التاريخ',
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
           suffixIcon: IconButton(
@@ -1719,33 +1690,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         },
       );
 
-  Widget _periodField(
-    TextEditingController controller,
-    String label,
-    TimeOfDay defaultStart,
-    TimeOfDay defaultEnd, {
-    double width = 155,
-  }) => SizedBox(
-        width: width,
-        child: TextField(
-          controller: controller,
-          readOnly: true,
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-          style: const TextStyle(fontSize: 12),
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: '08:00 - 12:00',
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
-            suffixIcon: width < 120
-                ? null
-                : const Icon(Icons.access_time_outlined, size: 19),
-          ),
-          onTap: () { widget.onChanged?.call(); _pickPeriod(controller, label, defaultStart, defaultEnd); },
-        ),
-      );
-
   String _formatDate(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
@@ -1772,7 +1716,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      helpText: 'اختر تاريخ بدء التطبيق',
+      helpText: 'اختر التاريخ',
       cancelText: 'إلغاء',
       confirmText: 'اختيار',
     );
@@ -1804,30 +1748,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     }
   }
 
-  Future<void> _pickPeriod(
-    TextEditingController controller,
-    String label,
-    TimeOfDay defaultStart,
-    TimeOfDay defaultEnd,
-  ) async {
-    final parts = controller.text.split('-').map((part) => part.trim()).toList();
-    final start = await showTimePicker(
-      context: context,
-      initialTime: _parseTime(parts.isNotEmpty ? parts.first : '', defaultStart),
-      helpText: 'اختر بداية $label',
-      cancelText: 'إلغاء',
-      confirmText: 'التالي',
-    );
-    if (start == null || !mounted) return;
-    final end = await showTimePicker(
-      context: context,
-      initialTime: _parseTime(parts.length > 1 ? parts.last : '', defaultEnd),
-      helpText: 'اختر نهاية $label',
-      cancelText: 'إلغاء',
-      confirmText: 'حفظ',
-    );
-    if (end != null && mounted) setState(() => controller.text = '${_formatTime(start)} - ${_formatTime(end)}');
-  }
   TextAlign _textAlign(String key) {
     final align = '${AppCustomizer.instance.unifiedFieldLayout(key)['align'] ?? 'right'}';
     return align == 'left' ? TextAlign.left : align == 'center' ? TextAlign.center : TextAlign.right;
@@ -1884,7 +1804,6 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         ),
       );
   Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(labelText: label, isDense: true));
-  Widget _drop(String label, String value, List<String> values, ValueChanged<String> onChanged, {double width = 155}) => SizedBox(width: width, child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10)), items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) { if (v != null) { widget.onChanged?.call(); onChanged(v); } }));
 
   Future<void> _submit() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -1920,7 +1839,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         .toList();
     tasks.addAll(exceptionTasks);
     if (_employee.text.trim().isEmpty || _role.text.trim().isEmpty) {
-      messenger.showSnackBar(const SnackBar(content: Text('اختر الموظف واكتب المسمى الوظيفي قبل الإرسال.', textAlign: TextAlign.right)));
+      messenger.showSnackBar(const SnackBar(content: Text('اختر اسم الموظف واكتب اسم الوظيفة قبل الإرسال.', textAlign: TextAlign.right)));
       return;
     }
     if (_reportMode == 'general') {
