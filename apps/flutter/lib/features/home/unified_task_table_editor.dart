@@ -410,7 +410,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final store = AppCustomizer.instance;
     final sections = <String, Widget>{
       'employee': _taskDetailsCard(store),
-      'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, minLines: 1, maxLines: 2, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
+      'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, minLines: 1, maxLines: 2, style: _flatInputStyle, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
       'exception': _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
       'report': _reportSelector(),
@@ -520,10 +520,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         final width = key == 'employeeField' ? constraints.maxWidth : thirdWidth;
         return SizedBox(
           width: width,
-          child: Align(
-            alignment: _alignment('${store.unifiedFieldLayout(key)['align'] ?? 'right'}'),
-            child: fields[key],
-          ),
+          height: widget.flatStyle ? 56 : null,
+          child: widget.flatStyle
+              ? SizedBox.expand(child: fields[key])
+              : Align(
+                  alignment: _alignment(
+                    '${store.unifiedFieldLayout(key)['align'] ?? 'right'}',
+                  ),
+                  child: fields[key],
+                ),
         );
       }).toList(),
     );
@@ -551,6 +556,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               textAlign: TextAlign.right,
               minLines: 1,
               maxLines: 2,
+              style: _flatInputStyle,
               decoration: InputDecoration(
                 labelText: 'الهدف',
                 hintText: store.unifiedLabel('purposeHint'),
@@ -665,7 +671,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Alignment _alignment(String value) => value == 'left' ? Alignment.centerLeft : value == 'center' ? Alignment.center : Alignment.centerRight;
 
   TextStyle? get _flatInputStyle => widget.flatStyle
-      ? TextStyle(fontSize: 14 * AppCustomizer.instance.unifiedFontScale)
+      ? TextStyle(
+          color: Colors.black,
+          fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+        )
       : null;
 
   Widget _employeeField() => widget.employees.isEmpty
@@ -675,7 +684,18 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           isExpanded: true,
           style: _flatInputStyle,
           decoration: const InputDecoration(labelText: 'اسم الموظف فقط', isDense: true),
-          items: widget.employees.map((item) => DropdownMenuItem(value: item.name, child: Text(item.name, overflow: TextOverflow.ellipsis))).toList(),
+          items: widget.employees
+              .map((item) => DropdownMenuItem(
+                    value: item.name,
+                    child: Text(
+                      item.name,
+                      style: widget.flatStyle
+                          ? const TextStyle(color: Colors.black)
+                          : null,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ))
+              .toList(),
           onChanged: (value) {
             widget.onChanged?.call();
             setState(() => _employee.text = value ?? '');
@@ -688,7 +708,18 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     isExpanded: true,
     style: _flatInputStyle,
     decoration: const InputDecoration(labelText: 'اسم الوظيفة', isDense: true),
-    items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
+    items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة']
+        .map((value) => DropdownMenuItem(
+              value: value,
+              child: Text(
+                value,
+                style: widget.flatStyle
+                    ? const TextStyle(color: Colors.black)
+                    : null,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ))
+        .toList(),
     onChanged: (value) {
       if (value == null) return;
       setState(() => _role.text = value);
@@ -706,9 +737,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           style: _flatInputStyle,
           decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('branchField'), isDense: true),
           items: widget.branches
-              .map((item) => DropdownMenuItem(
+                  .map((item) => DropdownMenuItem(
                     value: item.name,
-                    child: Text(item.name, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      item.name,
+                      style: widget.flatStyle
+                          ? const TextStyle(color: Colors.black)
+                          : null,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ))
               .toList(),
           onChanged: (value) => setState(() => _branch.text = value ?? ''),
@@ -1729,11 +1766,26 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       textDirection: TextDirection.rtl,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: _scheduleField('appointment', row)),
+                        Expanded(
+                          child: SizedBox(
+                            height: widget.flatStyle ? 56 : null,
+                            child: _scheduleField('appointment', row),
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: _scheduleField('time', row)),
+                        Expanded(
+                          child: SizedBox(
+                            height: widget.flatStyle ? 56 : null,
+                            child: _scheduleField('time', row),
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: _scheduleField('priority', row)),
+                        Expanded(
+                          child: SizedBox(
+                            height: widget.flatStyle ? 56 : null,
+                            child: _scheduleField('priority', row),
+                          ),
+                        ),
                       ],
                     ),
                     for (final key in ordered.where((key) =>
@@ -1818,6 +1870,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       minLines: widget.flatStyle && (key == 'task' || key == 'output') ? 1 : null,
       maxLines: key == 'task' || key == 'output' ? 2 : 1,
       style: TextStyle(
+        color: widget.flatStyle ? Colors.black : null,
         fontSize: widget.flatStyle
             ? 14 * AppCustomizer.instance.unifiedFontScale
             : 15,
@@ -1834,6 +1887,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
       style: TextStyle(
+        color: widget.flatStyle ? Colors.black : null,
         fontSize: widget.flatStyle
             ? 12 * AppCustomizer.instance.unifiedFontScale
             : 10,
@@ -1924,6 +1978,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
         style: TextStyle(
+          color: widget.flatStyle ? Colors.black : null,
           fontSize: widget.flatStyle
               ? 12 * AppCustomizer.instance.unifiedFontScale
               : 12,
@@ -1957,6 +2012,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
         style: TextStyle(
+          color: widget.flatStyle ? Colors.black : null,
           fontSize: widget.flatStyle
               ? 12 * AppCustomizer.instance.unifiedFontScale
               : 10,
