@@ -322,7 +322,7 @@ String formatEmployeeReportValue(dynamic value) {
       final translated = _knownArabicValue(text);
       return translated.isEmpty ? 'قيمة محفوظة' : translated;
     }
-    return text;
+    return _formatSequentialNumberedText(text);
   }
   if (visible is Map && visible.isEmpty) return 'مرفق محفوظ';
   if (visible is List && visible.isEmpty) return '—';
@@ -369,6 +369,36 @@ String formatEmployeeReportValue(dynamic value) {
     return parts.isEmpty ? '—' : parts.join('، ');
   }
   return '$visible';
+}
+
+String _formatSequentialNumberedText(String text) {
+  final normalized = text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .trim();
+  final markers = RegExp(r'(?<!\S)(\d+)\.\s+').allMatches(normalized).toList();
+  for (var start = 0; start < markers.length; start++) {
+    if (markers[start].group(1) != '1') continue;
+    var end = start;
+    var expected = 2;
+    while (end + 1 < markers.length &&
+        int.tryParse(markers[end + 1].group(1) ?? '') == expected) {
+      end++;
+      expected++;
+    }
+    if (end == start) continue;
+
+    final prefix = normalized.substring(0, markers[start].start).trim();
+    final items = <String>[];
+    for (var index = start; index <= end; index++) {
+      final itemEnd = index == end
+          ? normalized.length
+          : markers[index + 1].start;
+      items.add(normalized.substring(markers[index].start, itemEnd).trim());
+    }
+    return [if (prefix.isNotEmpty) prefix, ...items].join('\n');
+  }
+  return normalized;
 }
 
 String _knownArabicValue(String value) => switch (value.trim().toLowerCase()) {

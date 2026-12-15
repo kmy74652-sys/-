@@ -389,6 +389,14 @@ void main() {
       expect(display, contains('صنف ب'));
     });
 
+    test('puts sequential numbered long-text items on separate lines', () {
+      const answer = '1. البند الأول. 2. البند الثاني. 3. البند الثالث';
+      expect(
+        formatEmployeeReportValue(answer),
+        '1. البند الأول.\n2. البند الثاني.\n3. البند الثالث',
+      );
+    });
+
     test('shows attachment metadata without dumping binary payloads', () {
       final display = formatEmployeeReportValue({
         'file_name': 'صورة.jpg',
