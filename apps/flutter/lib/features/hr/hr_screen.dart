@@ -497,7 +497,6 @@ class _HrScreenState extends State<HrScreen> {
             reportTheme.employeeReportsHeader(
               title: 'اتفاقية العمل',
               metadata: [
-                ['فترة الاتفاقية', '${value('startDate', savedContract?['start_date'])} إلى ${value('endDate', savedContract?['end_date'])}'],
                 ['رقم العقد', value('contractNo', savedContract?['contract_no'])],
                 ['الموظف', employeeName],
                 ['التاريخ', exportedAt],
@@ -505,6 +504,7 @@ class _HrScreenState extends State<HrScreen> {
               arabicFont: arabicFont,
             ),
             section('بيانات العقد', [
+              ['فترة الاتفاقية', '${value('startDate', savedContract?['start_date'])} إلى ${value('endDate', savedContract?['end_date'])}'],
               ['نوع العقد', _contractTypeLabel(useDraft ? _text('contractType') : savedContract?['contract_type'] ?? 'عقد عمل')],
               ['مبلغ الراتب', salaryLabel],
               ['المهام والمسؤوليات', dutiesValue()],
