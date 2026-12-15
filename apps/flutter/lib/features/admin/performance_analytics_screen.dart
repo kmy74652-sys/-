@@ -115,6 +115,39 @@ class _PerformanceAnalyticsScreenState
     return rows;
   }
 
+  Future<Map<String, String>> _loadCompletedAt(
+    SupabaseClient db,
+    List<Map<String, dynamic>> tasks,
+  ) async {
+    final ids = tasks
+        .where((task) => _isDone(_str(task['status'])))
+        .map((task) => _str(task['id']))
+        .where((id) => id.isNotEmpty)
+        .toList();
+    final completedAtByTask = <String, String>{};
+    for (var offset = 0; offset < ids.length; offset += 200) {
+      final batch = ids.skip(offset).take(200).toList();
+      try {
+        final rows = await db
+            .from('tasks')
+            .select('id,completed_at')
+            .inFilter('id', batch)
+            .limit(batch.length);
+        for (final row in _rows(rows)) {
+          final id = _str(row['id']);
+          final completedAt = _str(row['completed_at']);
+          if (id.isNotEmpty && completedAt.isNotEmpty) {
+            completedAtByTask[id] = completedAt;
+          }
+        }
+      } catch (error) {
+        debugPrint('Could not load task completion timestamps: $error');
+        break;
+      }
+    }
+    return completedAtByTask;
+  }
+
   String _str(dynamic value, [String fallback = '']) =>
       value == null ? fallback : value.toString();
 
@@ -204,6 +237,7 @@ class _PerformanceAnalyticsScreenState
       final evaluationTasks = _taskSource == 'unified'
           ? operationalTasks.where(_isUnifiedTask).toList()
           : operationalTasks;
+      final completedAtByTask = await _loadCompletedAt(db, evaluationTasks);
       final branchNames = <String, String>{
         for (final branch in branchRows)
           if (branch['id'] != null)
@@ -357,13 +391,23 @@ class _PerformanceAnalyticsScreenState
         if (isDelayed) employee.delayed++;
         final rolloverCount = taskRolloverCount(task);
         employee.rolloverCount += rolloverCount;
+        final taskId = _str(task['id']);
+        final assignedAt = _str(task['assigned_at']);
         final item = _Task(
-          id: _str(task['id']),
+          id: taskId,
           title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
           priority: priority,
           status: status,
+          sentAt: assignedAt.isNotEmpty
+              ? assignedAt
+              : _str(task['created_at']),
           dueAt: _str(task['due_at']),
           firstMissedDueAt: _str(task['first_missed_due_at']),
+          completedAt: _str(
+            task['completed_at'],
+            completedAtByTask[taskId] ?? '',
+          ),
+          reportSubmittedAt: _str(task['report_submitted_at']),
           rolloverCount: rolloverCount,
           isDelayed: isDelayed,
           isDone: isDone,
@@ -1474,13 +1518,25 @@ class _Task {
     required this.title,
     required this.priority,
     required this.status,
+    required this.sentAt,
     required this.dueAt,
     required this.firstMissedDueAt,
+    required this.completedAt,
+    required this.reportSubmittedAt,
     required this.rolloverCount,
     required this.isDelayed,
     required this.isDone,
   });
-  final String id, title, priority, status, dueAt, firstMissedDueAt;
+  final String
+      id,
+      title,
+      priority,
+      status,
+      sentAt,
+      dueAt,
+      firstMissedDueAt,
+      completedAt,
+      reportSubmittedAt;
   final int rolloverCount;
   final bool isDelayed, isDone;
 }
@@ -1601,7 +1657,6 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('تفاصيل حالة المهام')),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
@@ -1620,16 +1675,6 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
               style: const TextStyle(color: AppColors.muted),
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _summaryCard('إجمالي المهام', employee.tasks.length),
-                _summaryCard('المهام المتأخرة', employee.delayed),
-                _summaryCard('مرات الترحيل', employee.rolloverCount),
-              ],
-            ),
-            const SizedBox(height: 16),
             Text(
               'قائمة المهام وحالتها',
               textAlign: TextAlign.right,
@@ -1649,29 +1694,6 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _summaryCard(String label, int value) => SizedBox(
-    width: 145,
-    child: Card(
-      color: const Color(0xFFF7FAF9),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Text(
-              '$value',
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 19,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            Text(label, textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    ),
-  );
 
   Widget _taskCard(_Task task) {
     final statusColor = task.isDelayed
@@ -1707,22 +1729,43 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
                 _tag('مرات الترحيل: ${task.rolloverCount}', AppColors.navy),
               ],
             ),
-            if (task.dueAt.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text(
-                  'موعد الاستحقاق الحالي: ${_formatDate(task.dueAt)}',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
+            const SizedBox(height: 8),
+            if (task.sentAt.isNotEmpty)
+              _dateLine('تاريخ إرسال المهمة', task.sentAt),
+            if (task.firstMissedDueAt.isNotEmpty || task.isDelayed)
+              _dateLine(
+                'انتهاء أول استحقاق دون تنفيذ',
+                task.firstMissedDueAt.isNotEmpty
+                    ? task.firstMissedDueAt
+                    : task.dueAt,
               ),
-            if (task.firstMissedDueAt.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
+            if (task.dueAt.isNotEmpty)
+              _dateLine('موعد الاستحقاق الحالي', task.dueAt),
+            if (task.isDone)
+              _dateLine(
+                'تاريخ التنفيذ',
+                task.completedAt,
+                emptyValue: 'مكتملة؛ وقت التنفيذ غير مسجل',
+              )
+            else if (task.status == 'report_submitted' ||
+                task.status == 'submitted')
+              _dateLine(
+                'حالة التنفيذ',
+                task.reportSubmittedAt,
+                emptyValue: 'أُرسل التقرير؛ وقت الإرسال غير مسجل',
+                valuePrefix: 'أُرسل التقرير في ',
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.only(top: 3),
                 child: Text(
-                  'أول موعد فائت: ${_formatDate(task.firstMissedDueAt)}',
+                  'حالة التنفيذ: لم تُنفّذ حتى الآن',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFB3261E),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
           ],
@@ -1730,6 +1773,34 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _dateLine(
+    String label,
+    String raw, {
+    String emptyValue = 'غير مسجل',
+    String valuePrefix = '',
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text.rich(
+      TextSpan(
+        style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: raw.isEmpty ? emptyValue : '$valuePrefix${_formatDateTime(raw)}',
+          ),
+        ],
+      ),
+      textAlign: TextAlign.right,
+      textDirection: TextDirection.rtl,
+    ),
+  );
 
   Widget _tag(String text, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1779,5 +1850,14 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
     final value = DateTime.tryParse(raw)?.toLocal();
     if (value == null) return 'غير محدد';
     return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDateTime(String raw) {
+    final value = DateTime.tryParse(raw)?.toLocal();
+    if (value == null) return 'غير محدد';
+    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+    final minute = value.minute.toString().padLeft(2, '0');
+    final period = value.hour < 12 ? 'ص' : 'م';
+    return '${_formatDate(raw)} · $hour:$minute $period';
   }
 }
