@@ -343,7 +343,47 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ],
             ),
           );
-          if (widget.flatStyle) return content;
+          final fieldBorder = OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFD1D5DA), width: 1.1),
+          );
+          final flatContent = widget.flatStyle
+              ? Theme(
+                  data: Theme.of(context).copyWith(
+                    inputDecorationTheme:
+                        Theme.of(context).inputDecorationTheme.copyWith(
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              border: fieldBorder,
+                              enabledBorder: fieldBorder,
+                              focusedBorder: fieldBorder.copyWith(
+                                borderSide: const BorderSide(
+                                  color: AppColors.navy,
+                                  width: 1.5,
+                                ),
+                              ),
+                              errorBorder: fieldBorder.copyWith(
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFB42318),
+                                ),
+                              ),
+                              focusedErrorBorder: fieldBorder.copyWith(
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFB42318),
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                  ),
+                  child: content,
+                )
+              : content;
+          if (widget.flatStyle) return flatContent;
           return Card(
             margin: EdgeInsets.zero,
             elevation: 0,
@@ -353,7 +393,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   BorderRadius.circular(AppCustomizer.instance.unifiedRadius),
               side: const BorderSide(color: Color(0xFFD8E4E0)),
             ),
-            child: content,
+            child: flatContent,
           );
         },
       );
@@ -362,7 +402,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final store = AppCustomizer.instance;
     final sections = <String, Widget>{
       'employee': _taskDetailsCard(store),
-      'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, maxLines: 2, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
+      'purpose': _section(store.unifiedLabel('purpose'), TextField(controller: _purpose, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, minLines: 1, maxLines: 2, decoration: InputDecoration(hintText: store.unifiedLabel('purposeHint')))),
       'daily': _scheduleTable(store.unifiedLabel('daily'), _rows),
       'exception': _scheduleTable('${store.unifiedLabel('exception')} ($_exception)', _exceptionRows),
       'report': _reportSelector(),
@@ -500,6 +540,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               controller: _purpose,
               onChanged: (_) => widget.onChanged?.call(),
               textAlign: TextAlign.right,
+              minLines: 1,
               maxLines: 2,
               decoration: InputDecoration(
                 labelText: 'الهدف',
@@ -614,11 +655,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
 
   Alignment _alignment(String value) => value == 'left' ? Alignment.centerLeft : value == 'center' ? Alignment.center : Alignment.centerRight;
 
+  TextStyle? get _flatInputStyle => widget.flatStyle
+      ? TextStyle(fontSize: 14 * AppCustomizer.instance.unifiedFontScale)
+      : null;
+
   Widget _employeeField() => widget.employees.isEmpty
       ? _input(_employee, 'اسم الموظف فقط')
       : DropdownButtonFormField<String>(
           value: widget.employees.any((item) => item.name == _employee.text) ? _employee.text : null,
           isExpanded: true,
+          style: _flatInputStyle,
           decoration: const InputDecoration(labelText: 'اسم الموظف فقط', isDense: true),
           items: widget.employees.map((item) => DropdownMenuItem(value: item.name, child: Text(item.name, overflow: TextOverflow.ellipsis))).toList(),
           onChanged: (value) {
@@ -631,6 +677,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Widget _roleField() => DropdownButtonFormField<String>(
     value: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].contains(_role.text) ? _role.text : null,
     isExpanded: true,
+    style: _flatInputStyle,
     decoration: const InputDecoration(labelText: 'اسم الوظيفة', isDense: true),
     items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
     onChanged: (value) {
@@ -647,6 +694,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ? _branch.text
               : null,
           isExpanded: true,
+          style: _flatInputStyle,
           decoration: InputDecoration(labelText: AppCustomizer.instance.unifiedLabel('branchField'), isDense: true),
           items: widget.branches
               .map((item) => DropdownMenuItem(
@@ -993,6 +1041,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
                 : _reportMode,
             isExpanded: true,
+            style: _flatInputStyle,
             decoration: const InputDecoration(labelText: 'عنوان التقرير', isDense: true),
             items: [
               const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
@@ -1047,6 +1096,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           ? _reportVersionId
                           : null,
                       isExpanded: true,
+                      style: _flatInputStyle,
                       decoration: const InputDecoration(
                         labelText: 'قالب التقرير الموحد من مصمم التقارير *',
                         isDense: true,
@@ -1675,19 +1725,24 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     bool compact = false,
   }) {
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(widget.flatStyle ? 16 : 20),
       borderSide: const BorderSide(color: Color(0xFFD0D3D5), width: 1.2),
     );
     return InputDecoration(
       labelText: label,
-      isDense: false,
+      isDense: widget.flatStyle ? true : false,
       contentPadding: EdgeInsets.symmetric(
         horizontal: compact ? 6 : 14,
-        vertical: compact ? 14 : 18,
+        vertical: widget.flatStyle ? 9 : compact ? 14 : 18,
       ),
       prefixIcon: icon,
       prefixIconConstraints:
-          icon == null ? null : const BoxConstraints(minWidth: 32, minHeight: 44),
+          icon == null
+              ? null
+              : BoxConstraints(
+                  minWidth: 32,
+                  minHeight: widget.flatStyle ? 32 : 44,
+                ),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
@@ -1708,8 +1763,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               : row.custom(key),
       onChanged: (_) => widget.onChanged?.call(),
       textAlign: _textAlign(key),
+      minLines: widget.flatStyle && (key == 'task' || key == 'output') ? 1 : null,
       maxLines: key == 'task' || key == 'output' ? 2 : 1,
-      style: const TextStyle(fontSize: 15),
+      style: TextStyle(
+        fontSize: widget.flatStyle
+            ? 14 * AppCustomizer.instance.unifiedFontScale
+            : 15,
+      ),
       decoration: _scheduleInputDecoration(_scheduleColumnLabel(key)),
     );
   }
@@ -1721,7 +1781,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       readOnly: true,
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
-      style: const TextStyle(fontSize: 10),
+      style: TextStyle(
+        fontSize: widget.flatStyle
+            ? 12 * AppCustomizer.instance.unifiedFontScale
+            : 10,
+      ),
       decoration: _scheduleInputDecoration(
         'موعد التنفيذ',
         icon: const Icon(Icons.calendar_today_outlined, size: 18),
@@ -1765,7 +1829,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           textAlign: TextAlign.right,
           style: TextStyle(
             color: _priorityColor(value),
-            fontSize: 13,
+            fontSize: widget.flatStyle
+                ? 12 * AppCustomizer.instance.unifiedFontScale
+                : 13,
             fontWeight: FontWeight.w800,
           ),
         );
@@ -1777,7 +1843,9 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       isExpanded: true,
       style: TextStyle(
         color: _priorityColor(row.priority),
-        fontSize: 13,
+        fontSize: widget.flatStyle
+            ? 12 * AppCustomizer.instance.unifiedFontScale
+            : 13,
         fontWeight: FontWeight.w800,
       ),
       decoration: _scheduleInputDecoration('الأولوية', compact: true).copyWith(
@@ -1803,17 +1871,26 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         readOnly: true,
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-        style: const TextStyle(fontSize: 12),
+        style: TextStyle(
+          fontSize: widget.flatStyle
+              ? 12 * AppCustomizer.instance.unifiedFontScale
+              : 12,
+        ),
         decoration: InputDecoration(
           labelText: 'التاريخ',
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+          contentPadding: widget.flatStyle
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 9)
+              : const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
           suffixIcon: IconButton(
             tooltip: 'اختيار التاريخ',
             onPressed: () { widget.onChanged?.call(); _pickStartDate(); },
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+            constraints: BoxConstraints.tightFor(
+              width: widget.flatStyle ? 32 : 28,
+              height: widget.flatStyle ? 32 : 28,
+            ),
             icon: const Icon(Icons.calendar_today_outlined, size: 18),
           ),
         ),
@@ -1827,7 +1904,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         maxLines: 1,
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-        style: const TextStyle(fontSize: 10),
+        style: TextStyle(
+          fontSize: widget.flatStyle
+              ? 12 * AppCustomizer.instance.unifiedFontScale
+              : 10,
+        ),
         decoration: _scheduleInputDecoration('وقت التنفيذ', compact: true),
         onTap: () {
           widget.onChanged?.call();
@@ -1955,7 +2036,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       ),
     );
   }
-  Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(labelText: label, isDense: true));
+  Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, style: _flatInputStyle, decoration: InputDecoration(labelText: label, isDense: true));
 
   Future<void> _submit() async {
     final messenger = ScaffoldMessenger.of(context);
