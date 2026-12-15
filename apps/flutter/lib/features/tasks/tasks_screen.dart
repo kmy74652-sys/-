@@ -4577,14 +4577,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFD8E4E0)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
@@ -4597,14 +4591,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     List<Map<String, dynamic>> tasks,
   ) {
     final future = _ensureEmployeeReportDetails(employeeId, tasks);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FBFA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE0E8E5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: FutureBuilder<List<EmployeeReportFormDetail>>(
         future: future,
         builder: (context, snapshot) {
@@ -4995,55 +4983,37 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   ) {
     final name = _employeeName(employeeId);
     final approvedCount = _employeeApprovedFormCounts[employeeId];
-    return Card(
+    return Container(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFD8E4E0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    label: 'تقارير الموظف: $name',
-                    child: Text(
-                      approvedCount == null
-                          ? 'عدد التقارير المعتمدة: جارٍ الحساب…'
-                          : approvedCount < 0
-                          ? 'تعذر تحميل عدد التقارير المعتمدة'
-                          : 'عدد التقارير المعتمدة: $approvedCount',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'الموظف: $name',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                  const Divider(height: 14),
-                  _employeeReportDetailsContent(employeeId, tasks),
-                ],
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            label: 'تقارير الموظف: $name',
+            child: Text(
+              approvedCount == null
+                  ? 'عدد التقارير المعتمدة: جارٍ الحساب…'
+                  : approvedCount < 0
+                  ? 'تعذر تحميل عدد التقارير المعتمدة'
+                  : 'عدد التقارير المعتمدة: $approvedCount',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.navy,
+                fontSize: 14,
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'الموظف: $name',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+          const Divider(height: 14),
+          _employeeReportDetailsContent(employeeId, tasks),
+        ],
       ),
     );
   }
