@@ -355,9 +355,17 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                               isDense: true,
                               filled: true,
                               fillColor: Colors.white,
+                              labelStyle: TextStyle(
+                                fontSize: 12 * AppCustomizer.instance.unifiedFontScale,
+                                height: 1,
+                              ),
+                              floatingLabelStyle: TextStyle(
+                                fontSize: 11 * AppCustomizer.instance.unifiedFontScale,
+                                height: 1,
+                              ),
                               contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 9,
+                                horizontal: 10,
+                                vertical: 7,
                               ),
                               border: fieldBorder,
                               enabledBorder: fieldBorder,
@@ -1732,8 +1740,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       labelText: label,
       isDense: widget.flatStyle ? true : false,
       contentPadding: EdgeInsets.symmetric(
-        horizontal: compact ? 6 : 14,
-        vertical: widget.flatStyle ? 9 : compact ? 14 : 18,
+        horizontal: compact ? 6 : widget.flatStyle ? 10 : 14,
+        vertical: widget.flatStyle ? 7 : compact ? 14 : 18,
       ),
       prefixIcon: icon,
       prefixIconConstraints:
@@ -1880,7 +1888,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           labelText: 'التاريخ',
           isDense: true,
           contentPadding: widget.flatStyle
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 9)
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
               : const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
           suffixIcon: IconButton(
             tooltip: 'اختيار التاريخ',
