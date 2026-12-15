@@ -670,6 +670,29 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return formatEmployeeReportFieldValue(field, value);
   }
 
+  InputDecoration _taskReportInputDecoration(
+    String label, {
+    String? helperText,
+    String? hintText,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: const BorderSide(color: Color(0xFFD1D5DA), width: 1.1),
+    );
+    return InputDecoration(
+      labelText: label,
+      helperText: helperText,
+      hintText: hintText,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+      ),
+    );
+  }
+
   Future<String?> _snapshotAttachmentPath(Map<String, dynamic> item) async {
     var path =
         '${item['storagePath'] ?? item['storage_path'] ?? item['path'] ?? ''}'
@@ -1261,35 +1284,39 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       children: [
         Text(title, textAlign: TextAlign.right),
         for (var i = 0; i < rows.length; i++)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('صف ${i + 1}'),
-                      IconButton(
-                        onPressed: _saving || rows.length <= min
-                            ? null
-                            : () {
-                                FocusManager.instance.primaryFocus?.unfocus();
-                                final n = [...rows]..removeAt(i);
-                                save(n);
-                              },
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('صف ${i + 1}'),
+                    IconButton(
+                      onPressed: _saving || rows.length <= min
+                          ? null
+                          : () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              final n = [...rows]..removeAt(i);
+                              save(n);
+                            },
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+                for (final c in cols)
+                  _tableCell(c, rows[i]['${c['key']}'], (v) {
+                    final n = [...rows];
+                    n[i] = {...n[i], '${c['key']}': v};
+                    save(n);
+                  }, key: ValueKey('${sid}_${f['key']}_${i}_${c['key']}')),
+                if (i < rows.length - 1)
+                  const Divider(
+                    height: 16,
+                    thickness: 0.7,
+                    color: Color(0xFFD1D5DA),
                   ),
-                  for (final c in cols)
-                    _tableCell(c, rows[i]['${c['key']}'], (v) {
-                      final n = [...rows];
-                      n[i] = {...n[i], '${c['key']}': v};
-                      save(n);
-                    }, key: ValueKey('${sid}_${f['key']}_${i}_${c['key']}')),
-                ],
-              ),
+              ],
             ),
           ),
         if (cols.any(
@@ -1348,7 +1375,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             (c['options'] as List).map((e) => '$e').contains(value?.toString())
             ? value.toString()
             : null,
-        decoration: InputDecoration(labelText: label),
+        decoration: _taskReportInputDecoration(label),
+        style: const TextStyle(fontSize: 14, color: Colors.black),
         items: (c['options'] as List)
             .map((e) => DropdownMenuItem(value: '$e', child: Text('$e')))
             .toList(),
@@ -1370,6 +1398,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       key: key,
       initialValue: '${value ?? ''}',
       maxLines: type == 'long_text' ? 3 : 1,
+      style: const TextStyle(fontSize: 14, color: Colors.black, height: 1.35),
       inputFormatters:
           [
             'integer',
@@ -1382,7 +1411,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? [reportNumberInputFormatter]
           : null,
       keyboardType: TextInputType.text,
-      decoration: InputDecoration(labelText: label),
+      decoration: _taskReportInputDecoration(label),
       textInputAction: type == 'long_text'
           ? TextInputAction.newline
           : TextInputAction.next,
@@ -2244,8 +2273,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (type == 'system_reference')
       return TextField(
         controller: controller,
-        decoration: InputDecoration(
-          labelText: title,
+        style: const TextStyle(fontSize: 14, color: Colors.black),
+        decoration: _taskReportInputDecoration(
+          title,
           helperText: 'أدخل معرّف السجل المرتبط يدويًا',
         ),
       );
@@ -2267,10 +2297,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ..selection = TextSelection.collapsed(
                           offset: '${r[k] ?? ''}'.length,
                         ),
-                      decoration: InputDecoration(
-                        labelText: k == 'from'
-                            ? 'من (YYYY-MM-DD)'
-                            : 'إلى (YYYY-MM-DD)',
+                      style: const TextStyle(fontSize: 14, color: Colors.black),
+                      decoration: _taskReportInputDecoration(
+                        k == 'from' ? 'من (YYYY-MM-DD)' : 'إلى (YYYY-MM-DD)',
                       ),
                       onChanged: (v) {
                         r[k] = v;
@@ -2355,7 +2384,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       const ratings = ['1', '2', '3', '4', '5'];
       return DropdownButtonFormField<String>(
         value: ratings.contains(controller?.text) ? controller!.text : null,
-        decoration: InputDecoration(labelText: title),
+        style: const TextStyle(fontSize: 14, color: Colors.black),
+        decoration: _taskReportInputDecoration(title),
         items: ratings
             .map(
               (value) =>
@@ -2437,8 +2467,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       readOnly: type == 'date' || type == 'datetime',
       textAlign: TextAlign.right,
       textAlignVertical: TextAlignVertical.center,
-      minLines: isLongText ? 7 : 1,
-      maxLines: isLongText ? 7 : 1,
+      style: const TextStyle(
+        color: Colors.black,
+        fontSize: 14,
+        height: 1.35,
+      ),
+      minLines: isLongText ? 2 : 1,
+      maxLines: isLongText ? 4 : 1,
       textInputAction: isLongText ? TextInputAction.newline : null,
       inputFormatters:
           [
@@ -2464,13 +2499,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           : isLongText
               ? TextInputType.multiline
               : TextInputType.text,
-      decoration: InputDecoration(
-        labelText: title,
+      decoration: _taskReportInputDecoration(
+        title,
         helperText: '${field['description'] ?? ''}',
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 20,
-        ),
       ),
     );
   }
@@ -2901,63 +2932,54 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: const Color(0xFFD7E1EC)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowHeight: 42,
-            dataRowMinHeight: 42,
-            dataRowMaxHeight: 76,
-            horizontalMargin: 10,
-            columnSpacing: 14,
-            columns: [
-              for (var i = 0; i < columns.length; i++)
-                DataColumn(
-                  label: Text(
-                    columnLabel(columns[i], i),
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: Color(0xFF0B3458),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          headingRowHeight: 36,
+          dataRowMinHeight: 32,
+          dataRowMaxHeight: 52,
+          horizontalMargin: 8,
+          columnSpacing: 10,
+          columns: [
+            for (var i = 0; i < columns.length; i++)
+              DataColumn(
+                label: Text(
+                  columnLabel(columns[i], i),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: Color(0xFF0B3458),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-            ],
-            rows: [
-              for (final row in rows)
-                DataRow(
-                  cells: [
-                    for (final column in columns)
-                      DataCell(
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 150),
-                          child: Text(
-                            _snapshotTableCellText(
-                              row['${column['key'] ?? ''}'],
-                            ),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              color: Color(0xFF3F4247),
-                              fontSize: 12,
-                              height: 1.35,
-                            ),
+              ),
+          ],
+          rows: [
+            for (final row in rows)
+              DataRow(
+                cells: [
+                  for (final column in columns)
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Text(
+                          _snapshotTableCellText(
+                            row['${column['key'] ?? ''}'],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: Color(0xFF3F4247),
+                            fontSize: 12,
+                            height: 1.3,
                           ),
                         ),
                       ),
-                  ],
-                ),
-            ],
-          ),
+                    ),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -2970,42 +2992,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }) {
     final type = '${field['type'] ?? ''}';
     final label = employeeReportFieldLabel(field, index);
-    final isLong = [
-      'textarea',
-      'long_text',
-      'notes',
-      'decision_notes',
-    ].contains(type);
     final isAttachment = [
       'attachment',
       'file',
       'image',
       'multi_image',
     ].contains(type);
-    return Container(
-      width: double.infinity,
-      constraints: BoxConstraints(minHeight: isLong ? 150 : 76),
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE0E4E8), width: 1.2),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             label,
             textAlign: TextAlign.right,
             style: const TextStyle(
-              color: Color(0xFF718394),
+              color: AppColors.navy,
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 3),
           if (type == 'table')
             _snapshotReadOnlyTable(field, value)
           else if (isAttachment)
@@ -3016,8 +3023,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: Color(0xFF3F4247),
-                fontSize: 17,
-                height: 1.5,
+                fontSize: 14,
+                height: 1.4,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -3262,139 +3269,158 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       final savedValues = Map<String, dynamic>.from(
                         (form['values'] as Map?) ?? {},
                       );
-                      return SectionCard(
-                        title: reportTitle,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (status == 'approved' || status == 'submitted')
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Chip(
-                                  avatar: Icon(
-                                    status == 'approved'
-                                        ? Icons.verified_outlined
-                                        : Icons.schedule_outlined,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    status == 'approved'
-                                        ? 'معتمد'
-                                        : 'مرسل للمراجعة',
-                                  ),
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            reportTitle,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (status == 'approved' || status == 'submitted')
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Chip(
+                                avatar: Icon(
+                                  status == 'approved'
+                                      ? Icons.verified_outlined
+                                      : Icons.schedule_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  status == 'approved'
+                                      ? 'معتمد'
+                                      : 'مرسل للمراجعة',
                                 ),
                               ),
-                            if (form['review_note'] != null)
-                              Text(
-                                'ملاحظة المراجعة: ${form['review_note']}',
-                                textAlign: TextAlign.right,
-                              ),
-                            if (schema.isEmpty)
-                              const Text(
-                                'لا يحتوي هذا النموذج على حقول.',
-                                textAlign: TextAlign.right,
-                              ),
-                            for (final entry in schema.asMap().entries)
-                              locked || _isRolledTaskBlocked
-                                  ? _snapshotReadOnlyField(
-                                      entry.value,
-                                      savedValues[entry.value['key']],
-                                      index: entry.key,
-                                    )
-                                  : Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 12,
-                                      ),
-                                      child: _snapshotField(
-                                        entry.value,
-                                        snapshotId,
-                                        index: entry.key,
-                                      ),
+                            ),
+                          if (form['review_note'] != null)
+                            Text(
+                              'ملاحظة المراجعة: ${form['review_note']}',
+                              textAlign: TextAlign.right,
+                            ),
+                          if (schema.isEmpty)
+                            const Text(
+                              'لا يحتوي هذا النموذج على حقول.',
+                              textAlign: TextAlign.right,
+                            ),
+                          for (final entry in schema.asMap().entries)
+                            locked || _isRolledTaskBlocked
+                                ? _snapshotReadOnlyField(
+                                    entry.value,
+                                    savedValues[entry.value['key']],
+                                    index: entry.key,
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: 12,
                                     ),
-                            if (!actionsInTitleBar)
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                textDirection: TextDirection.rtl,
-                                spacing: 8,
-                                children: [
+                                    child: _snapshotField(
+                                      entry.value,
+                                      snapshotId,
+                                      index: entry.key,
+                                    ),
+                                  ),
+                          if (!actionsInTitleBar)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              textDirection: TextDirection.rtl,
+                              spacing: 8,
+                              children: [
+                                IconButton.outlined(
+                                  tooltip: 'تصدير PDF',
+                                  onPressed: _saving
+                                      ? null
+                                      : () {
+                                          FocusManager.instance.primaryFocus
+                                              ?.unfocus();
+                                          final values = locked
+                                              ? savedValues
+                                              : <String, dynamic>{
+                                                  for (final field in schema)
+                                                    '${field['key']}':
+                                                        _snapshotValue(
+                                                          field,
+                                                          snapshotId,
+                                                        ),
+                                                };
+                                          _shareSnapshotPdf(
+                                            title: _taskTitle(),
+                                            reportTitle:
+                                                '${form['title'] ?? 'نموذج تقرير'}',
+                                            schema: schema,
+                                            values: values,
+                                            status: locked
+                                                ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
+                                                : 'مسودة',
+                                            dateValue:
+                                                '${form['submitted_at'] ?? ''}',
+                                          );
+                                        },
+                                  icon: const Icon(
+                                    Icons.picture_as_pdf_outlined,
+                                  ),
+                                ),
+                                if (!locked && !_isRolledTaskBlocked) ...[
                                   IconButton.outlined(
-                                    tooltip: 'تصدير PDF',
+                                    tooltip: 'حفظ المسودة',
                                     onPressed: _saving
                                         ? null
                                         : () {
                                             FocusManager.instance.primaryFocus
                                                 ?.unfocus();
-                                            final values = locked
-                                                ? savedValues
-                                                : <String, dynamic>{
-                                                    for (final field in schema)
-                                                      '${field['key']}':
-                                                          _snapshotValue(
-                                                            field,
-                                                            snapshotId,
-                                                          ),
-                                                  };
-                                            _shareSnapshotPdf(
-                                              title: _taskTitle(),
-                                              reportTitle:
-                                                  '${form['title'] ?? 'نموذج تقرير'}',
-                                              schema: schema,
-                                              values: values,
-                                              status: locked
-                                                  ? '${status == 'approved' ? 'معتمد' : 'مرسل للمراجعة'}'
-                                                  : 'مسودة',
-                                              dateValue:
-                                                  '${form['submitted_at'] ?? ''}',
+                                            _saveSnapshotDraft(
+                                              snapshotId,
+                                              schema,
                                             );
                                           },
-                                    icon: const Icon(
-                                      Icons.picture_as_pdf_outlined,
-                                    ),
+                                    icon: const Icon(Icons.save_outlined),
                                   ),
-                                  if (!locked && !_isRolledTaskBlocked) ...[
-                                    IconButton.outlined(
-                                      tooltip: 'حفظ المسودة',
-                                      onPressed: _saving
-                                          ? null
-                                          : () {
-                                              FocusManager.instance.primaryFocus
-                                                  ?.unfocus();
-                                              _saveSnapshotDraft(
-                                                snapshotId,
-                                                schema,
-                                              );
-                                            },
-                                      icon: const Icon(Icons.save_outlined),
-                                    ),
-                                    IconButton.filled(
-                                      tooltip: 'إرسال النموذج',
-                                      onPressed: _saving || !canSubmitTaskReport
-                                          ? null
-                                          : () {
-                                              FocusManager.instance.primaryFocus
-                                                  ?.unfocus();
-                                              _submitSnapshot(
-                                                snapshotId,
-                                                schema,
-                                              );
-                                            },
-                                      icon: const Icon(Icons.send_outlined),
-                                    ),
-                                  ],
+                                  IconButton.filled(
+                                    tooltip: 'إرسال النموذج',
+                                    onPressed: _saving || !canSubmitTaskReport
+                                        ? null
+                                        : () {
+                                            FocusManager.instance.primaryFocus
+                                                ?.unfocus();
+                                            _submitSnapshot(
+                                              snapshotId,
+                                              schema,
+                                            );
+                                          },
+                                    icon: const Icon(Icons.send_outlined),
+                                  ),
                                 ],
-                              ),
-                          ],
-                        ),
+                              ],
+                            ),
+                          const SizedBox(height: 16),
+                        ],
                       );
                     },
                   ),
               if (_task?['report_required'] == true &&
                   !_usesSnapshotReports &&
                   _fields.isNotEmpty)
-                SectionCard(
-                  title: 'تقرير المهمة',
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const Text(
+                        'تقرير المهمة',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       for (final field in _fields)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -3451,9 +3477,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 }.contains(field['field_type'])
                                 ? [reportNumberInputFormatter]
                                 : null,
-                            decoration: InputDecoration(
-                              labelText:
-                                  '${employeeReportFieldLabel(field, 0)}${field['is_required'] == true ? ' *' : ''}',
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 14,
+                              height: 1.35,
+                            ),
+                            decoration: _taskReportInputDecoration(
+                              '${employeeReportFieldLabel(field, 0)}${field['is_required'] == true ? ' *' : ''}',
                               hintText: 'اكتب الإجابة هنا',
                             ),
                             enabled: !_isRolledTaskBlocked,
