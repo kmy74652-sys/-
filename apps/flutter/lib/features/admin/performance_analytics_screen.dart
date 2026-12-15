@@ -353,13 +353,19 @@ class _PerformanceAnalyticsScreenState
         if (isDone && !completedLate && taskRolloverCount(task) == 0) {
           employee.completedOnTime++;
         }
-        if (taskCountsAsDelayed(task)) employee.delayed++;
+        final isDelayed = taskCountsAsDelayed(task);
+        if (isDelayed) employee.delayed++;
+        final rolloverCount = taskRolloverCount(task);
+        employee.rolloverCount += rolloverCount;
         final item = _Task(
           id: _str(task['id']),
           title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
           priority: priority,
           status: status,
           dueAt: _str(task['due_at']),
+          firstMissedDueAt: _str(task['first_missed_due_at']),
+          rolloverCount: rolloverCount,
+          isDelayed: isDelayed,
           isDone: isDone,
         );
         employee.tasks.add(item);
@@ -386,6 +392,7 @@ class _PerformanceAnalyticsScreenState
         branch.reports += employee.reports;
         branch.approvedReports += employee.approvedReports;
         branch.delayed += employee.delayed;
+        branch.rolloverCount += employee.rolloverCount;
       }
       if (!mounted || token != _loadToken) return;
       setState(() {
@@ -725,6 +732,7 @@ class _PerformanceAnalyticsScreenState
                 totalTasks: branch.required,
                 doneTasks: branch.done,
                 delayedTasks: branch.delayed,
+                rolloverCount: branch.rolloverCount,
                 totalReports: branch.reports,
                 approvedReports: branch.approvedReports,
               ),
@@ -738,8 +746,10 @@ class _PerformanceAnalyticsScreenState
                 totalTasks: employee.totalRequired,
                 doneTasks: employee.totalDone,
                 delayedTasks: employee.delayed,
+                rolloverCount: employee.rolloverCount,
                 totalReports: employee.reports,
                 approvedReports: employee.approvedReports,
+                employee: employee,
               ),
             )
             .where((subject) => subject.totalTasks > 0 || subject.totalReports > 0)
@@ -885,130 +895,157 @@ class _PerformanceAnalyticsScreenState
     required bool isBest,
   }) {
     final color = isBest ? AppColors.green : Colors.orange.shade800;
-    return Container(
-    padding: const EdgeInsets.all(11),
-    decoration: BoxDecoration(
-      color: color.withOpacity(0.07),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: color.withOpacity(0.24)),
-    ),
-    child: Row(
-      children: [
-        Icon(
-          isBest ? Icons.emoji_events_outlined : Icons.warning_amber_rounded,
-          color: color,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                isBest ? 'الأكثر إنجازًا' : 'الأقل إنجازًا',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subject == null ? emptyMessage : subject.name,
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
-              ),
-              Text.rich(
-                subject == null
-                    ? TextSpan(text: emptyMessage)
-                    : TextSpan(
-                        children: [
-                          TextSpan(
-                            text: '${subject.rate.toStringAsFixed(0)}% · مهام ${subject.doneTasks}/${subject.totalTasks} · ',
-                          ),
-                          TextSpan(
-                            text: 'متأخرة ${subject.delayedTasks}',
-                            style: const TextStyle(
-                              color: Color(0xFFB3261E),
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' · تقارير ${subject.approvedReports}/${subject.totalReports}',
-                          ),
-                        ],
-                      ),
-                textAlign: TextAlign.right,
-                style: TextStyle(fontSize: 12, color: color),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  }
-
-  Widget _allEvaluationTile(_EvaluationSubject subject) => Padding(
-    padding: const EdgeInsets.only(bottom: 7),
-    child: Builder(
-      builder: (context) {
-        final rateColor = subject.rate < 30
-            ? Colors.red.shade700
-            : subject.rate < 60
-                ? Colors.orange.shade800
-                : AppColors.green;
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: subject?.employee == null
+            ? null
+            : () => _openTaskStatusDetails(subject!.employee!),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(11),
           decoration: BoxDecoration(
-            color: rateColor.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: rateColor.withOpacity(0.28)),
+            color: color.withOpacity(0.07),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color.withOpacity(0.24)),
           ),
           child: Row(
             children: [
-              Text(
-                '${subject.rate.toStringAsFixed(0)}%',
-                style: TextStyle(fontWeight: FontWeight.w900, color: rateColor),
+              Icon(
+                isBest ? Icons.emoji_events_outlined : Icons.warning_amber_rounded,
+                color: color,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      subject.name,
+                      isBest ? 'الأكثر إنجازًا' : 'الأقل إنجازًا',
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'مهام ${subject.doneTasks}/${subject.totalTasks} · ',
-                          ),
-                          TextSpan(
-                            text: 'متأخرة ${subject.delayedTasks}',
-                            style: const TextStyle(
-                              color: Color(0xFFB3261E),
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' · تقارير ${subject.approvedReports}/${subject.totalReports}',
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subject == null ? emptyMessage : subject.name,
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
                     ),
-                    const SizedBox(height: 7),
-                    LinearProgressIndicator(
-                      value: (subject.rate / 100).clamp(0.0, 1.0),
-                      minHeight: 7,
-                      color: rateColor,
-                      backgroundColor: const Color(0xFFE6ECEA),
+                    Text.rich(
+                      subject == null
+                          ? TextSpan(text: emptyMessage)
+                          : TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${subject.rate.toStringAsFixed(0)}% · مهام ${subject.doneTasks}/${subject.totalTasks} · ',
+                                ),
+                                TextSpan(
+                                  text: 'مهام متأخرة ${subject.delayedTasks}',
+                                  style: const TextStyle(
+                                    color: Color(0xFFB3261E),
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: ' · مرات الترحيل ${subject.rolloverCount} · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                                ),
+                              ],
+                            ),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 12, color: color),
                     ),
                   ],
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _allEvaluationTile(_EvaluationSubject subject) => Padding(
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Builder(
+      builder: (_) {
+        final rateColor = subject.rate < 30
+            ? Colors.red.shade700
+            : subject.rate < 60
+                ? Colors.orange.shade800
+                : AppColors.green;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: subject.employee == null
+                ? null
+                : () => _openTaskStatusDetails(subject.employee!),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                color: rateColor.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: rateColor.withOpacity(0.28)),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    '${subject.rate.toStringAsFixed(0)}%',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: rateColor,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          subject.name,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: 'مهام ${subject.doneTasks}/${subject.totalTasks} · ',
+                              ),
+                              TextSpan(
+                                text: 'مهام متأخرة ${subject.delayedTasks}',
+                                style: const TextStyle(
+                                  color: Color(0xFFB3261E),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              TextSpan(
+                                text: ' · مرات الترحيل ${subject.rolloverCount} · تقارير ${subject.approvedReports}/${subject.totalReports}',
+                              ),
+                            ],
+                          ),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        LinearProgressIndicator(
+                          value: (subject.rate / 100).clamp(0.0, 1.0),
+                          minHeight: 7,
+                          color: rateColor,
+                          backgroundColor: const Color(0xFFE6ECEA),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -1038,7 +1075,7 @@ class _PerformanceAnalyticsScreenState
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   subtitle: Text(
-                    '${_branches[index].staff} موظف · ${_branches[index].done}/${_branches[index].required} مهمة · ${_branches[index].delayed} متأخرة · أولوية عالية ${_branches[index].highDone}/${_branches[index].highRequired}',
+                    '${_branches[index].staff} موظف · ${_branches[index].done}/${_branches[index].required} مهمة · مهام متأخرة ${_branches[index].delayed} · مرات الترحيل ${_branches[index].rolloverCount} · أولوية عالية ${_branches[index].highDone}/${_branches[index].highRequired}',
                     textAlign: TextAlign.right,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1129,7 +1166,7 @@ class _PerformanceAnalyticsScreenState
   Widget _employeeTile(int rank, _Employee employee) => Column(
     children: [
       ListTile(
-      onTap: () => _showEmployee(employee),
+      onTap: () => _openTaskStatusDetails(employee),
       contentPadding: EdgeInsets.zero,
       dense: true,
       leading: CircleAvatar(
@@ -1151,7 +1188,7 @@ class _PerformanceAnalyticsScreenState
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       subtitle: Text(
-        '${employee.roleName} · ${employee.branchName}  |  ${employee.rate.toStringAsFixed(0)}% إنجاز · ${employee.delayed} متأخرة · ${employee.reports} تقارير',
+        '${employee.roleName} · ${employee.branchName}  |  ${employee.rate.toStringAsFixed(0)}% إنجاز · مهام متأخرة ${employee.delayed} · مرات الترحيل ${employee.rolloverCount} · ${employee.reports} تقارير',
         textAlign: TextAlign.right,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -1163,6 +1200,15 @@ class _PerformanceAnalyticsScreenState
     ],
   );
 
+  void _openTaskStatusDetails(_Employee employee) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _EmployeeTaskStatusScreen(employee: employee),
+      ),
+    );
+  }
+
+  // ignore: unused_element
   void _showEmployee(_Employee employee) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1205,7 +1251,8 @@ class _PerformanceAnalyticsScreenState
                     'إنجاز العالية والعاجلة',
                     '${employee.highRate.toStringAsFixed(1)}%',
                   ),
-                  _detailStat('المتأخرة', '${employee.delayed}'),
+                  _detailStat('المهام المتأخرة', '${employee.delayed}'),
+                  _detailStat('مرات الترحيل', '${employee.rolloverCount}'),
                   _detailStat('التقارير', '${employee.reports}'),
                 ],
               ),
@@ -1255,7 +1302,7 @@ class _PerformanceAnalyticsScreenState
               ),
               const SizedBox(height: 8),
               SectionCard(
-                title: 'المهام (${employee.tasks.length})',
+                title: 'حالة المهام (${employee.tasks.length})',
                 child: employee.tasks.isEmpty
                     ? const Text(
                         'لا توجد مهام مسندة.',
@@ -1308,7 +1355,8 @@ class _PerformanceAnalyticsScreenState
         _fairMetric('المهام المكتملة', '${employee.totalDone}'),
         _fairMetric('مكتملة في الموعد', '${employee.completedOnTime}'),
         _fairMetric('قيد التنفيذ / غير مكتملة', '${employee.totalRequired - employee.totalDone}'),
-        _fairMetric('متأخرة', '${employee.delayed}'),
+        _fairMetric('المهام المتأخرة', '${employee.delayed}'),
+        _fairMetric('مرات الترحيل', '${employee.rolloverCount}'),
         _fairMetric('مستبعدة لأنها ملغاة', '${employee.cancelledExcluded}', muted: true),
         _fairMetric('التقارير المعتمدة', '${employee.approvedReports} من ${employee.reports}'),
         const Divider(height: 18),
@@ -1353,20 +1401,13 @@ class _PerformanceAnalyticsScreenState
     ),
     title: Text(task.title, textAlign: TextAlign.right),
     subtitle: Text(
-      '${_priorityName(task.priority)} · ${_statusName(task.status)}${task.dueAt.isEmpty ? '' : ' · الاستحقاق ${_date(task.dueAt)}'}',
+      '${_priorityName(task.priority)} · ${_statusName(task.status)}${task.dueAt.isEmpty ? '' : ' · الاستحقاق ${_date(task.dueAt)}'} · مرات الترحيل ${task.rolloverCount}',
       textAlign: TextAlign.right,
       style: TextStyle(
-        color: task.status != 'cancelled' && !task.isDone && _isLate(task.dueAt)
-            ? Colors.red.shade700
-            : AppColors.muted,
+        color: task.isDelayed ? Colors.red.shade700 : AppColors.muted,
       ),
     ),
   );
-
-  bool _isLate(String due) {
-    final value = DateTime.tryParse(due);
-    return value != null && value.isBefore(DateTime.now());
-  }
 
   String _date(String raw) {
     final value = DateTime.tryParse(raw)?.toLocal();
@@ -1434,10 +1475,14 @@ class _Task {
     required this.priority,
     required this.status,
     required this.dueAt,
+    required this.firstMissedDueAt,
+    required this.rolloverCount,
+    required this.isDelayed,
     required this.isDone,
   });
-  final String id, title, priority, status, dueAt;
-  final bool isDone;
+  final String id, title, priority, status, dueAt, firstMissedDueAt;
+  final int rolloverCount;
+  final bool isDelayed, isDone;
 }
 
 class _Delivery {
@@ -1477,7 +1522,7 @@ class _Employee {
   });
   final String id, userId, name, roleCode, roleName, branchName;
   final int reports, approvedReports;
-  int delayed = 0, cancelledExcluded = 0, completedOnTime = 0;
+  int delayed = 0, rolloverCount = 0, cancelledExcluded = 0, completedOnTime = 0;
   final Map<String, int> required = {
     'urgent': 0,
     'high': 0,
@@ -1516,7 +1561,8 @@ class _Branch {
       highDone = 0,
       reports = 0,
       approvedReports = 0,
-      delayed = 0;
+      delayed = 0,
+      rolloverCount = 0;
   double get rate => required == 0 ? 0 : done * 100 / required;
 }
 
@@ -1526,13 +1572,212 @@ class _EvaluationSubject {
     required this.totalTasks,
     required this.doneTasks,
     required this.delayedTasks,
+    this.rolloverCount = 0,
     required this.totalReports,
     required this.approvedReports,
+    this.employee,
   });
 
   final String name;
-  final int totalTasks, doneTasks, delayedTasks, totalReports, approvedReports;
+  final int totalTasks, doneTasks, delayedTasks, rolloverCount, totalReports, approvedReports;
+  final _Employee? employee;
   int get totalUnits => totalTasks + totalReports;
   int get doneUnits => doneTasks + approvedReports;
   double get rate => totalUnits == 0 ? 0 : doneUnits * 100 / totalUnits;
+}
+
+class _EmployeeTaskStatusScreen extends StatelessWidget {
+  const _EmployeeTaskStatusScreen({required this.employee});
+
+  final _Employee employee;
+
+  @override
+  Widget build(BuildContext context) {
+    final tasks = [...employee.tasks]
+      ..sort((a, b) {
+        if (a.isDelayed != b.isDelayed) return a.isDelayed ? -1 : 1;
+        return a.title.compareTo(b.title);
+      });
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('تفاصيل حالة المهام')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            Text(
+              employee.name,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              '${employee.roleName} · ${employee.branchName}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _summaryCard('إجمالي المهام', employee.tasks.length),
+                _summaryCard('المهام المتأخرة', employee.delayed),
+                _summaryCard('مرات الترحيل', employee.rolloverCount),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'قائمة المهام وحالتها',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (tasks.isEmpty)
+              const Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.right)
+            else
+              for (final task in tasks) _taskCard(task),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(String label, int value) => SizedBox(
+    width: 145,
+    child: Card(
+      color: const Color(0xFFF7FAF9),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(label, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _taskCard(_Task task) {
+    final statusColor = task.isDelayed
+        ? const Color(0xFFB3261E)
+        : task.isDone
+        ? AppColors.green
+        : AppColors.navy;
+    final delayLabel = task.isDelayed
+        ? task.isDone
+            ? 'تأخرت سابقًا'
+            : 'متأخرة'
+        : 'غير متأخرة';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              task.title,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _tag('الحالة: ${_statusLabel(task.status)}', statusColor),
+                _tag('الأولوية: ${_priorityLabel(task.priority)}', AppColors.navy),
+                _tag(delayLabel, statusColor),
+                _tag('مرات الترحيل: ${task.rolloverCount}', AppColors.navy),
+              ],
+            ),
+            if (task.dueAt.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Text(
+                  'موعد الاستحقاق الحالي: ${_formatDate(task.dueAt)}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ),
+            if (task.firstMissedDueAt.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  'أول موعد فائت: ${_formatDate(task.firstMissedDueAt)}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tag(String text, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: color.withValues(alpha: .22)),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: color,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  String _statusLabel(String status) =>
+      const {
+        'completed_approved': 'معتمدة',
+        'approved': 'معتمدة',
+        'cancelled': 'ملغاة',
+        'report_submitted': 'بانتظار المراجعة',
+        'submitted': 'بانتظار المراجعة',
+        'pending': 'لم تبدأ',
+        'needs_revision': 'معادة للتعديل',
+        'returned': 'معادة للتعديل',
+        'late': 'متأخرة',
+        'in_progress': 'قيد التنفيذ',
+        'received': 'تم الاستلام',
+        'new': 'جديدة',
+        'on_hold': 'معلقة',
+      }[status] ??
+      'غير محددة';
+
+  String _priorityLabel(String priority) =>
+      const {
+        'urgent': 'عاجلة',
+        'high': 'عالية',
+        'normal': 'عادية',
+        'low': 'منخفضة',
+      }[priority] ??
+      priority;
+
+  String _formatDate(String raw) {
+    final value = DateTime.tryParse(raw)?.toLocal();
+    if (value == null) return 'غير محدد';
+    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
+  }
 }
