@@ -981,19 +981,18 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         );
       }
     }
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: const Color(0xFFF8FBFA),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFD8E4E0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7EEF5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
               'المهام الحالية',
               textAlign: TextAlign.right,
               style: TextStyle(
@@ -1002,7 +1001,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                 fontSize: 15,
               ),
             ),
-            const SizedBox(height: 8),
+          ),
+          const SizedBox(height: 8),
             LayoutBuilder(
               builder: (context, constraints) => constraints.maxWidth < 520
                   ? Column(
@@ -1024,8 +1024,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                       ),
                     ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -1620,6 +1619,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                           key: ValueKey(
                               _editingTask?['id'] ?? 'new-unified-task'),
                           onSend: _send,
+                          flatStyle: !widget.approvedCycleCustomization,
                           previousTasks: widget.employeeUserId == null
                               ? const []
                               : _selectedEmployeeTasks,

@@ -15,7 +15,7 @@ import '../admin/report_designer_field_types.dart';
 import '../admin/report_field_config_editors.dart';
 
 class UnifiedTaskTableEditor extends StatefulWidget {
-  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId});
+  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId, this.flatStyle = false});
   final Future<void> Function(UnifiedTaskTableDraft draft) onSend;
   final Future<void> Function(UnifiedTaskTableDraft draft)? onSave;
   final UnifiedTaskTableDraft? initialDraft;
@@ -28,6 +28,7 @@ class UnifiedTaskTableEditor extends StatefulWidget {
   final bool approvedCycleCustomization;
   final String initialReportMode;
   final String? initialEmployeeUserId;
+  final bool flatStyle;
 
   @override
   State<UnifiedTaskTableEditor> createState() => _UnifiedTaskTableEditorState();
@@ -244,40 +245,118 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
   Widget _buildEditor(BuildContext context) => AnimatedBuilder(
-    animation: AppCustomizer.instance,
-    builder: (context, _) => Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppCustomizer.instance.unifiedRadius), side: const BorderSide(color: Color(0xFFD8E4E0))),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(textDirection: TextDirection.rtl, children: [
-            const Icon(Icons.table_chart_outlined, color: AppColors.green), const SizedBox(width: 8),
-            Expanded(child: Text(widget.approvedCycleCustomization ? 'تخصيص الإصدار القادم' : AppCustomizer.instance.unifiedLabel('screenTitle'), textAlign: TextAlign.right, style: TextStyle(fontSize: 16 * AppCustomizer.instance.unifiedFontScale, fontWeight: FontWeight.w900, color: AppColors.navy))),
-            IconButton(onPressed: () => setState(() => _expanded = !_expanded), icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more), tooltip: _expanded ? 'طي تفاصيل المهمة' : 'إظهار تفاصيل المهمة'),
-          ]),
-          if (_expanded) ...[
-            const Divider(height: 12),
-            ..._unifiedSections(),
-            const SizedBox(height: 12),
-            SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(textDirection: TextDirection.rtl, children: [
-                  Expanded(flex: 3, child: FilledButton.icon(onPressed: _sending || (_sent && widget.onSave == null) ? null : _submit, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(widget.onSave != null ? Icons.save_outlined : _sent ? Icons.check_circle_outline : Icons.send_outlined), label: Text(_sending ? 'جارٍ الحفظ...' : widget.approvedCycleCustomization ? 'حفظ للإصدار القادم' : widget.onSave != null ? 'حفظ التعديلات' : _sent ? 'تم الإرسال' : 'حفظ وإرسال'))),
-                  const SizedBox(width: 8), Expanded(flex: 2, child: OutlinedButton.icon(onPressed: _exportPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('تصدير PDF'))),
-                ]),
-              ),
+        animation: AppCustomizer.instance,
+        builder: (context, _) {
+          final content = Padding(
+            padding: widget.flatStyle ? EdgeInsets.zero : const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!widget.flatStyle)
+                  Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      const Icon(Icons.table_chart_outlined,
+                          color: AppColors.green),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.approvedCycleCustomization
+                              ? 'تخصيص الإصدار القادم'
+                              : AppCustomizer.instance
+                                  .unifiedLabel('screenTitle'),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 16 *
+                                AppCustomizer.instance.unifiedFontScale,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
+                      _editorExpansionButton(),
+                    ],
+                  ),
+                if (widget.flatStyle && !_expanded)
+                  _flatSectionHeader(
+                    'بيانات المهام والموظفين ومواعيد التنفيذ',
+                    actions: _editorExpansionButton(),
+                  ),
+                if (_expanded) ...[
+                  if (!widget.flatStyle) const Divider(height: 12),
+                  ..._unifiedSections(),
+                  const SizedBox(height: 12),
+                  SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: FilledButton.icon(
+                              onPressed: _sending ||
+                                      (_sent && widget.onSave == null)
+                                  ? null
+                                  : _submit,
+                              icon: _sending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : Icon(widget.onSave != null
+                                      ? Icons.save_outlined
+                                      : _sent
+                                          ? Icons.check_circle_outline
+                                          : Icons.send_outlined),
+                              label: Text(
+                                _sending
+                                    ? 'جارٍ الحفظ...'
+                                    : widget.approvedCycleCustomization
+                                        ? 'حفظ للإصدار القادم'
+                                        : widget.onSave != null
+                                            ? 'حفظ التعديلات'
+                                            : _sent
+                                                ? 'تم الإرسال'
+                                                : 'حفظ وإرسال',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: OutlinedButton.icon(
+                              onPressed: _exportPdf,
+                              icon: const Icon(Icons.picture_as_pdf_outlined),
+                              label: const Text('تصدير PDF'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ]),
-      ),
-    ),
-  );
+          );
+          if (widget.flatStyle) return content;
+          return Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius:
+                  BorderRadius.circular(AppCustomizer.instance.unifiedRadius),
+              side: const BorderSide(color: Color(0xFFD8E4E0)),
+            ),
+            child: content,
+          );
+        },
+      );
 
   List<Widget> _unifiedSections() {
     final store = AppCustomizer.instance;
@@ -401,54 +480,114 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     );
   });
 
-  Widget _taskDetailsCard(AppCustomizer store) => _section(
-        'بيانات المهام والموظفين ومواعيد التنفيذ',
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (store.isUnifiedVisible('employee'))
-              _detailSubsection(
-                'بيانات الموظف والمواعيد',
-                _employeeCard(),
-                actions: _toolbar(),
+  Widget _taskDetailsCard(AppCustomizer store) {
+    const title = 'بيانات المهام والموظفين ومواعيد التنفيذ';
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (store.isUnifiedVisible('employee'))
+          _detailSubsection(
+            'بيانات الموظف والمواعيد',
+            _employeeCard(),
+            actions: _toolbar(),
+            coloredHeader: false,
+          ),
+        if (store.isUnifiedVisible('purpose'))
+          Padding(
+            padding:
+                EdgeInsets.only(bottom: AppCustomizer.instance.unifiedSpacing),
+            child: TextField(
+              controller: _purpose,
+              onChanged: (_) => widget.onChanged?.call(),
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'الهدف',
+                hintText: store.unifiedLabel('purposeHint'),
+                isDense: true,
               ),
-            if (store.isUnifiedVisible('purpose'))
-              Padding(
-                padding: EdgeInsets.only(bottom: AppCustomizer.instance.unifiedSpacing),
-                child: TextField(
-                  controller: _purpose,
-                  onChanged: (_) => widget.onChanged?.call(),
-                  textAlign: TextAlign.right,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: 'الهدف',
-                    hintText: store.unifiedLabel('purposeHint'),
-                    isDense: true,
-                  ),
+            ),
+          ),
+        if (store.isUnifiedVisible('daily'))
+          _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
+        if (store.isUnifiedVisible('exception'))
+          _detailSubsection(
+            '${store.unifiedLabel('exception')} ($_exception)',
+            _scheduleRows(_exceptionRows),
+          ),
+      ],
+    );
+    if (!widget.flatStyle) return _section(title, details);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _flatSectionHeader(title, actions: _editorExpansionButton()),
+        const SizedBox(height: 10),
+        details,
+      ],
+    );
+  }
+
+  Widget _editorExpansionButton() => IconButton(
+        onPressed: () => setState(() => _expanded = !_expanded),
+        icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+        tooltip: _expanded ? 'طي تفاصيل المهمة' : 'إظهار تفاصيل المهمة',
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      );
+
+  Widget _flatSectionHeader(String title, {Widget? actions}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE7EEF5),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.navy,
+                  fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
                 ),
               ),
-            if (store.isUnifiedVisible('daily'))
-              _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
-            if (store.isUnifiedVisible('exception'))
-              _detailSubsection(
-                '${store.unifiedLabel('exception')} ($_exception)',
-                _scheduleRows(_exceptionRows),
-              ),
+            ),
+            if (actions != null) actions,
           ],
         ),
       );
 
-  Widget _detailSubsection(String title, Widget child, {Widget? actions}) => Padding(
+  Widget _flatSection(String title, Widget child, {Widget? actions}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _flatSectionHeader(title, actions: actions),
+          const SizedBox(height: 10),
+          child,
+        ],
+      );
+
+  Widget _detailSubsection(String title, Widget child,
+      {Widget? actions, bool coloredHeader = true}) => Padding(
         padding: EdgeInsets.only(bottom: AppCustomizer.instance.unifiedSpacing),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F4F8),
-                borderRadius: BorderRadius.circular(8),
+              padding: EdgeInsets.symmetric(
+                horizontal: coloredHeader ? 8 : 0,
+                vertical: coloredHeader ? 2 : 0,
               ),
+              decoration: coloredHeader
+                  ? BoxDecoration(
+                      color: const Color(0xFFF0F4F8),
+                      borderRadius: BorderRadius.circular(8),
+                    )
+                  : null,
               child: Row(
                 textDirection: TextDirection.rtl,
                 children: [
@@ -1399,19 +1538,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           final i = entry.key;
           final row = entry.value;
           final expanded = row.isExpanded;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            elevation: 0,
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: const BorderSide(color: Color(0xFFD8E4E0)),
-            ),
-            child: Padding(
+          final rowContent = Padding(
               padding: EdgeInsets.fromLTRB(
-                12,
+                widget.flatStyle ? 0 : 12,
                 expanded ? 12 : 8,
-                12,
+                widget.flatStyle ? 0 : 12,
                 expanded ? 12 : 8,
               ),
               child: Column(
@@ -1512,8 +1643,22 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   ],
                 ],
               ),
-            ),
-          );
+            );
+          return widget.flatStyle
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: rowContent,
+                )
+              : Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  elevation: 0,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: const BorderSide(color: Color(0xFFD8E4E0)),
+                  ),
+                  child: rowContent,
+                );
         }).toList(),
       );
   }
@@ -1754,55 +1899,62 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   }
 
 
-  Widget _section(String title, Widget child, {Widget? actions}) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFAFCFD),
-          borderRadius: BorderRadius.circular(AppCustomizer.instance.unifiedRadius),
-          border: Border.all(color: const Color(0xFFD7E1EC)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F4F8),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: actions == null
-                  ? Text(
-                      title,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
-                        fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
-                      ),
-                    )
-                  : Row(
-                      textDirection: TextDirection.rtl,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.navy,
-                              fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
-                            ),
+  Widget _section(String title, Widget child, {Widget? actions}) {
+    if (widget.flatStyle) {
+      return _flatSection(title, child, actions: actions);
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAFCFD),
+        borderRadius:
+            BorderRadius.circular(AppCustomizer.instance.unifiedRadius),
+        border: Border.all(color: const Color(0xFFD7E1EC)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0F4F8),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: actions == null
+                ? Text(
+                    title,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.navy,
+                      fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
+                    ),
+                  )
+                : Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.navy,
+                            fontSize:
+                                14 * AppCustomizer.instance.unifiedFontScale,
                           ),
                         ),
-                        actions,
-                      ],
-                    ),
-            ),
-            const SizedBox(height: 10),
-            child,
-          ],
-        ),
-      );
+                      ),
+                      actions,
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
   Widget _input(TextEditingController controller, String label) => TextField(controller: controller, onChanged: (_) => widget.onChanged?.call(), textAlign: TextAlign.right, decoration: InputDecoration(labelText: label, isDense: true));
 
   Future<void> _submit() async {
