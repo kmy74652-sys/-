@@ -101,7 +101,7 @@ def main() -> None:
     require(automatic_report_migration, r"jsonb_array_length\(p_report_schema\) > 30", "automatic report RPC 30-field limit")
     require(table_editor, r"schema\.length >= 30", "task report editor enforces the 30-field limit")
     require(table_editor, r"maxHeight: MediaQuery\.sizeOf\(context\)\.height \* \.9", "task report editor dialog stays within the mobile viewport")
-    require(table_editor, r"backgroundColor: const Color\(0xffe9e9ee\)", "task report editor uses the reference light background")
+    require(table_editor, r"backgroundColor: const Color\(0xFFF4F6FA\)", "task report editor uses the task-creation light background")
     if "title: const Text('معاينة وتعديل تقرير المهمة'" in table_editor:
         raise AssertionError("task report editor must not show the removed dialog title")
     require(table_editor, r"validateTaskReportSchemaForStorage", "task report editor validates fields before saving")

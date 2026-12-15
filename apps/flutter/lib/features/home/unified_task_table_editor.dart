@@ -867,6 +867,10 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final summaryLabel = rawLabel.isEmpty || RegExp(r'[A-Za-z]').hasMatch(rawLabel)
         ? 'حقل ${index + 1}'
         : rawLabel;
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Color(0xFFD1D5DA), width: 1.1),
+    );
 
     void saveSchema({bool refresh = false}) {
       _customReportSchemas[schemaKey] = schema;
@@ -874,12 +878,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     }
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
       color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFD1D5DA)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -931,7 +938,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                         counterText: '',
                         filled: true,
                         fillColor: Colors.white,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: fieldBorder,
+                        enabledBorder: fieldBorder,
+                        focusedBorder: fieldBorder.copyWith(
+                          borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+                        ),
                       ),
                       onChanged: (value) {
                         field['label'] = value;
@@ -960,7 +972,14 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'نوع الحقل',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: fieldBorder,
+                        enabledBorder: fieldBorder,
+                        focusedBorder: fieldBorder.copyWith(
+                          borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+                        ),
                       ),
                       items: reportDesignerFieldTypes.entries.map((entry) => DropdownMenuItem<String>(
                         value: entry.key,
@@ -992,7 +1011,14 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'قسم التقرير',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: fieldBorder,
+                        enabledBorder: fieldBorder,
+                        focusedBorder: fieldBorder.copyWith(
+                          borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+                        ),
                       ),
                       items: sections.entries.map((entry) => DropdownMenuItem<String>(
                         value: entry.key,
@@ -1360,17 +1386,21 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   })
               .toList();
           final schemaKey = unifiedTaskReportKey(row);
+          final dialogFieldBorder = OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFD1D5DA), width: 1.1),
+          );
           return Dialog(
-            backgroundColor: const Color(0xffe9e9ee),
-            insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+            backgroundColor: const Color(0xFFF4F6FA),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: 620,
                 maxHeight: MediaQuery.sizeOf(context).height * .9,
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1384,8 +1414,16 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                         labelText: 'المهمة',
                         filled: true,
                         fillColor: Colors.white,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: dialogFieldBorder,
+                        enabledBorder: dialogFieldBorder,
+                        focusedBorder: dialogFieldBorder.copyWith(
+                          borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+                        ),
+                      ),
+                      style: TextStyle(
+                        color: Colors.black,
+                        fontSize: 14 * AppCustomizer.instance.unifiedFontScale,
                       ),
                       items: tasks.asMap().entries.map((entry) => DropdownMenuItem(
                         value: entry.key,
@@ -1396,7 +1434,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                         setDialogState(() => selectedIndex = value);
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
@@ -1421,10 +1459,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                     ),
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(28),
+                          color: const Color(0xFFF4F6FA),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFD1D5DA)),
                         ),
                         child: schema.isEmpty
                             ? const Align(
@@ -1484,7 +1523,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                               ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     Row(
                       textDirection: TextDirection.rtl,
                       children: [
@@ -1494,8 +1533,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           style: FilledButton.styleFrom(
                             backgroundColor: AppColors.navy,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
                           onPressed: () {
                 final validationError = validateTaskReportSchemaForStorage(
