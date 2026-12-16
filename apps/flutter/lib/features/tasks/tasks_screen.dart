@@ -70,9 +70,10 @@ String _taskPriorityKey(Object? value) {
 }
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, this.initialStatus});
+  const TasksScreen({super.key, this.initialStatus, this.initialView});
 
   final String? initialStatus;
+  final String? initialView;
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
@@ -229,7 +230,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       'rejected',
       'late',
     };
-    if (rememberedScreen == null &&
+    const supportedViews = {'tasks', 'ledger'};
+    final requestedView = widget.initialView;
+    if (supportedViews.contains(requestedView)) {
+      _view = requestedView!;
+      if (supportedStatuses.contains(widget.initialStatus)) {
+        _statusFilterByView[_view] = widget.initialStatus!;
+      }
+    } else if (rememberedScreen == null &&
         supportedStatuses.contains(widget.initialStatus)) {
       _statusFilterByView['tasks'] = widget.initialStatus!;
     }

@@ -119,6 +119,11 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   bool get _manageTasks => _permissions.contains('tasks.manage');
+  bool get _canOpenTaskLedger =>
+      _manageTasks ||
+      _permissions.contains('tasks.execute') ||
+      _permissions.contains('tasks.review') ||
+      _permissions.contains('reports.read_all');
   bool get _employeeManager =>
       _roles.any((r) => r == 'owner' || r == 'admin_followup') &&
       _permissions.contains('employees.manage');
@@ -164,6 +169,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String _moduleRoute(_Module item) {
     if (item.key == 'taskManagement') return '/admin/tasks?status=all';
     if (item.key == 'tasks') return _manageTasks ? '/admin/tasks' : '/tasks';
+    if (item.key == 'reports' && _manageTasks) {
+      return '/tasks?tab=ledger&status=submitted';
+    }
     if (item.key == 'reports' && !_manageTasks) return '/reports/independent';
     return item.route;
   }
@@ -644,24 +652,22 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    final onTap = _allowed(isReport ? 'reports' : 'tasks')
+    final onTap = _canOpenTaskLedger
         ? () {
-            if (isReport) {
-              context.go('/reports?status=submitted');
-              return;
-            }
             if (item.key == 'all') {
               context.go('/tasks');
               return;
             }
             final status = switch (item.key) {
+              'reports_pending' => 'submitted',
               'in_progress' => 'in_progress',
               'submitted' => 'submitted',
               'late' => 'late',
               _ => null,
             };
-            final route = _manageTasks ? '/admin/tasks' : '/tasks';
-            context.go(status == null ? route : '$route?status=$status');
+            final query = <String, String>{'tab': 'ledger'};
+            if (status != null) query['status'] = status;
+            context.go(Uri(path: '/tasks', queryParameters: query).toString());
           }
         : null;
 
@@ -782,7 +788,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   bool _metricVisible(_Metric item) {
-    if (item.key == 'reports_pending' && !_manageTasks) return false;
+    if (item.key == 'reports_pending' && !_canOpenTaskLedger) return false;
     return AppCustomizer.instance.isVisible(item.labelKey);
   }
 
