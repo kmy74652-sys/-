@@ -148,6 +148,73 @@ class _PerformanceAnalyticsScreenState
     return completedAtByTask;
   }
 
+  Future<Map<String, String>> _loadTaskCycleIds(
+    SupabaseClient db,
+    List<Map<String, dynamic>> tasks,
+  ) async {
+    final ids = tasks
+        .map((task) => _str(task['id']))
+        .where((id) => id.isNotEmpty)
+        .toList();
+    final cycleByTask = <String, String>{};
+    for (var offset = 0; offset < ids.length; offset += 200) {
+      try {
+        final rows = await db.rpc(
+          'list_visible_task_ledger_groups',
+          params: {'p_task_ids': ids.skip(offset).take(200).toList()},
+        );
+        for (final row in _rows(rows)) {
+          final taskId = _str(row['task_id']);
+          final cycleId = _str(row['cycle_id']);
+          if (taskId.isNotEmpty && cycleId.isNotEmpty) {
+            cycleByTask[taskId] = cycleId;
+          }
+        }
+      } catch (error) {
+        debugPrint('Could not load task cycle links: $error');
+        break;
+      }
+    }
+    return cycleByTask;
+  }
+
+  Future<Map<String, List<String>>> _loadCycleMissedDates(
+    SupabaseClient db,
+    Iterable<String> cycleIds,
+  ) async {
+    final ids = cycleIds.where((id) => id.isNotEmpty).toSet().toList();
+    final datesByCycle = <String, List<String>>{
+      for (final id in ids) id: <String>[],
+    };
+    for (var batchOffset = 0; batchOffset < ids.length; batchOffset += 100) {
+      final batch = ids.skip(batchOffset).take(100).toList();
+      for (var offset = 0; ; offset += 500) {
+        try {
+          final rows = await db
+              .from('approved_task_cycle_rollovers')
+              .select('cycle_id,from_due_at')
+              .inFilter('cycle_id', batch)
+              .order('from_due_at')
+              .range(offset, offset + 499);
+          final page = _rows(rows);
+          for (final row in page) {
+            final cycleId = _str(row['cycle_id']);
+            final dueAt = _str(row['from_due_at']);
+            if (dueAt.isNotEmpty) datesByCycle[cycleId]?.add(dueAt);
+          }
+          if (page.length < 500) break;
+        } catch (error) {
+          debugPrint('Could not load task rollover dates: $error');
+          for (final id in batch) {
+            datesByCycle.remove(id);
+          }
+          break;
+        }
+      }
+    }
+    return datesByCycle;
+  }
+
   String _str(dynamic value, [String fallback = '']) =>
       value == null ? fallback : value.toString();
 
@@ -238,6 +305,11 @@ class _PerformanceAnalyticsScreenState
           ? operationalTasks.where(_isUnifiedTask).toList()
           : operationalTasks;
       final completedAtByTask = await _loadCompletedAt(db, evaluationTasks);
+      final cycleByTask = await _loadTaskCycleIds(db, evaluationTasks);
+      final missedDatesByCycle = await _loadCycleMissedDates(
+        db,
+        cycleByTask.values,
+      );
       final branchNames = <String, String>{
         for (final branch in branchRows)
           if (branch['id'] != null)
@@ -379,8 +451,15 @@ class _PerformanceAnalyticsScreenState
         employee.required[bucket] = (employee.required[bucket] ?? 0) + 1;
         if (isDone) employee.done[bucket] = (employee.done[bucket] ?? 0) + 1;
         final due = dueDate;
+        final taskId = _str(task['id']);
         final completedAt = DateTime.tryParse(
-          _str(task['completed_at'], isDone ? _str(task['updated_at']) : ''),
+          _str(
+            task['completed_at'],
+            _str(
+              completedAtByTask[taskId],
+              isDone ? _str(task['updated_at']) : '',
+            ),
+          ),
         )?.toLocal();
         final completedLate =
             isDone && due != null && completedAt != null && completedAt.isAfter(due);
@@ -391,26 +470,26 @@ class _PerformanceAnalyticsScreenState
         if (isDelayed) employee.delayed++;
         final rolloverCount = taskRolloverCount(task);
         employee.rolloverCount += rolloverCount;
-        final taskId = _str(task['id']);
-        final assignedAt = _str(task['assigned_at']);
+        final cycleId = cycleByTask[taskId] ?? '';
+        final cycleMissedDates = cycleId.isEmpty
+            ? const <String>[]
+            : missedDatesByCycle[cycleId] ?? const <String>[];
+        final missedDates = <String>[
+          ...cycleMissedDates,
+          if (_str(task['first_missed_due_at']).isNotEmpty)
+            _str(task['first_missed_due_at'])
+          else if (isDelayed && !isDone && _str(task['due_at']).isNotEmpty)
+            _str(task['due_at']),
+        ];
         final item = _Task(
-          id: taskId,
+          groupKey: cycleId.isEmpty ? taskId : cycleId,
           title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
-          priority: priority,
-          status: status,
-          sentAt: assignedAt.isNotEmpty
-              ? assignedAt
-              : _str(task['created_at']),
-          dueAt: _str(task['due_at']),
-          firstMissedDueAt: _str(task['first_missed_due_at']),
-          completedAt: _str(
-            task['completed_at'],
-            completedAtByTask[taskId] ?? '',
-          ),
-          reportSubmittedAt: _str(task['report_submitted_at']),
+          missedDates: missedDates,
+          cycleRolloverCount: cycleId.isNotEmpty &&
+                  missedDatesByCycle.containsKey(cycleId)
+              ? missedDatesByCycle[cycleId]!.length
+              : null,
           rolloverCount: rolloverCount,
-          isDelayed: isDelayed,
-          isDone: isDone,
         );
         employee.tasks.add(item);
         employee.delivery.add(
@@ -1514,31 +1593,29 @@ class _PerformanceAnalyticsScreenState
 
 class _Task {
   const _Task({
-    required this.id,
+    required this.groupKey,
     required this.title,
-    required this.priority,
-    required this.status,
-    required this.sentAt,
-    required this.dueAt,
-    required this.firstMissedDueAt,
-    required this.completedAt,
-    required this.reportSubmittedAt,
+    required this.missedDates,
+    required this.cycleRolloverCount,
     required this.rolloverCount,
-    required this.isDelayed,
-    required this.isDone,
   });
-  final String
-      id,
-      title,
-      priority,
-      status,
-      sentAt,
-      dueAt,
-      firstMissedDueAt,
-      completedAt,
-      reportSubmittedAt;
+  final String groupKey, title;
+  final List<String> missedDates;
+  final int? cycleRolloverCount;
   final int rolloverCount;
-  final bool isDelayed, isDone;
+}
+
+class _TaskSummary {
+  const _TaskSummary({
+    required this.title,
+    required this.missedCount,
+    required this.missedDates,
+    required this.rolloverCount,
+  });
+
+  final String title;
+  final int missedCount, rolloverCount;
+  final List<String> missedDates;
 }
 
 class _Delivery {
@@ -1647,13 +1724,64 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
 
   final _Employee employee;
 
+  List<_TaskSummary> _summaries() {
+    final grouped = <String, List<_Task>>{};
+    for (final task in employee.tasks) {
+      grouped.putIfAbsent(task.groupKey, () => <_Task>[]).add(task);
+    }
+    final summaries = <_TaskSummary>[];
+    for (final tasks in grouped.values) {
+      final datesByDay = <String, String>{};
+      for (final task in tasks) {
+        for (final raw in task.missedDates) {
+          final date = DateTime.tryParse(raw)?.toLocal();
+          final key = date == null
+              ? raw
+              : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+          datesByDay.putIfAbsent(key, () => raw);
+        }
+      }
+      final dates = datesByDay.values.toList()
+        ..sort((a, b) {
+          final left = DateTime.tryParse(a);
+          final right = DateTime.tryParse(b);
+          if (left == null || right == null) return a.compareTo(b);
+          return left.compareTo(right);
+        });
+      int? historyRolloverCount;
+      for (final task in tasks) {
+        if (task.cycleRolloverCount != null) {
+          historyRolloverCount = task.cycleRolloverCount;
+          break;
+        }
+      }
+      final recordedRollovers = tasks.fold<int>(
+        0,
+        (sum, task) => sum + task.rolloverCount,
+      );
+      final rolloverCount = historyRolloverCount != null &&
+              historyRolloverCount > recordedRollovers
+          ? historyRolloverCount
+          : recordedRollovers;
+      final missedCount = dates.length > rolloverCount
+          ? dates.length
+          : rolloverCount;
+      summaries.add(
+        _TaskSummary(
+          title: tasks.first.title,
+          missedCount: missedCount,
+          missedDates: dates,
+          rolloverCount: rolloverCount,
+        ),
+      );
+    }
+    summaries.sort((a, b) => a.title.compareTo(b.title));
+    return summaries;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tasks = [...employee.tasks]
-      ..sort((a, b) {
-        if (a.isDelayed != b.isDelayed) return a.isDelayed ? -1 : 1;
-        return a.title.compareTo(b.title);
-      });
+    final summaries = _summaries();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -1675,37 +1803,17 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
               style: const TextStyle(color: AppColors.muted),
             ),
             const SizedBox(height: 12),
-            Text(
-              'قائمة المهام وحالتها',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (tasks.isEmpty)
+            if (summaries.isEmpty)
               const Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.right)
             else
-              for (final task in tasks) _taskCard(task),
+              for (final summary in summaries) _taskCard(summary),
           ],
         ),
       ),
     );
   }
 
-  Widget _taskCard(_Task task) {
-    final statusColor = task.isDelayed
-        ? const Color(0xFFB3261E)
-        : task.isDone
-        ? AppColors.green
-        : AppColors.navy;
-    final delayLabel = task.isDelayed
-        ? task.isDone
-            ? 'تأخرت سابقًا'
-            : 'متأخرة'
-        : 'غير متأخرة';
+  Widget _taskCard(_TaskSummary summary) {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -1714,76 +1822,30 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              task.title,
+              summary.title,
               textAlign: TextAlign.right,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _tag('الحالة: ${_statusLabel(task.status)}', statusColor),
-                _tag('الأولوية: ${_priorityLabel(task.priority)}', AppColors.navy),
-                _tag(delayLabel, statusColor),
-                _tag('مرات الترحيل: ${task.rolloverCount}', AppColors.navy),
-              ],
-            ),
             const SizedBox(height: 8),
-            if (task.sentAt.isNotEmpty)
-              _dateLine('تاريخ إرسال المهمة', task.sentAt),
-            if (task.firstMissedDueAt.isNotEmpty || task.isDelayed)
-              _dateLine(
-                'انتهاء أول استحقاق دون تنفيذ',
-                task.firstMissedDueAt.isNotEmpty
-                    ? task.firstMissedDueAt
-                    : task.dueAt,
-              ),
-            if (task.dueAt.isNotEmpty)
-              _dateLine('موعد الاستحقاق الحالي', task.dueAt),
-            if (task.isDone)
-              _dateLine(
-                'تاريخ التنفيذ',
-                task.completedAt,
-                emptyValue: 'مكتملة؛ وقت التنفيذ غير مسجل',
-              )
-            else if (task.status == 'report_submitted' ||
-                task.status == 'submitted')
-              _dateLine(
-                'حالة التنفيذ',
-                task.reportSubmittedAt,
-                emptyValue: 'أُرسل التقرير؛ وقت الإرسال غير مسجل',
-                valuePrefix: 'أُرسل التقرير في ',
-              )
-            else
-              const Padding(
-                padding: EdgeInsets.only(top: 3),
-                child: Text(
-                  'حالة التنفيذ: لم تُنفّذ حتى الآن',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFFB3261E),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+            _summaryLine('مرات عدم التنفيذ', '${summary.missedCount}'),
+            _summaryLine(
+              'تواريخ عدم التنفيذ',
+              summary.missedDates.isEmpty
+                  ? 'لا توجد'
+                  : summary.missedDates.map(_formatDate).join('، '),
+            ),
+            _summaryLine('مرات الترحيل', '${summary.rolloverCount}'),
           ],
         ),
       ),
     );
   }
 
-  Widget _dateLine(
-    String label,
-    String raw, {
-    String emptyValue = 'غير مسجل',
-    String valuePrefix = '',
-  }) => Padding(
+  Widget _summaryLine(String label, String value) => Padding(
     padding: const EdgeInsets.only(top: 4),
     child: Text.rich(
       TextSpan(
-        style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        style: const TextStyle(fontSize: 13, color: AppColors.muted),
         children: [
           TextSpan(
             text: '$label: ',
@@ -1792,9 +1854,7 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          TextSpan(
-            text: raw.isEmpty ? emptyValue : '$valuePrefix${_formatDateTime(raw)}',
-          ),
+          TextSpan(text: value),
         ],
       ),
       textAlign: TextAlign.right,
@@ -1802,62 +1862,9 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
     ),
   );
 
-  Widget _tag(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .08),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: color.withValues(alpha: .22)),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-
-  String _statusLabel(String status) =>
-      const {
-        'completed_approved': 'معتمدة',
-        'approved': 'معتمدة',
-        'cancelled': 'ملغاة',
-        'report_submitted': 'بانتظار المراجعة',
-        'submitted': 'بانتظار المراجعة',
-        'pending': 'لم تبدأ',
-        'needs_revision': 'معادة للتعديل',
-        'returned': 'معادة للتعديل',
-        'late': 'متأخرة',
-        'in_progress': 'قيد التنفيذ',
-        'received': 'تم الاستلام',
-        'new': 'جديدة',
-        'on_hold': 'معلقة',
-      }[status] ??
-      'غير محددة';
-
-  String _priorityLabel(String priority) =>
-      const {
-        'urgent': 'عاجلة',
-        'high': 'عالية',
-        'normal': 'عادية',
-        'low': 'منخفضة',
-      }[priority] ??
-      priority;
-
   String _formatDate(String raw) {
     final value = DateTime.tryParse(raw)?.toLocal();
     if (value == null) return 'غير محدد';
     return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
-  }
-
-  String _formatDateTime(String raw) {
-    final value = DateTime.tryParse(raw)?.toLocal();
-    if (value == null) return 'غير محدد';
-    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
-    final minute = value.minute.toString().padLeft(2, '0');
-    final period = value.hour < 12 ? 'ص' : 'م';
-    return '${_formatDate(raw)} · $hour:$minute $period';
   }
 }
