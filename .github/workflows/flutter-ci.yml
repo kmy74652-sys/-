@@ -165,6 +165,7 @@ jobs:
           APK_ENABLE_V1_SIGNING: ${{ inputs.apk_v1_compat }}
         run: |
           set -euo pipefail
+          echo "APK_ENABLE_V1_SIGNING=${APK_ENABLE_V1_SIGNING:-false}"
           args=()
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
             args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
@@ -175,7 +176,22 @@ jobs:
             if flutter build apk --release --build-number "$build_number" "${args[@]}"; then
               apk="build/app/outputs/flutter-apk/app-release.apk"
               test -s "$apk"
-              "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$apk"
+              apksigner="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+              if [[ "${APK_ENABLE_V1_SIGNING:-false}" == "true" ]]; then
+                debug_keystore="$HOME/.android/debug.keystore"
+                test -s "$debug_keystore"
+                signed_apk="${apk%.apk}-compat.apk"
+                "$apksigner" sign \
+                  --ks "$debug_keystore" \
+                  --ks-key-alias androiddebugkey \
+                  --ks-pass pass:android \
+                  --key-pass pass:android \
+                  --v1-signing-enabled true \
+                  --v2-signing-enabled true \
+                  --out "$signed_apk" "$apk"
+                mv "$signed_apk" "$apk"
+              fi
+              "$apksigner" verify --verbose --print-certs "$apk"
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
