@@ -2,6 +2,12 @@ name: Flutter CI/CD
 
 on:
   workflow_dispatch:
+    inputs:
+      apk_v1_compat:
+        description: 'Sign this APK with both V1 and V2 schemes for legacy installer compatibility'
+        type: boolean
+        required: false
+        default: false
   push:
     branches: ['**']
     paths:
@@ -156,6 +162,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ''
           ANDROID_KEY_ALIAS: ''
           ANDROID_KEY_PASSWORD: ''
+          APK_ENABLE_V1_SIGNING: ${{ inputs.apk_v1_compat }}
         run: |
           set -euo pipefail
           args=()

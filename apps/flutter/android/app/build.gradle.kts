@@ -57,6 +57,10 @@ android {
         }
     }
 
+    if (System.getenv("APK_ENABLE_V1_SIGNING") == "true") {
+        signingConfigs.getByName("debug").enableV1Signing = true
+    }
+
     // AGP/Lint currently crashes inside image_picker_android's ExifDataCopier.java
     // (CommentDetector/JavaDocParser incompatibility) before reporting any issue.
     // Keep regular analysis enabled while skipping the crash-prone release lint task.
