@@ -178,12 +178,17 @@ class _PerformanceAnalyticsScreenState
     return cycleByTask;
   }
 
-  Future<Map<String, List<String>>> _loadCycleMissedDates(
+  Future<Map<String, List<String>>> _loadTaskRolloverDates(
     SupabaseClient db,
-    Iterable<String> cycleIds,
+    List<Map<String, dynamic>> tasks,
   ) async {
-    final ids = cycleIds.where((id) => id.isNotEmpty).toSet().toList();
-    final datesByCycle = <String, List<String>>{
+    final ids = tasks
+        .where((task) => taskRolloverCount(task) > 0)
+        .map((task) => _str(task['id']))
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    final datesByTask = <String, List<String>>{
       for (final id in ids) id: <String>[],
     };
     for (var batchOffset = 0; batchOffset < ids.length; batchOffset += 100) {
@@ -191,28 +196,36 @@ class _PerformanceAnalyticsScreenState
       for (var offset = 0; ; offset += 500) {
         try {
           final rows = await db
-              .from('approved_task_cycle_rollovers')
-              .select('cycle_id,from_due_at')
-              .inFilter('cycle_id', batch)
-              .order('from_due_at')
+              .from('task_activity_log')
+              .select('task_id,action,created_at,details')
+              .inFilter('task_id', batch)
+              .eq('action', 'approved_cycle_task_rolled_over')
+              .order('created_at')
               .range(offset, offset + 499);
           final page = _rows(rows);
           for (final row in page) {
-            final cycleId = _str(row['cycle_id']);
-            final dueAt = _str(row['from_due_at']);
-            if (dueAt.isNotEmpty) datesByCycle[cycleId]?.add(dueAt);
+            final taskId = _str(row['task_id']);
+            final rawDetails = row['details'];
+            final details = rawDetails is Map
+                ? Map<String, dynamic>.from(rawDetails)
+                : const <String, dynamic>{};
+            final missedAt = _str(
+              details['from_due_at'],
+              _str(row['created_at']),
+            );
+            if (missedAt.isNotEmpty) datesByTask[taskId]?.add(missedAt);
           }
           if (page.length < 500) break;
         } catch (error) {
-          debugPrint('Could not load task rollover dates: $error');
+          debugPrint('Could not load task rollover activity: $error');
           for (final id in batch) {
-            datesByCycle.remove(id);
+            datesByTask.remove(id);
           }
           break;
         }
       }
     }
-    return datesByCycle;
+    return datesByTask;
   }
 
   String _str(dynamic value, [String fallback = '']) =>
@@ -306,9 +319,9 @@ class _PerformanceAnalyticsScreenState
           : operationalTasks;
       final completedAtByTask = await _loadCompletedAt(db, evaluationTasks);
       final cycleByTask = await _loadTaskCycleIds(db, evaluationTasks);
-      final missedDatesByCycle = await _loadCycleMissedDates(
+      final rolloverDatesByTask = await _loadTaskRolloverDates(
         db,
-        cycleByTask.values,
+        evaluationTasks,
       );
       final branchNames = <String, String>{
         for (final branch in branchRows)
@@ -471,25 +484,32 @@ class _PerformanceAnalyticsScreenState
         final rolloverCount = taskRolloverCount(task);
         employee.rolloverCount += rolloverCount;
         final cycleId = cycleByTask[taskId] ?? '';
-        final cycleMissedDates = cycleId.isEmpty
-            ? const <String>[]
-            : missedDatesByCycle[cycleId] ?? const <String>[];
+        final taskRolloverDates = rolloverDatesByTask[taskId]
+            ?? const <String>[];
         final missedDates = <String>[
-          ...cycleMissedDates,
+          ...taskRolloverDates,
           if (_str(task['first_missed_due_at']).isNotEmpty)
             _str(task['first_missed_due_at'])
           else if (isDelayed && !isDone && _str(task['due_at']).isNotEmpty)
             _str(task['due_at']),
         ];
+        final sentAt = _str(task['assigned_at'], _str(task['created_at']));
+        final completedAtText = _str(
+          task['completed_at'],
+          _str(completedAtByTask[taskId], isDone ? _str(task['updated_at']) : ''),
+        );
         final item = _Task(
           groupKey: cycleId.isEmpty ? taskId : cycleId,
           title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
+          status: status,
+          reportStatus: _str(task['report_status']),
+          sentAt: sentAt,
+          completedAt: completedAtText,
+          reportReviewedAt: _str(task['report_reviewed_at']),
           missedDates: missedDates,
-          cycleRolloverCount: cycleId.isNotEmpty &&
-                  missedDatesByCycle.containsKey(cycleId)
-              ? missedDatesByCycle[cycleId]!.length
-              : null,
           rolloverCount: rolloverCount,
+          isDelayed: isDelayed,
+          isDone: isDone,
         );
         employee.tasks.add(item);
         employee.delivery.add(
@@ -1516,28 +1536,29 @@ class _PerformanceAnalyticsScreenState
   );
 
   Widget _taskRow(_Task task) {
-    final rolloverCount = task.cycleRolloverCount != null &&
-            task.cycleRolloverCount! > task.rolloverCount
-        ? task.cycleRolloverCount!
-        : task.rolloverCount;
-    final missedCount = task.missedDates.length > rolloverCount
+    final missedCount = task.missedDates.length > task.rolloverCount
         ? task.missedDates.length
-        : rolloverCount;
-    final dates = task.missedDates.map((raw) {
-      final value = DateTime.tryParse(raw)?.toLocal();
-      if (value == null) return 'غير محدد';
-      return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
-    }).toSet().join('، ');
+        : task.rolloverCount;
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(task.title, textAlign: TextAlign.right),
       subtitle: Text(
-        'مرات عدم التنفيذ: $missedCount · تواريخ عدم التنفيذ: ${dates.isEmpty ? 'لا توجد' : dates} · مرات الترحيل: $rolloverCount',
+        'إرسال: ${_dateList([task.sentAt])} · عدم تنفيذ ($missedCount): ${_dateList(task.missedDates)} · ترحيل: ${task.rolloverCount}',
         textAlign: TextAlign.right,
       ),
     );
   }
+
+  String _dateList(Iterable<String> rawDates) => rawDates
+      .where((raw) => raw.isNotEmpty)
+      .map((raw) {
+        final value = DateTime.tryParse(raw)?.toLocal();
+        if (value == null) return 'غير محدد';
+        return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
+      })
+      .toSet()
+      .join('، ');
 
   String _priorityName(String priority) =>
       const {
@@ -1578,27 +1599,43 @@ class _Task {
   const _Task({
     required this.groupKey,
     required this.title,
+    required this.status,
+    required this.reportStatus,
+    required this.sentAt,
+    required this.completedAt,
+    required this.reportReviewedAt,
     required this.missedDates,
-    required this.cycleRolloverCount,
     required this.rolloverCount,
+    required this.isDelayed,
+    required this.isDone,
   });
-  final String groupKey, title;
+  final String groupKey, title, status, reportStatus;
+  final String sentAt, completedAt, reportReviewedAt;
   final List<String> missedDates;
-  final int? cycleRolloverCount;
   final int rolloverCount;
+  final bool isDelayed, isDone;
 }
 
 class _TaskSummary {
   const _TaskSummary({
     required this.title,
     required this.missedCount,
+    required this.sentDates,
     required this.missedDates,
+    required this.completedDates,
+    required this.approvedDates,
     required this.rolloverCount,
+    required this.isApproved,
+    required this.isDelayed,
+    required this.isNotExecuted,
+    required this.isWaitingReview,
+    required this.isCompleted,
   });
 
   final String title;
   final int missedCount, rolloverCount;
-  final List<String> missedDates;
+  final List<String> sentDates, missedDates, completedDates, approvedDates;
+  final bool isApproved, isDelayed, isNotExecuted, isWaitingReview, isCompleted;
 }
 
 class _Delivery {
@@ -1712,49 +1749,83 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
     for (final task in employee.tasks) {
       grouped.putIfAbsent(task.groupKey, () => <_Task>[]).add(task);
     }
-    final summaries = <_TaskSummary>[];
-    for (final tasks in grouped.values) {
-      final datesByDay = <String, String>{};
-      for (final task in tasks) {
-        for (final raw in task.missedDates) {
-          final date = DateTime.tryParse(raw)?.toLocal();
-          final key = date == null
-              ? raw
-              : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-          datesByDay.putIfAbsent(key, () => raw);
-        }
+    List<String> uniqueDates(Iterable<String> rawDates) {
+      final byDay = <String, String>{};
+      for (final raw in rawDates.where((value) => value.isNotEmpty)) {
+        final date = DateTime.tryParse(raw)?.toLocal();
+        final key = date == null
+            ? raw
+            : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        byDay.putIfAbsent(key, () => raw);
       }
-      final dates = datesByDay.values.toList()
+      final dates = byDay.values.toList()
         ..sort((a, b) {
-          final left = DateTime.tryParse(a);
-          final right = DateTime.tryParse(b);
+          final left = DateTime.tryParse(a)?.toLocal();
+          final right = DateTime.tryParse(b)?.toLocal();
           if (left == null || right == null) return a.compareTo(b);
           return left.compareTo(right);
         });
-      int? historyRolloverCount;
-      for (final task in tasks) {
-        if (task.cycleRolloverCount != null) {
-          historyRolloverCount = task.cycleRolloverCount;
-          break;
-        }
-      }
-      final recordedRollovers = tasks.fold<int>(
+      return dates;
+    }
+
+    final summaries = <_TaskSummary>[];
+    for (final tasks in grouped.values) {
+      final missedDates = uniqueDates(tasks.expand((task) => task.missedDates));
+      final sentDates = uniqueDates(tasks.map((task) => task.sentAt));
+      final completedDates = uniqueDates(
+        tasks.where((task) => task.isDone).map((task) => task.completedAt),
+      );
+      final isApproved = tasks.any(
+        (task) =>
+            task.status == 'completed_approved' ||
+            task.status == 'approved' ||
+            task.reportStatus == 'approved',
+      );
+      final approvedDates = uniqueDates(
+        tasks
+            .where(
+              (task) =>
+                  task.status == 'completed_approved' ||
+                  task.status == 'approved' ||
+                  task.reportStatus == 'approved',
+            )
+            .map(
+              (task) => task.reportReviewedAt.isNotEmpty
+                  ? task.reportReviewedAt
+                  : task.completedAt,
+            ),
+      );
+      final isDelayed = tasks.any((task) => task.isDelayed);
+      final isNotExecuted = missedDates.isNotEmpty ||
+          tasks.any((task) => task.isDelayed && !task.isDone);
+      final isWaitingReview = tasks.any(
+        (task) =>
+            task.status == 'report_submitted' ||
+            task.status == 'submitted' ||
+            task.reportStatus == 'submitted',
+      );
+      final isCompleted = tasks.any((task) => task.isDone);
+      final rolloverCount = tasks.fold<int>(
         0,
         (sum, task) => sum + task.rolloverCount,
       );
-      final rolloverCount = historyRolloverCount != null &&
-              historyRolloverCount > recordedRollovers
-          ? historyRolloverCount
-          : recordedRollovers;
-      final missedCount = dates.length > rolloverCount
-          ? dates.length
+      final missedCount = missedDates.length > rolloverCount
+          ? missedDates.length
           : rolloverCount;
       summaries.add(
         _TaskSummary(
           title: tasks.first.title,
           missedCount: missedCount,
-          missedDates: dates,
+          sentDates: sentDates,
+          missedDates: missedDates,
+          completedDates: completedDates,
+          approvedDates: approvedDates,
           rolloverCount: rolloverCount,
+          isApproved: isApproved,
+          isDelayed: isDelayed,
+          isNotExecuted: isNotExecuted,
+          isWaitingReview: isWaitingReview,
+          isCompleted: isCompleted,
         ),
       );
     }
@@ -1809,20 +1880,67 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
               textAlign: TextAlign.right,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            _summaryLine('مرات عدم التنفيذ', '${summary.missedCount}'),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (summary.isApproved) _statusChip('معتمدة', AppColors.green),
+                if (summary.isDelayed)
+                  _statusChip('متأخرة', const Color(0xFFB3261E)),
+                if (summary.isNotExecuted)
+                  _statusChip('لم تُنفّذ', const Color(0xFFB3261E)),
+                if (summary.isWaitingReview)
+                  _statusChip('للمراجعة', const Color(0xFF946200)),
+                if (summary.isCompleted && !summary.isApproved)
+                  _statusChip('منجزة', AppColors.green),
+                if (!summary.isApproved &&
+                    !summary.isDelayed &&
+                    !summary.isNotExecuted &&
+                    !summary.isWaitingReview &&
+                    !summary.isCompleted)
+                  _statusChip('قيد التنفيذ', AppColors.navy),
+              ],
+            ),
+            _summaryLine('الإرسال', _dateList(summary.sentDates)),
             _summaryLine(
-              'تواريخ عدم التنفيذ',
+              'عدم التنفيذ (${summary.missedCount})',
               summary.missedDates.isEmpty
                   ? 'لا توجد'
-                  : summary.missedDates.map(_formatDate).join('، '),
+                  : _dateList(summary.missedDates),
             ),
-            _summaryLine('مرات الترحيل', '${summary.rolloverCount}'),
+            if (summary.completedDates.isNotEmpty)
+              _summaryLine('التنفيذ', _dateList(summary.completedDates)),
+            if (summary.approvedDates.isNotEmpty)
+              _summaryLine('الاعتماد', _dateList(summary.approvedDates)),
+            _summaryLine('الترحيل', '${summary.rolloverCount}'),
           ],
         ),
       ),
     );
   }
+
+  Widget _statusChip(String label, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: color.withValues(alpha: .22)),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        color: color,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  String _dateList(Iterable<String> dates) => dates
+      .map(_formatDate)
+      .toSet()
+      .join('، ');
 
   Widget _summaryLine(String label, String value) => Padding(
     padding: const EdgeInsets.only(top: 4),
