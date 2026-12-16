@@ -1515,6 +1515,30 @@ class _PerformanceAnalyticsScreenState
     ),
   );
 
+  Widget _taskRow(_Task task) {
+    final rolloverCount = task.cycleRolloverCount != null &&
+            task.cycleRolloverCount! > task.rolloverCount
+        ? task.cycleRolloverCount!
+        : task.rolloverCount;
+    final missedCount = task.missedDates.length > rolloverCount
+        ? task.missedDates.length
+        : rolloverCount;
+    final dates = task.missedDates.map((raw) {
+      final value = DateTime.tryParse(raw)?.toLocal();
+      if (value == null) return 'غير محدد';
+      return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
+    }).toSet().join('، ');
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(task.title, textAlign: TextAlign.right),
+      subtitle: Text(
+        'مرات عدم التنفيذ: $missedCount · تواريخ عدم التنفيذ: ${dates.isEmpty ? 'لا توجد' : dates} · مرات الترحيل: $rolloverCount',
+        textAlign: TextAlign.right,
+      ),
+    );
+  }
+
   String _priorityName(String priority) =>
       const {
         'urgent': 'عاجلة',
