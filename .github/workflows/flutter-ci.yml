@@ -178,18 +178,30 @@ jobs:
               test -s "$apk"
               apksigner="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
               if [[ "${APK_ENABLE_V1_SIGNING:-false}" == "true" ]]; then
-                debug_keystore="$HOME/.android/debug.keystore"
-                test -s "$debug_keystore"
+                signing_dir="$RUNNER_TEMP/dounhi-oneoff-signing"
+                mkdir -p "$signing_dir"
+                chmod 700 "$signing_dir"
+                keystore="$signing_dir/oneoff.jks"
+                store_password="$(openssl rand -hex 24)"
+                keytool -genkeypair -noprompt \
+                  -storetype JKS \
+                  -keystore "$keystore" \
+                  -storepass "$store_password" \
+                  -keypass "$store_password" \
+                  -alias dounhi-oneoff \
+                  -keyalg RSA -keysize 2048 -validity 10000 \
+                  -dname 'CN=DOUNHI One-time CI Release'
                 signed_apk="${apk%.apk}-compat.apk"
                 "$apksigner" sign \
-                  --ks "$debug_keystore" \
-                  --ks-key-alias androiddebugkey \
-                  --ks-pass pass:android \
-                  --key-pass pass:android \
+                  --ks "$keystore" \
+                  --ks-key-alias dounhi-oneoff \
+                  --ks-pass "pass:$store_password" \
+                  --key-pass "pass:$store_password" \
                   --v1-signing-enabled true \
                   --v2-signing-enabled true \
                   --out "$signed_apk" "$apk"
                 mv "$signed_apk" "$apk"
+                rm -rf "$signing_dir"
               fi
               "$apksigner" verify --verbose --print-certs "$apk"
               exit 0
