@@ -1260,7 +1260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       vertical: 14,
                                     ),
                                   ),
-                                  items: const [
+                                  items: [
                                     DropdownMenuItem(
                                       value: 'admin_followup',
                                       child: Text('المدير التنفيذي'),
@@ -1277,12 +1277,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       value: 'warehouse_worker',
                                       child: Text('عامل تحميل'),
                                     ),
+                                    if (_allowed)
+                                      DropdownMenuItem(
+                                        value: 'owner',
+                                        child: Text('مالك المؤسسة'),
+                                      ),
                                   ],
-                                  onChanged: (v) =>
-                                      setState(() => _role = v ?? _role),
+                                  onChanged: (v) => setState(() {
+                                    _role = v ?? _role;
+                                    if (_role == 'owner') _branchId = '';
+                                  }),
                                 ),
                                 const SizedBox(height: 10),
-                                DropdownButtonFormField<String>(
+                                if (_role != 'owner')
+                                  DropdownButtonFormField<String>(
                                   value: _branches.any(
                                     (b) => b['id'] == _branchId,
                                   )
@@ -1305,7 +1313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       .toList(),
                                   onChanged: (v) =>
                                       setState(() => _branchId = v ?? ''),
-                                ),
+                                  ),
                                 const SizedBox(height: 10),
                                 FilledButton(
                                   onPressed: _create,
