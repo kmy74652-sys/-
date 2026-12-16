@@ -1515,30 +1515,6 @@ class _PerformanceAnalyticsScreenState
     ),
   );
 
-  Widget _taskRow(_Task task) => ListTile(
-    dense: true,
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(
-      task.isDone ? Icons.check_circle_outline : Icons.assignment_outlined,
-      color: task.isDone ? AppColors.green : AppColors.muted,
-    ),
-    title: Text(task.title, textAlign: TextAlign.right),
-    subtitle: Text(
-      '${_priorityName(task.priority)} · ${_statusName(task.status)}${task.dueAt.isEmpty ? '' : ' · الاستحقاق ${_date(task.dueAt)}'} · مرات الترحيل ${task.rolloverCount}',
-      textAlign: TextAlign.right,
-      style: TextStyle(
-        color: task.isDelayed ? Colors.red.shade700 : AppColors.muted,
-      ),
-    ),
-  );
-
-  String _date(String raw) {
-    final value = DateTime.tryParse(raw)?.toLocal();
-    return value == null
-        ? 'غير محدد'
-        : '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
-  }
-
   String _priorityName(String priority) =>
       const {
         'urgent': 'عاجلة',
@@ -1547,23 +1523,6 @@ class _PerformanceAnalyticsScreenState
         'low': 'منخفضة',
       }[priority] ??
       priority;
-  String _statusName(String status) =>
-      const {
-        'completed_approved': 'معتمدة',
-        'approved': 'معتمدة',
-        'cancelled': 'ملغاة',
-        'report_submitted': 'بانتظار المراجعة',
-        'submitted': 'بانتظار المراجعة',
-        'pending': 'لم يبدأ',
-        'needs_revision': 'مرفوضة',
-        'returned': 'مرفوضة',
-        'late': 'متأخرة',
-        'in_progress': 'قيد التنفيذ',
-        'received': 'تم الاستلام',
-        'new': 'جديدة',
-        'on_hold': 'معلقة',
-      }[status] ??
-      'غير محددة';
 
   Widget _messageCard(
     String title,
