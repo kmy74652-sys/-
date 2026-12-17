@@ -5120,6 +5120,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         : hasApproved && !hasPending
         ? 'آخر اعتماد'
         : 'آخر تحديث';
+    if (members.every((task) => _normalizedStatus(task) == 'approved')) {
+      return _approvedLedgerGroupEntry(
+        cycleId: cycleId,
+        title: title,
+        employeeLabel: employeeLabel,
+        members: orderedMembers,
+        statusSummary: statusSummary,
+        latestLabel: latestLabel,
+        latestApproval: latestApproval,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -5219,6 +5230,191 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _approvedLedgerGroupEntry({
+    required String cycleId,
+    required String title,
+    required String employeeLabel,
+    required List<Map<String, dynamic>> members,
+    required String statusSummary,
+    required String latestLabel,
+    required String latestApproval,
+  }) {
+    final expanded = _expandedLedgerGroups.contains(cycleId);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 5, 10, 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedLedgerGroups.remove(cycleId);
+              } else {
+                _expandedLedgerGroups.add(cycleId);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  const Icon(
+                    Icons.folder_copy_outlined,
+                    color: AppColors.green,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          title,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        if (employeeLabel.isNotEmpty)
+                          Text(
+                            'الموظف: $employeeLabel',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        Text(
+                          'عدد المهام: ${members.length}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        Text(
+                          'الحالة: $statusSummary · $latestLabel: $latestApproval',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    color: AppColors.navy,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded) ...[
+            const Divider(height: 12),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text(
+                  'تفاصيل السجلات',
+                  style: TextStyle(fontSize: 11, color: AppColors.muted),
+                ),
+              ),
+            ),
+            _approvedLedgerRecordsTable(members),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _approvedLedgerRecordsTable(List<Map<String, dynamic>> tasks) {
+    const borderColor = Color(0xFFDCE2E8);
+    const headerColor = Color(0xFFEAF1EF);
+    const columns = <String>[
+      'السجل',
+      'الحالة',
+      'الأولوية',
+      'تاريخ الإرسال',
+      'آخر تحديث',
+      'موعد المهمة',
+    ];
+    final header = TableRow(
+      decoration: const BoxDecoration(color: headerColor),
+      children: columns
+          .map((label) => _approvedLedgerCell(label, header: true))
+          .toList(),
+    );
+    final rows = tasks.asMap().entries.map((entry) {
+      final task = entry.value;
+      final taskId = '${task['id'] ?? ''}';
+      final report = _reportByTask[taskId];
+      final updated =
+          report?['reviewed_at'] ?? task['updated_at'] ?? task['created_at'];
+      final sent = task['assigned_at'] ?? task['created_at'];
+      final priority = _priorityLabels['${task['priority'] ?? ''}'] ?? 'عادية';
+      return TableRow(
+        children: [
+          InkWell(
+            onTap: () => _openLedgerDetails(taskId),
+            child: _approvedLedgerCell(
+              'السجل ${entry.key + 1}\nعرض',
+              emphasis: true,
+            ),
+          ),
+          _approvedLedgerCell(_ledgerInstanceStatusLabel(task)),
+          _approvedLedgerCell(priority),
+          _approvedLedgerCell(_formatLedgerDate(sent)),
+          _approvedLedgerCell(_formatLedgerDate(updated)),
+          _approvedLedgerCell(_formatLedgerDate(task['due_at'])),
+        ],
+      );
+    });
+    return Table(
+      textDirection: TextDirection.rtl,
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      columnWidths: const {
+        0: FlexColumnWidth(1),
+        1: FlexColumnWidth(.82),
+        2: FlexColumnWidth(.82),
+        3: FlexColumnWidth(1.2),
+        4: FlexColumnWidth(1.2),
+        5: FlexColumnWidth(1.0),
+      },
+      border: TableBorder.all(color: borderColor, width: .6),
+      children: [header, ...rows],
+    );
+  }
+
+  Widget _approvedLedgerCell(
+    String value, {
+    bool header = false,
+    bool emphasis = false,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 38),
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+      alignment: Alignment.center,
+      child: Text(
+        value,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: emphasis ? AppColors.green : null,
+          fontSize: header ? 8.5 : 9,
+          fontWeight: header || emphasis ? FontWeight.w800 : FontWeight.w600,
+          height: 1.25,
+        ),
+      ),
     );
   }
 
@@ -5328,6 +5524,76 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   Widget _ledgerEntry(Map<String, dynamic> task) {
+    if (_normalizedStatus(task) == 'approved') {
+      final taskId = '${task['id'] ?? ''}';
+      final report = _reportByTask[taskId];
+      final employee = _employeeNameForTask(task);
+      final approvedAt = _formatLedgerDate(
+        report?['reviewed_at'] ?? task['updated_at'] ?? task['created_at'],
+      );
+      return Container(
+        margin: const EdgeInsets.fromLTRB(10, 5, 10, 7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                const Icon(
+                  Icons.receipt_long_outlined,
+                  color: AppColors.green,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _taskTitlePreview(task),
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      Text(
+                        'الموظف: $employee',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      Text(
+                        'الحالة: معتمدة · آخر اعتماد: $approvedAt',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 12),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text(
+                  'تفاصيل السجلات',
+                  style: TextStyle(fontSize: 11, color: AppColors.muted),
+                ),
+              ),
+            ),
+            _approvedLedgerRecordsTable([task]),
+          ],
+        ),
+      );
+    }
     final report = _reportByTask['${task['id']}'];
     final dueAt = task['due_at'];
     final createdAt = task['created_at'];
