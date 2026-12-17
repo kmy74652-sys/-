@@ -1878,29 +1878,45 @@ class _EmployeeTaskStatusScreenState
               final top = ((constraints.maxHeight - pageHeight * fitScale) / 2)
                   .clamp(0.0, double.infinity)
                   .toDouble();
+              Matrix4 fittedTransform() => Matrix4.identity()
+                ..translate(left, top)
+                ..scale(fitScale);
+              void resetZoom() {
+                _zoomController.value = fittedTransform();
+                if (_isZoomed && mounted) {
+                  setState(() => _isZoomed = false);
+                }
+              }
               if (!_initialZoomSet || _zoomViewportSize != viewport) {
                 _initialZoomSet = true;
                 _zoomViewportSize = viewport;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!mounted || _zoomViewportSize != viewport) return;
-                  _zoomController.value = Matrix4.identity()
-                    ..translate(left, top)
-                    ..scale(fitScale);
+                  _zoomController.value = fittedTransform();
                 });
               }
-              return InteractiveViewer(
-                transformationController: _zoomController,
+              return GestureDetector(
+                onDoubleTap: resetZoom,
+                child: InteractiveViewer(
+                  transformationController: _zoomController,
                 constrained: false,
                 alignment: Alignment.topLeft,
+                clipBehavior: Clip.hardEdge,
                 minScale: fitScale,
                 maxScale: 2.5,
                 panEnabled: _isZoomed,
-                boundaryMargin: const EdgeInsets.all(220),
+                boundaryMargin: EdgeInsets.zero,
                 onInteractionUpdate: (_) {
                   final zoomed =
                       _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
                   if (zoomed != _isZoomed && mounted) {
                     setState(() => _isZoomed = zoomed);
+                  }
+                },
+                onInteractionEnd: (_) {
+                  if (_zoomController.value.getMaxScaleOnAxis() <=
+                      fitScale + .02) {
+                    resetZoom();
                   }
                 },
                 child: Container(
@@ -1949,6 +1965,7 @@ class _EmployeeTaskStatusScreenState
                               for (final summary in summaries) _taskCard(summary),
                           ],
                         ),
+                ),
                 ),
               );
             },

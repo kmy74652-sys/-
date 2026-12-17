@@ -1417,6 +1417,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   );
 
   void _toggleA4Mode() {
+    if (_a4Mode && _a4IsZoomed) {
+      setState(() {
+        _a4InitialScaleSet = false;
+        _a4IsZoomed = false;
+        _a4TransformationController.value = Matrix4.identity();
+      });
+      return;
+    }
     setState(() {
       _a4Mode = !_a4Mode;
       _a4InitialScaleSet = false;
@@ -1439,31 +1447,46 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         final top = ((constraints.maxHeight - _a4PageHeight * fitScale) / 2)
             .clamp(0.0, double.infinity)
             .toDouble();
+        Matrix4 fittedTransform() => Matrix4.identity()
+          ..translate(left, top)
+          ..scale(fitScale);
+        void resetView() {
+          _a4TransformationController.value = fittedTransform();
+          if (_a4IsZoomed && mounted) {
+            setState(() => _a4IsZoomed = false);
+          }
+        }
         if (!_a4InitialScaleSet || _a4ViewportSize != viewport) {
           _a4InitialScaleSet = true;
           _a4ViewportSize = viewport;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || !_a4Mode || _a4ViewportSize != viewport) return;
-            _a4TransformationController.value =
-                Matrix4.identity()
-                  ..translate(left, top)
-                  ..scale(fitScale);
+            _a4TransformationController.value = fittedTransform();
           });
         }
-        return InteractiveViewer(
-          transformationController: _a4TransformationController,
+        return GestureDetector(
+          onDoubleTap: resetView,
+          child: InteractiveViewer(
+            transformationController: _a4TransformationController,
           constrained: false,
           alignment: Alignment.topLeft,
+          clipBehavior: Clip.hardEdge,
           minScale: fitScale,
           maxScale: 2.5,
           panEnabled: _a4IsZoomed,
-          boundaryMargin: const EdgeInsets.all(220),
+          boundaryMargin: EdgeInsets.zero,
           onInteractionUpdate: (_) {
             final zoomed =
                 _a4TransformationController.value.getMaxScaleOnAxis() >
                     fitScale + .01;
             if (zoomed != _a4IsZoomed && mounted) {
               setState(() => _a4IsZoomed = zoomed);
+            }
+          },
+          onInteractionEnd: (_) {
+            if (_a4TransformationController.value.getMaxScaleOnAxis() <=
+                fitScale + .02) {
+              resetView();
             }
           },
           child: Container(
@@ -1481,6 +1504,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               ],
             ),
             child: content,
+          ),
           ),
         );
       },
@@ -1956,8 +1980,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                 }),
                         ),
                         IconButton(
-                            tooltip: _a4Mode
-                                ? 'العودة إلى العرض العادي'
+                          tooltip: _a4Mode
+                                ? (_a4IsZoomed
+                                      ? 'إعادة ملاءمة صفحة A4'
+                                      : 'العودة إلى العرض العادي')
                                 : 'عرض الصفحة بحجم A4',
                             visualDensity: VisualDensity.compact,
                             onPressed: _toggleA4Mode,

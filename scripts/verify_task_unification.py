@@ -277,6 +277,23 @@ def main() -> None:
     require(tasks_screen, r"return _applyA4Mode\(ListView\(", "current and approved task views use the same A4 page")
     require(tasks_screen, r"final fitScale = \(constraints\.maxWidth / _a4PageWidth\)\s*\.clamp\(\.2, 1\.0\)", "minimum A4 zoom on the task screen fills the available phone width")
     require(performance_screen, r"final fitScale = \(constraints\.maxWidth / pageWidth\)\s*\.clamp\(\.2, 1\.0\)", "minimum A4 zoom on task-status analytics fills the available phone width")
+    for label, viewer, controller in (
+        (
+            "task screen",
+            tasks_screen.split("Widget _applyA4Mode", 1)[1].split("Widget _sectionTab", 1)[0],
+            "_a4TransformationController",
+        ),
+        (
+            "task status analytics",
+            performance_screen.split("class _EmployeeTaskStatusScreenState", 1)[1],
+            "_zoomController",
+        ),
+    ):
+        viewer = viewer.split("return GestureDetector(", 1)[1]
+        require(viewer, r"onDoubleTap: reset(?:View|Zoom)", f"{label} supports double-tap fit reset")
+        require(viewer, r"boundaryMargin: EdgeInsets\.zero", f"{label} prevents panning into blank outside-page space")
+        require(viewer, rf"{re.escape(controller)}\.value\.getMaxScaleOnAxis\(\) <=\s*fitScale \+ \.02[\s\S]{{0,100}}reset(?:View|Zoom)\(\)", f"{label} snaps back to fit scale when zooming out")
+    require(tasks_screen, r"if \(_a4Mode && _a4IsZoomed\)[\s\S]{0,180}_a4InitialScaleSet = false", "A4 toolbar resets a zoomed task page before exiting A4 mode")
     require(tasks_screen, r"\.\.\._employeeReportSlivers\(displayedReportGroups\)", "employee reports are integrated into the main scroll view in bounded display batches")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_card, r"_employeeReportDetailsContent\(employeeId, tasks\)", "employee report details are permanently visible beneath the count card")
