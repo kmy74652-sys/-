@@ -1759,6 +1759,7 @@ class _EmployeeTaskStatusScreenState
   static const double _a4Height = 1123;
   final TransformationController _zoomController = TransformationController();
   bool _initialZoomSet = false;
+  bool _isZoomed = false;
 
   _Employee get employee => widget.employee;
 
@@ -1766,18 +1767,6 @@ class _EmployeeTaskStatusScreenState
   void dispose() {
     _zoomController.dispose();
     super.dispose();
-  }
-
-  void _zoomBy(double factor) {
-    final current = _zoomController.value.getMaxScaleOnAxis();
-    final next = (current * factor).clamp(.35, 2.5).toDouble();
-    _zoomController.value = Matrix4.identity()..scale(next);
-  }
-
-  void _resetZoom() {
-    final width = MediaQuery.sizeOf(context).width - 32;
-    final scale = (width / _a4Width).clamp(.35, 1.0).toDouble();
-    _zoomController.value = Matrix4.identity()..scale(scale);
   }
 
   List<_TaskSummary> _summaries() {
@@ -1874,52 +1863,40 @@ class _EmployeeTaskStatusScreenState
       child: Scaffold(
         backgroundColor: const Color(0xFFEFF3F5),
         body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('A4', style: TextStyle(fontWeight: FontWeight.w800)),
-                    IconButton(
-                      tooltip: 'تصغير',
-                      onPressed: () => _zoomBy(.8),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    IconButton(
-                      tooltip: 'الحجم المناسب للصفحة',
-                      onPressed: _resetZoom,
-                      icon: const Icon(Icons.fit_screen_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'تكبير',
-                      onPressed: () => _zoomBy(1.25),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (!_initialZoomSet) {
-                      _initialZoomSet = true;
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (!mounted) return;
-                        final scale = ((constraints.maxWidth - 24) / _a4Width)
-                            .clamp(.35, 1.0)
-                            .toDouble();
-                        _zoomController.value = Matrix4.identity()..scale(scale);
-                      });
-                    }
-                    return InteractiveViewer(
-                      transformationController: _zoomController,
-                      constrained: false,
-                      minScale: .35,
-                      maxScale: 2.5,
-                      boundaryMargin: const EdgeInsets.all(220),
-                      child: Container(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final widthFit =
+                  ((constraints.maxWidth - 16) / (_a4Width + 24))
+                      .clamp(.2, 1.0)
+                      .toDouble();
+              final heightFit =
+                  ((constraints.maxHeight - 16) / (_a4Height + 24))
+                      .clamp(.2, 1.0)
+                      .toDouble();
+              final fitScale = widthFit < heightFit ? widthFit : heightFit;
+              if (!_initialZoomSet) {
+                _initialZoomSet = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  _zoomController.value = Matrix4.identity()..scale(fitScale);
+                });
+              }
+              return InteractiveViewer(
+                transformationController: _zoomController,
+                constrained: false,
+                alignment: Alignment.topCenter,
+                minScale: fitScale,
+                maxScale: 2.5,
+                panEnabled: _isZoomed,
+                boundaryMargin: const EdgeInsets.all(220),
+                onInteractionUpdate: (_) {
+                  final zoomed =
+                      _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
+                  if (zoomed != _isZoomed && mounted) {
+                    setState(() => _isZoomed = zoomed);
+                  }
+                },
+                child: Container(
                         width: _a4Width,
                         constraints: const BoxConstraints(minHeight: _a4Height),
                         margin: const EdgeInsets.all(12),
@@ -1965,12 +1942,9 @@ class _EmployeeTaskStatusScreenState
                               for (final summary in summaries) _taskCard(summary),
                           ],
                         ),
-                      ),
-                    );
-                  },
                 ),
               ),
-            ],
+            },
           ),
         ),
       ),
@@ -2012,18 +1986,18 @@ class _EmployeeTaskStatusScreenState
                   _statusChip('قيد التنفيذ', AppColors.navy),
               ],
             ),
-            _summaryLine('الإرسال', _dateList(summary.sentDates)),
-            _summaryLine(
+            const SizedBox(height: 10),
+            _timelineHeader(),
+            _summaryDateRow('الإرسال', summary.sentDates),
+            _summaryDateRow(
               'عدم التنفيذ (${summary.missedCount})',
-              summary.missedDates.isEmpty
-                  ? 'لا توجد'
-                  : _dateList(summary.missedDates),
+              summary.missedDates,
             ),
             if (summary.completedDates.isNotEmpty)
-              _summaryLine('التنفيذ', _dateList(summary.completedDates)),
+              _summaryDateRow('التنفيذ', summary.completedDates),
             if (summary.approvedDates.isNotEmpty)
-              _summaryLine('الاعتماد', _dateList(summary.approvedDates)),
-            _summaryLine('الترحيل', '${summary.rolloverCount}'),
+              _summaryDateRow('الاعتماد', summary.approvedDates),
+            _summaryTextRow('مرات الترحيل', '${summary.rolloverCount}'),
           ],
         ),
       ),
@@ -2047,29 +2021,120 @@ class _EmployeeTaskStatusScreenState
     ),
   );
 
-  String _dateList(Iterable<String> dates) => dates
-      .map(_formatDate)
-      .toSet()
-      .join('، ');
-
-  Widget _summaryLine(String label, String value) => Padding(
-    padding: const EdgeInsets.only(top: 4),
-    child: Text.rich(
-      TextSpan(
-        style: const TextStyle(fontSize: 13, color: AppColors.muted),
-        children: [
-          TextSpan(
-            text: '$label: ',
+  Widget _timelineHeader() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: const BoxDecoration(
+      color: Color(0xFFEAF0F4),
+      border: Border(
+        top: BorderSide(color: Color(0xFFD6DDE1)),
+        bottom: BorderSide(color: Color(0xFFD6DDE1)),
+      ),
+    ),
+    child: Row(
+      children: [
+        const SizedBox(
+          width: 190,
+          child: Text(
+            'السجل',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            'التاريخ',
+            textAlign: TextAlign.right,
             style: const TextStyle(
               color: AppColors.navy,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _summaryDateRow(String label, List<String> dates) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: Color(0xFFE5E9EC))),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 190,
+          child: Text(
+            label,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
-          TextSpan(text: value),
-        ],
+        ),
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: dates.isEmpty
+                ? [_dateChip('لا توجد', muted: true)]
+                : dates.map((date) => _dateChip(_formatDate(date))).toList(),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _summaryTextRow(String label, String value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: Color(0xFFE5E9EC))),
+    ),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 190,
+          child: Text(
+            label,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _dateChip(String label, {bool muted = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: muted ? const Color(0xFFF2F4F5) : const Color(0xFFF5F8FA),
+      border: Border.all(color: const Color(0xFFDCE3E7)),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      label,
+      textDirection: TextDirection.ltr,
+      style: TextStyle(
+        color: muted ? AppColors.muted : AppColors.navy,
+        fontSize: 13,
+        fontWeight: muted ? FontWeight.w400 : FontWeight.w600,
       ),
-      textAlign: TextAlign.right,
-      textDirection: TextDirection.rtl,
     ),
   );
 
