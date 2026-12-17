@@ -48,10 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (!RegExp(r'^\S{3,30}$').hasMatch(code)) {
-      setState(
-        () =>
-            _error = 'يجب أن يتكون رمز الدخول من 3 إلى 30 محرفًا دون مسافات.',
-      );
+      setState(() => _error = 'اسم الموظف او رمز الدخول غير صحيح');
       return;
     }
     setState(() {
@@ -69,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا.',
         );
       if (response.status == 401)
-        throw const _LoginFailure('اسم الموظف أو رمز الدخول غير صحيح.');
+        throw const _LoginFailure('اسم الموظف او رمز الدخول غير صحيح');
       if (response.status == 404 || response.status == 503)
         throw const _LoginFailure(
           'خدمة الدخول بالرمز أو تحديث قاعدة البيانات غير جاهز في Supabase بعد.',
@@ -95,7 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(
         () => _error = switch (e.status) {
           429 => 'محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا.',
-          401 => 'اسم الموظف أو رمز الدخول غير صحيح.',
+          401 => 'اسم الموظف او رمز الدخول غير صحيح',
           404 || 503 => 'خدمة الدخول بالرمز أو تحديث قاعدة البيانات غير جاهز في Supabase بعد.',
           _ =>
             'تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت وحاول مجددًا.',
@@ -159,16 +156,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 letterSpacing: 1.1,
                               ),
                             ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Smart Business Management',
-                              style: TextStyle(
-                                color: Color(0xFFD9A441),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: .2,
-                              ),
-                            ),
                           ],
                         ),
                       ],
@@ -183,16 +170,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: AppColors.navy,
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    const Text(
-                      'سجّل دخولك للوصول إلى مهامك، تقاريرك، وتنبيهات العمل في مكان واحد.',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        height: 1.6,
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -325,36 +302,37 @@ class _LoginBrandLogo extends StatelessWidget {
   const _LoginBrandLogo({required this.branding});
   final OrganizationBranding branding;
 
+  Widget _appIcon() => Container(
+    height: 62,
+    width: 62,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0xFFEAF1F8),
+      border: Border.all(color: const Color(0xFFD9A441), width: 2),
+    ),
+    child: ClipOval(
+      child: Image.asset(
+        'assets/images/dounhi_app_icon.png',
+        height: 48,
+        width: 48,
+        fit: BoxFit.cover,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final url = branding.logoUrl;
     if (url == null || url.trim().isEmpty) {
-      return Container(
-        height: 62,
-        width: 62,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFFEAF1F8),
-          border: Border.all(color: const Color(0xFFD9A441), width: 2),
-        ),
-        child: const Icon(
-          Icons.business_center_outlined,
-          size: 38,
-          color: AppColors.navy,
-        ),
-      );
+      return _appIcon();
     }
     return Image.network(
       url,
       height: 62,
       width: 62,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => const Icon(
-        Icons.business_center_outlined,
-        size: 40,
-        color: AppColors.navy,
-      ),
+      errorBuilder: (_, __, ___) => _appIcon(),
     );
   }
 }
