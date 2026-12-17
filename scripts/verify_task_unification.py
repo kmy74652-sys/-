@@ -157,7 +157,26 @@ def main() -> None:
             )
     require(table_screen, r"'p_report_template_id': draft\.reportTemplateId", "selected designer template passed to each task")
     require(table_screen, r"report_form_snapshot_immutable[\s\S]{0,400}التقارير السابقة مرتبطة بمهامها", "immutable report keeps historical task linkage")
-    require(table_screen, r"if \(!addingRows\)\s*\{\s*await _updateTaskReportConfiguration", "existing per-task report configuration is updated")
+    editor_call = table_screen.split("UnifiedTaskTableEditor(", 1)[1].split(
+        "\n                        ),", 1
+    )[0]
+    require(
+        editor_call,
+        r"initialDraft:\s*_approvedCycle != null[\s\S]{0,150}: _editingTask != null[\s\S]{0,150}: null",
+        "new task editor does not inherit previous task rows",
+    )
+    require(
+        editor_call,
+        r"onSave:\s*_approvedCycle != null[\s\S]{0,120}: _editingTask != null[\s\S]{0,120}: null",
+        "new tasks use the create path instead of bulk-updating selected tasks",
+    )
+    if re.search(r"_draftFromEmployeeTasks|_updateSelectedEmployeeTasks", table_screen):
+        raise AssertionError("previous task rows must not be copied into a new task draft")
+    require(
+        table_screen,
+        r"Future<void> _updateExistingTask[\s\S]{0,900}await _updateTaskReportConfiguration",
+        "pencil editing still saves the selected task report configuration",
+    )
     if re.search(r"_createUnifiedGroupReport|create_unified_table_group_report", table_screen):
         raise AssertionError("unified group report creator must be removed from task-table flow")
     require(group_report_template_migration, r"p_report_template_id uuid", "unified report template contract")

@@ -15,14 +15,27 @@ import '../admin/report_designer_field_types.dart';
 import '../admin/report_field_config_editors.dart';
 
 class UnifiedTaskTableEditor extends StatefulWidget {
-  const UnifiedTaskTableEditor({super.key, required this.onSend, this.onSave, this.initialDraft, this.employees = const [], this.branches = const [], this.reports = const [], this.previousTasks = const [], this.onChanged, this.onRefreshReports, this.approvedCycleCustomization = false, this.initialReportMode = 'auto', this.initialEmployeeUserId, this.flatStyle = false});
+  const UnifiedTaskTableEditor({
+    super.key,
+    required this.onSend,
+    this.onSave,
+    this.initialDraft,
+    this.employees = const [],
+    this.branches = const [],
+    this.reports = const [],
+    this.onChanged,
+    this.onRefreshReports,
+    this.approvedCycleCustomization = false,
+    this.initialReportMode = 'auto',
+    this.initialEmployeeUserId,
+    this.flatStyle = false,
+  });
   final Future<void> Function(UnifiedTaskTableDraft draft) onSend;
   final Future<void> Function(UnifiedTaskTableDraft draft)? onSave;
   final UnifiedTaskTableDraft? initialDraft;
   final List<UnifiedEmployeeOption> employees;
   final List<UnifiedBranchOption> branches;
   final List<UnifiedReportOption> reports;
-  final List<Map<String, dynamic>> previousTasks;
   final VoidCallback? onChanged;
   final Future<void> Function()? onRefreshReports;
   final bool approvedCycleCustomization;

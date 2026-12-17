@@ -534,66 +534,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     );
   }
 
-  UnifiedTaskTableDraft _draftFromEmployeeTasks(
-      List<Map<String, dynamic>> tasks) {
-    int completeness(Map<String, dynamic> task) {
-      final description = _text(task['description']);
-      const labels = [
-        'المسمى الوظيفي:',
-        'الفرع:',
-        'تاريخ بدء التطبيق:',
-        'الهدف من الوظيفة:',
-        'ساعات الدوام:',
-        'المسؤوليات:',
-        'الصلاحيات:',
-        'التوصيات الإدارية:',
-        'التعليمات:',
-        'مؤشرات الأداء:',
-        'ملاحظات وتعليمات إضافية:',
-      ];
-      return labels.where(description.contains).length * 10 +
-          (description.contains('الفترة الأولى:') ? 3 : 0) +
-          (description.contains('الاستراحة:') ? 2 : 0) +
-          (description.contains('الفترة الثانية:') ? 2 : 0);
-    }
-    final source = [...tasks]
-      ..sort((a, b) => completeness(b).compareTo(completeness(a)));
-    final first = _draftFromExistingTask(source.first);
-    final taskDrafts = tasks.map(_draftFromExistingTask).toList();
-    final rows = taskDrafts.expand((draft) => draft.rows).toList();
-    final reportSchemasByTask = <String, List<Map<String, dynamic>>>{};
-    for (final draft in taskDrafts) {
-      reportSchemasByTask.addAll(draft.reportSchemasByTask);
-    }
-    return UnifiedTaskTableDraft(
-      employee: first.employee,
-      employeeUserId: first.employeeUserId,
-      role: first.role,
-      branch: first.branch,
-      branchId: first.branchId,
-      startDate: first.startDate,
-      purpose: first.purpose,
-      reportNotes: first.reportNotes,
-      rows: rows,
-      responsibilities: first.responsibilities,
-      authorities: first.authorities,
-      instructions: first.instructions,
-      workType: first.workType,
-      workDays: first.workDays,
-      weeklyException: first.weeklyException,
-      firstPeriod: first.firstPeriod,
-      breakPeriod: first.breakPeriod,
-      secondPeriod: first.secondPeriod,
-      kpis: first.kpis,
-      reportSchemasByTask: reportSchemasByTask,
-      reportTemplateId: first.reportTemplateId,
-      reportVersionId: first.reportVersionId,
-      reportMode: first.reportMode,
-      reportRequired: first.reportRequired,
-      priority: first.priority,
-    );
-  }
-
   UnifiedTaskTableDraft _draftFromApprovedCycle(Map<String, dynamic> cycle) {
     final description = _text(
       cycle['next_issue_description'],
@@ -735,76 +675,6 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'p_role_code': roleCode,
       'p_priority': priority,
     });
-  }
-
-  Future<void> _updateSelectedEmployeeTasks(UnifiedTaskTableDraft draft) async {
-    draft = _normalizeLegacyReportMode(draft);
-    final organizationId = _organizationId;
-    if (organizationId == null) return;
-    final existingCount = _selectedEmployeeTasks.length;
-    final addingRows = draft.rows.length > existingCount;
-    for (var index = 0;
-        index < _selectedEmployeeTasks.length && index < draft.rows.length;
-        index++) {
-      final task = _selectedEmployeeTasks[index];
-      final row = draft.rows[index];
-      final taskId = _text(task['id']);
-      await _updateUnifiedTask(
-        taskId: taskId,
-        organizationId: organizationId,
-        title: _dispatchTitle(row.task),
-        description: _descriptionForRow(draft, row),
-        dueAt: _dueForRow(
-          row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate,
-          row.time,
-        ),
-        assignedTo: draft.employeeUserId.isEmpty ? null : draft.employeeUserId,
-        branchId: draft.branchId,
-        roleCode: _roleCode(draft.role),
-        priority: normalizeUnifiedTaskPriority(row.priority),
-      );
-      // عند إضافة صف جديد، يبقى تقرير كل مهمة سابقة ثابتًا. إعداد التقرير
-      // المختار في المحرر يخص الصف الجديد فقط، أما عند تعديل جدول قائم دون
-      // إضافة صفوف فنحدّث تقرير المهمة المحددة كما هو متوقع من زر (+).
-      if (!addingRows) {
-        await _updateTaskReportConfiguration(task['id'], draft, row);
-      }
-    }
-    if (draft.rows.length > existingCount) {
-      final newRows = draft.rows.skip(existingCount).toList();
-      await _send(
-        _copyDraftWithRows(
-          draft,
-          newRows,
-          // لا نمرر مخططات المهام السابقة إلى مسار إنشاء المهمة الجديدة؛
-          // حتى لا يحدث تطابق بالمفتاح أو إعادة استخدام نموذج قديم.
-          reportSchemasByTask: {
-            for (final row in newRows)
-              if (draft.reportSchemasByTask.containsKey(unifiedTaskReportKey(row)))
-                unifiedTaskReportKey(row):
-                    draft.reportSchemasByTask[unifiedTaskReportKey(row)]!
-                        .map((field) => <String, dynamic>{...field})
-                        .toList(),
-          },
-          // لكل صف جديد تقرير مستقل وفق القالب المختار في المحرر.
-          reportMode: draft.reportMode,
-        ),
-      );
-    }
-    if (!mounted) return;
-    setState(() {
-      _editingTask = null;
-      _selectedEmployeeTasks = const [];
-      _hasUnsavedChanges = false;
-    });
-    await _loadOptions();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم تحديث جميع مهام الموظف داخل الجدول الموحد.'),
-        ),
-      );
-    }
   }
 
   Future<void> _updateTaskReportConfiguration(
@@ -1620,23 +1490,16 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                               _editingTask?['id'] ?? 'new-unified-task'),
                           onSend: _send,
                           flatStyle: !widget.approvedCycleCustomization,
-                          previousTasks: widget.employeeUserId == null
-                              ? const []
-                              : _selectedEmployeeTasks,
-                            initialDraft: _approvedCycle != null
-                                ? _draftFromApprovedCycle(_approvedCycle!)
-                                : _editingTask != null
-                                ? _draftFromExistingTask(_editingTask!)
-                                : (_selectedEmployeeTasks.isNotEmpty
-                                  ? _draftFromEmployeeTasks(_selectedEmployeeTasks)
-                                  : null),
-                            onSave: _approvedCycle != null
-                                ? _updateApprovedCycle
-                                : _editingTask != null
-                                ? _updateExistingTask
-                                : (_selectedEmployeeTasks.isNotEmpty
-                                  ? _updateSelectedEmployeeTasks
-                                  : null),
+                          initialDraft: _approvedCycle != null
+                              ? _draftFromApprovedCycle(_approvedCycle!)
+                              : _editingTask != null
+                                  ? _draftFromExistingTask(_editingTask!)
+                                  : null,
+                          onSave: _approvedCycle != null
+                              ? _updateApprovedCycle
+                              : _editingTask != null
+                                  ? _updateExistingTask
+                                  : null,
                           onChanged: () {
                             if (!_hasUnsavedChanges && mounted)
                               setState(() => _hasUnsavedChanges = true);
