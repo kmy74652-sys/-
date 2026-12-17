@@ -1867,6 +1867,7 @@ class _EmployeeTaskStatusScreenState
           child: LayoutBuilder(
             builder: (context, constraints) {
               final pageWidth = _a4Width + 24;
+              final pageHeight = _a4Height + 24;
               final fitScale = (constraints.maxWidth / pageWidth)
                   .clamp(.2, 1.0)
                   .toDouble();
