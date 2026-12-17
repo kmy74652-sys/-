@@ -102,7 +102,7 @@ CampaignCalculation calculateCampaign({
         warning = 'عبوة الصنف غير صالحة، استُخدمت العبوة الافتراضية';
       }
     }
-    units *= effectivePackage!;
+    units *= effectivePackage;
   }
 
   if (units == 0) {
