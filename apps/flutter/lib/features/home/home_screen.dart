@@ -79,6 +79,13 @@ class _HomeScreenState extends State<HomeScreen> {
       Icons.folder_copy_outlined,
       '/attachments',
     ),
+    _Module(
+      'campaignCalculator',
+      'حاسبة الحملة',
+      'حساب حملات 10 أيام والحملة الشهرية',
+      Icons.calculate_outlined,
+      '/campaign-calculator',
+    ),
   ];
   static const _metrics = <_Metric>[
     _Metric(
@@ -161,6 +168,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return _employeeManager;
       case 'attachments':
         return Supabase.instance.client.auth.currentUser != null;
+      case 'campaignCalculator':
+        return true;
       default:
         return false;
     }
@@ -745,7 +754,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      item.key == 'taskManagement'
+                      item.key == 'taskManagement' ||
+                              item.key == 'campaignCalculator'
                           ? item.title
                           : AppCustomizer.instance.label(item.labelKey),
                       textAlign: TextAlign.right,

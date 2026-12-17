@@ -1,6 +1,7 @@
 String shellTitleForUri(Uri uri) {
   final path = uri.path;
   if (path == '/') return 'الرئيسية';
+  if (path == '/campaign-calculator') return 'حاسبة الحملة';
   if (path == '/tasks' || path.startsWith('/tasks/')) return 'المهام';
   if (path == '/admin/unified-tasks') return 'المهام';
   if (path == '/attachments') return 'مكتبة المرفقات';
