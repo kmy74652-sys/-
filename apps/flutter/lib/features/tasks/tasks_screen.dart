@@ -2241,6 +2241,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
       final naskhFont = await ReportPdfTheme.naskhFont();
       final rows = _tasksPdfRows(tasks);
+      final approvedLedger = _view == 'ledger' && _statusFilter == 'approved';
+      final approvedBuckets = approvedLedger
+          ? _ledgerBuckets(tasks)
+          : <TaskLedgerBucket>[];
       final recommendations = _tasksPdfAdministrativeRecommendations(tasks);
       final administrativeDetails = _tasksPdfAdministrativeDetails(tasks);
       final employee = _selectedEmployeeLabel().trim();
@@ -2277,6 +2281,165 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         );
       }
 
+      pw.Widget approvedLedgerCell(
+        String value, {
+        bool header = false,
+        bool emphasize = false,
+      }) => pw.Container(
+        constraints: const pw.BoxConstraints(minHeight: 30),
+        alignment: pw.Alignment.center,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        child: pw.Text(
+          reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.center,
+          maxLines: 3,
+          style: pw.TextStyle(
+            font: naskhFont,
+            fontSize: header ? 8 : 8.5,
+            fontWeight: header || emphasize
+                ? pw.FontWeight.bold
+                : pw.FontWeight.normal,
+            color: emphasize ? PdfColors.teal800 : PdfColors.black,
+          ),
+        ),
+      );
+
+      pw.Widget approvedLedgerSection(TaskLedgerBucket bucket) {
+        final members = [...bucket.tasks]
+          ..sort((a, b) {
+            final left =
+                '${a['updated_at'] ?? a['due_at'] ?? a['created_at'] ?? ''}';
+            final right =
+                '${b['updated_at'] ?? b['due_at'] ?? b['created_at'] ?? ''}';
+            return left.compareTo(right);
+          });
+        final reviewDates = members.map((task) {
+          final report = _reportByTask['${task['id'] ?? ''}'];
+          return '${report?['reviewed_at'] ?? task['updated_at'] ?? task['due_at'] ?? task['created_at'] ?? ''}';
+        }).toList()..sort();
+        final latestApproval = reviewDates.isEmpty
+            ? 'غير محدد'
+            : _formatLedgerDate(reviewDates.last);
+        final employeeIds = members
+            .map((task) => '${task['assigned_to'] ?? ''}'.trim())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        final employeeLabel = employeeIds.length > 1
+            ? 'عدة موظفين'
+            : employeeIds.isEmpty
+            ? ''
+            : _employeeNameForTask(members.first);
+        final employeeSummary = employeeLabel.isEmpty
+            ? ''
+            : 'الموظف: $employeeLabel · ';
+        final recordRows = members.asMap().entries.map((entry) {
+          final task = entry.value;
+          final taskId = '${task['id'] ?? ''}';
+          final report = _reportByTask[taskId];
+          final updated =
+              report?['reviewed_at'] ?? task['updated_at'] ?? task['created_at'];
+          final sent = task['assigned_at'] ?? task['created_at'];
+          final priority =
+              _priorityLabels['${task['priority'] ?? ''}'] ?? 'عادية';
+          return pw.TableRow(
+            children: [
+              approvedLedgerCell('السجل ${entry.key + 1}'),
+              approvedLedgerCell(_ledgerInstanceStatusLabel(task)),
+              approvedLedgerCell(priority),
+              approvedLedgerCell(_formatLedgerDate(sent)),
+              approvedLedgerCell(_formatLedgerDate(updated)),
+              approvedLedgerCell(_formatLedgerDate(task['due_at'])),
+            ],
+          );
+        });
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 6),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Text(
+                    reportPdfSafeText(_taskTitlePreview(members.first)),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: 11,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.blueGrey900,
+                    ),
+                  ),
+                  pw.Text(
+                    reportPdfSafeText(
+                      '$employeeSummaryعدد المهام: ${members.length}',
+                    ),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(font: naskhFont, fontSize: 9),
+                  ),
+                  pw.Text(
+                    reportPdfSafeText(
+                      'الحالة: معتمدة · آخر اعتماد: $latestApproval',
+                    ),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.teal800,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    reportPdfSafeText('تفاصيل السجلات'),
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(font: naskhFont, fontSize: 8),
+                  ),
+                ],
+              ),
+            ),
+            pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Table(
+                border: reportTheme.tableBorder,
+                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                columnWidths: const {
+                  0: pw.FixedColumnWidth(65),
+                  1: pw.FixedColumnWidth(62),
+                  2: pw.FixedColumnWidth(54),
+                  3: pw.FlexColumnWidth(1.15),
+                  4: pw.FlexColumnWidth(1.15),
+                  5: pw.FlexColumnWidth(1.0),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: reportTheme.tableHeaderDecoration,
+                    children: [
+                      for (final label in const [
+                        'السجل',
+                        'الحالة',
+                        'الأولوية',
+                        'تاريخ الإرسال',
+                        'آخر تحديث',
+                        'موعد المهمة',
+                      ])
+                        approvedLedgerCell(label, header: true),
+                    ],
+                  ),
+                  ...recordRows,
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+          ],
+        );
+      }
+
       document.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -2285,61 +2448,71 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             reportTheme.employeeReportsHeader(
               title: _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
               metadata: [
-                ['عدد المهام', '${rows.length}'],
+                [
+                  'عدد المهام',
+                  '${approvedLedger ? tasks.length : rows.length}',
+                ],
                 ['تاريخ التصدير', exportDate],
                 ['الموظف', employeeLabel],
               ],
               arabicFont: naskhFont,
             ),
             pw.SizedBox(height: 14),
-            pw.Directionality(
-              textDirection: pw.TextDirection.rtl,
-              child: pw.Table(
-                border: reportTheme.tableBorder,
-                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-                columnWidths: const {
-                  0: pw.FixedColumnWidth(64),
-                  1: pw.FlexColumnWidth(2.8),
-                  2: pw.FlexColumnWidth(5.2),
-                  3: pw.FixedColumnWidth(72),
-                },
-                children: [
-                  pw.TableRow(
-                    decoration: reportTheme.tableHeaderDecoration,
-                    children: [
-                      _tasksPdfCell('الحالة', bold: true, font: naskhFont),
-                      _tasksPdfCell('المخرج', bold: true, font: naskhFont),
-                      _tasksPdfCell('المهمة', bold: true, font: naskhFont),
-                      _tasksPdfCell('الوقت', bold: true, font: naskhFont),
-                    ],
-                  ),
-                  ...rows.map(
-                    (row) => pw.TableRow(
+            if (approvedLedger)
+              ...approvedBuckets.map(approvedLedgerSection)
+            else ...[
+              pw.Directionality(
+                textDirection: pw.TextDirection.rtl,
+                child: pw.Table(
+                  border: reportTheme.tableBorder,
+                  defaultVerticalAlignment:
+                      pw.TableCellVerticalAlignment.middle,
+                  columnWidths: const {
+                    0: pw.FixedColumnWidth(64),
+                    1: pw.FlexColumnWidth(2.8),
+                    2: pw.FlexColumnWidth(5.2),
+                    3: pw.FixedColumnWidth(72),
+                  },
+                  children: [
+                    pw.TableRow(
+                      decoration: reportTheme.tableHeaderDecoration,
                       children: [
-                        _tasksPdfCell(
-                          '${row['status'] ?? 'جديدة'}',
-                          font: naskhFont,
-                        ),
-                        _tasksPdfCell(
-                          '${row['output'] ?? '—'}',
-                          font: naskhFont,
-                        ),
-                        _tasksPdfCell(
-                          '${row['title'] ?? '—'}',
-                          font: naskhFont,
-                        ),
-                        _tasksPdfCell('${row['time'] ?? '—'}', font: naskhFont),
+                        _tasksPdfCell('الحالة', bold: true, font: naskhFont),
+                        _tasksPdfCell('المخرج', bold: true, font: naskhFont),
+                        _tasksPdfCell('المهمة', bold: true, font: naskhFont),
+                        _tasksPdfCell('الوقت', bold: true, font: naskhFont),
                       ],
                     ),
-                  ),
-                ],
+                    ...rows.map(
+                      (row) => pw.TableRow(
+                        children: [
+                          _tasksPdfCell(
+                            '${row['status'] ?? 'جديدة'}',
+                            font: naskhFont,
+                          ),
+                          _tasksPdfCell(
+                            '${row['output'] ?? '—'}',
+                            font: naskhFont,
+                          ),
+                          _tasksPdfCell(
+                            '${row['title'] ?? '—'}',
+                            font: naskhFont,
+                          ),
+                          _tasksPdfCell(
+                            '${row['time'] ?? '—'}',
+                            font: naskhFont,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (recommendations.isNotEmpty) ...[
-              textSection('التوصيات الإدارية', recommendations),
+              if (recommendations.isNotEmpty)
+                textSection('التوصيات الإدارية', recommendations),
+              for (final detail in administrativeDetails)
+                textSection(detail['title']!, [detail['value']!]),
             ],
-            for (final detail in administrativeDetails)
-              textSection(detail['title']!, [detail['value']!]),
           ],
           footer: (context) => reportTheme.footer(context),
         ),
