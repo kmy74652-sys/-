@@ -100,6 +100,8 @@ class _TasksScreenSnapshot {
 
 class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   static const int _taskPageSize = 100;
+  static const double _a4PageWidth = 794;
+  static const double _a4PageHeight = 1123;
   static final Map<String, Map<String, String>> _rememberedStatusFilters = {};
   static final Map<String, _TasksScreenSnapshot> _rememberedScreens = {};
   String? _filterStorageKey;
@@ -141,6 +143,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   int _failedCount = 0;
   bool _queueBusy = false;
   bool _loadingTaskPage = false;
+  bool _a4Mode = false;
+  bool _a4InitialScaleSet = false;
+  bool _a4IsZoomed = false;
+  final TransformationController _a4TransformationController =
+      TransformationController();
   bool _serverHasMoreTasks = false;
   bool _cacheHasMoreTasks = false;
   bool _cacheComplete = true;
@@ -343,6 +350,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     _connectivitySubscription?.cancel();
     _authSubscription?.cancel();
     _taskReloadDebounce?.cancel();
+    _a4TransformationController.dispose();
     if (_tasksChannel != null) {
       Supabase.instance.client.removeChannel(_tasksChannel!);
     }
@@ -1407,6 +1415,73 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     onChanged: onChanged,
   );
 
+  void _toggleA4Mode() {
+    setState(() {
+      _a4Mode = !_a4Mode;
+      _a4InitialScaleSet = false;
+      _a4IsZoomed = false;
+      _a4TransformationController.value = Matrix4.identity();
+    });
+  }
+
+  Widget _applyA4Mode(Widget content) {
+    if (!_a4Mode || _view != 'tasks') return content;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fitByWidth =
+            ((constraints.maxWidth - 16) / (_a4PageWidth + 24))
+                .clamp(.2, 1.0)
+                .toDouble();
+        final fitByHeight =
+            ((constraints.maxHeight - 16) / (_a4PageHeight + 24))
+                .clamp(.2, 1.0)
+                .toDouble();
+        final fitScale = fitByWidth < fitByHeight ? fitByWidth : fitByHeight;
+        if (!_a4InitialScaleSet) {
+          _a4InitialScaleSet = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_a4Mode) return;
+            _a4TransformationController.value =
+                Matrix4.identity()..scale(fitScale);
+          });
+        }
+        return InteractiveViewer(
+          transformationController: _a4TransformationController,
+          constrained: false,
+          alignment: Alignment.topCenter,
+          minScale: fitScale,
+          maxScale: 2.5,
+          panEnabled: _a4IsZoomed,
+          boundaryMargin: const EdgeInsets.all(220),
+          onInteractionUpdate: (_) {
+            final zoomed =
+                _a4TransformationController.value.getMaxScaleOnAxis() >
+                    fitScale + .01;
+            if (zoomed != _a4IsZoomed && mounted) {
+              setState(() => _a4IsZoomed = zoomed);
+            }
+          },
+          child: Container(
+            width: _a4PageWidth,
+            height: _a4PageHeight,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: const Color(0xFFD6DDE1)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x18000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+
   Widget _sectionTab({
     required String value,
     required String label,
@@ -1875,6 +1950,24 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   _searchController.clear();
                                 }),
                         ),
+                        if (_view == 'tasks')
+                          IconButton(
+                            tooltip: _a4Mode
+                                ? 'العودة إلى العرض العادي'
+                                : 'عرض المهام بحجم A4',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _toggleA4Mode,
+                            icon: Text(
+                              'A4',
+                              style: TextStyle(
+                                color: _a4Mode
+                                    ? const Color(0xFF087E82)
+                                    : AppColors.navy,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
                         if (_view == 'report_log' &&
                             reportGroups.isNotEmpty) ...[
                           IconButton(
@@ -2025,7 +2118,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     ],
                   );
                 }
-                return ListView(
+                return _applyA4Mode(ListView(
                   key: PageStorageKey<String>('tasks-$_view'),
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                   children: [
@@ -2085,7 +2178,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         ),
                       ),
                   ],
-                );
+                ));
               },
             ),
     ),
