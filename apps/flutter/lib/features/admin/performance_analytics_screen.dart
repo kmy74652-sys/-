@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/task_delay.dart';
+import '../../shared/task_missed_dates.dart';
 import '../../shared/ui_labels.dart';
 import '../../shared/user_error_messages.dart';
 
@@ -506,7 +507,10 @@ class _PerformanceAnalyticsScreenState
           sentAt: sentAt,
           completedAt: completedAtText,
           reportReviewedAt: _str(task['report_reviewed_at']),
-          missedDates: missedDates,
+          missedDates: missedTaskDatesForDispatch(
+            missedDates,
+            sentAt: sentAt,
+          ),
           rolloverCount: rolloverCount,
           isDelayed: isDelayed,
           isDone: isDone,
@@ -1739,10 +1743,42 @@ class _EvaluationSubject {
   double get rate => totalUnits == 0 ? 0 : doneUnits * 100 / totalUnits;
 }
 
-class _EmployeeTaskStatusScreen extends StatelessWidget {
+class _EmployeeTaskStatusScreen extends StatefulWidget {
   const _EmployeeTaskStatusScreen({required this.employee});
 
   final _Employee employee;
+
+  @override
+  State<_EmployeeTaskStatusScreen> createState() =>
+      _EmployeeTaskStatusScreenState();
+}
+
+class _EmployeeTaskStatusScreenState
+    extends State<_EmployeeTaskStatusScreen> {
+  static const double _a4Width = 794;
+  static const double _a4Height = 1123;
+  final TransformationController _zoomController = TransformationController();
+  bool _initialZoomSet = false;
+
+  _Employee get employee => widget.employee;
+
+  @override
+  void dispose() {
+    _zoomController.dispose();
+    super.dispose();
+  }
+
+  void _zoomBy(double factor) {
+    final current = _zoomController.value.getMaxScaleOnAxis();
+    final next = (current * factor).clamp(.35, 2.5).toDouble();
+    _zoomController.value = Matrix4.identity()..scale(next);
+  }
+
+  void _resetZoom() {
+    final width = MediaQuery.sizeOf(context).width - 32;
+    final scale = (width / _a4Width).clamp(.35, 1.0).toDouble();
+    _zoomController.value = Matrix4.identity()..scale(scale);
+  }
 
   List<_TaskSummary> _summaries() {
     final grouped = <String, List<_Task>>{};
@@ -1809,13 +1845,10 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
         0,
         (sum, task) => sum + task.rolloverCount,
       );
-      final missedCount = missedDates.length > rolloverCount
-          ? missedDates.length
-          : rolloverCount;
       summaries.add(
         _TaskSummary(
           title: tasks.first.title,
-          missedCount: missedCount,
+          missedCount: missedDates.length,
           sentDates: sentDates,
           missedDates: missedDates,
           completedDates: completedDates,
@@ -1839,29 +1872,106 @@ class _EmployeeTaskStatusScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            Text(
-              employee.name,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
+        backgroundColor: const Color(0xFFEFF3F5),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text('A4', style: TextStyle(fontWeight: FontWeight.w800)),
+                    IconButton(
+                      tooltip: 'تصغير',
+                      onPressed: () => _zoomBy(.8),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    IconButton(
+                      tooltip: 'الحجم المناسب للصفحة',
+                      onPressed: _resetZoom,
+                      icon: const Icon(Icons.fit_screen_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'تكبير',
+                      onPressed: () => _zoomBy(1.25),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Text(
-              '${employee.roleName} · ${employee.branchName}',
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-            const SizedBox(height: 12),
-            if (summaries.isEmpty)
-              const Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.right)
-            else
-              for (final summary in summaries) _taskCard(summary),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (!_initialZoomSet) {
+                      _initialZoomSet = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        final scale = ((constraints.maxWidth - 24) / _a4Width)
+                            .clamp(.35, 1.0)
+                            .toDouble();
+                        _zoomController.value = Matrix4.identity()..scale(scale);
+                      });
+                    }
+                    return InteractiveViewer(
+                      transformationController: _zoomController,
+                      constrained: false,
+                      minScale: .35,
+                      maxScale: 2.5,
+                      boundaryMargin: const EdgeInsets.all(220),
+                      child: Container(
+                        width: _a4Width,
+                        constraints: const BoxConstraints(minHeight: _a4Height),
+                        margin: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.fromLTRB(38, 36, 38, 42),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: const Color(0xFFD6DDE1)),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x18000000),
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              employee.name,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 25,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              '${employee.roleName} · ${employee.branchName}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const Divider(height: 30, thickness: 1.2),
+                            if (summaries.isEmpty)
+                              const Text(
+                                'لا توجد مهام ضمن الفلاتر المحددة.',
+                                textAlign: TextAlign.right,
+                              )
+                            else
+                              for (final summary in summaries) _taskCard(summary),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

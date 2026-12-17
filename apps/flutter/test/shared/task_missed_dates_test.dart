@@ -1,0 +1,31 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:alshaeri_mobile/shared/task_missed_dates.dart';
+
+void main() {
+  test('drops stale missed dates from before this dispatch and deduplicates days', () {
+    expect(
+      missedTaskDatesForDispatch(
+        [
+          '2026-12-12T10:00:00Z',
+          '2026-12-17T08:00:00Z',
+          '2026-12-17T11:00:00Z',
+        ],
+        sentAt: '2026-12-17T07:00:00Z',
+      ),
+      ['2026-12-17T08:00:00Z'],
+    );
+  });
+
+  test('preserves distinct missed dates on and after dispatch', () {
+    expect(
+      missedTaskDatesForDispatch(
+        [
+          '2026-12-18T10:00:00Z',
+          '2026-12-17T08:00:00Z',
+        ],
+        sentAt: '2026-12-17T07:00:00Z',
+      ),
+      ['2026-12-17T08:00:00Z', '2026-12-18T10:00:00Z'],
+    );
+  });
+}
