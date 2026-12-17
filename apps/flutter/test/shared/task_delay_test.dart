@@ -32,6 +32,24 @@ void main() {
     );
   });
 
+  test('does not show a scheduled task late before its execution window ends', () {
+    final dueAt = DateTime(2026, 12, 17, 15, 55).toUtc().toIso8601String();
+    final task = {
+      'status': 'late',
+      'due_at': dueAt,
+      'description': 'صف الجدول: 15:50 - 15:55 | المهمة | —',
+    };
+
+    expect(
+      taskShouldDisplayAsLate(task, now: DateTime(2026, 12, 17, 15, 49)),
+      isFalse,
+    );
+    expect(
+      taskShouldDisplayAsLate(task, now: DateTime(2026, 12, 17, 15, 56)),
+      isTrue,
+    );
+  });
+
   test('an overdue task awaiting revision keeps its workflow label', () {
     expect(
       taskShouldDisplayAsLate({

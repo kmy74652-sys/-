@@ -1,3 +1,5 @@
+import 'task_time_format.dart';
+
 /// Shared interpretation of lateness for task lists and performance analytics.
 /// A rollover marker remains meaningful after the due date moves forward, so a
 /// task is counted once as delayed for its entire lifetime after its first move.
@@ -26,6 +28,23 @@ bool taskIsOpenRolledUnifiedScheduleDispatch(Map<String, dynamic> task) {
     'report_submitted',
     'cancelled',
   }.contains(status);
+}
+
+DateTime? _taskExecutionDeadline(Map<String, dynamic> task) {
+  final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString());
+  if (dueAt == null) return null;
+  final description = (task['description'] ?? '').toString();
+  final timeRange = RegExp(
+    r'^صف الجدول:\s*(.*?)\s*\|',
+    multiLine: true,
+  ).firstMatch(description)?.group(1);
+  if (timeRange == null || timeRange.trim().isEmpty) return dueAt;
+  final localDueDate = dueAt.toLocal();
+  final dateText =
+      '${localDueDate.year.toString().padLeft(4, '0')}-'
+      '${localDueDate.month.toString().padLeft(2, '0')}-'
+      '${localDueDate.day.toString().padLeft(2, '0')}';
+  return taskDeadlineAtExecutionEnd(dateText, timeRange);
 }
 
 bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
@@ -62,10 +81,13 @@ bool taskShouldDisplayAsLate(
       .contains(status)) {
     return false;
   }
-  if (status == 'late') return true;
+  final currentTime = now ?? DateTime.now();
+  final dueAt = _taskExecutionDeadline(task);
+  if (status == 'late') {
+    return dueAt == null || dueAt.isBefore(currentTime);
+  }
   if (taskRolloverCount(task) > 0) return false;
   if (!includeOverdueBeforeRollover) return false;
 
-  final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString());
-  return dueAt != null && dueAt.isBefore(now ?? DateTime.now());
+  return dueAt != null && dueAt.isBefore(currentTime);
 }

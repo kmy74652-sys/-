@@ -1018,7 +1018,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
-  String _normalizedStatus(Map<String, dynamic> task) {
+  String _normalizedStatus(Map<String, dynamic> task, {DateTime? now}) {
     final status = '${task['status'] ?? 'pending'}';
     final normalized =
         const {
@@ -1032,8 +1032,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           'returned': 'rejected',
         }[status] ??
         status;
+    final currentTime = now ?? DateTime.now();
+    final isPastExecutionDeadline = taskShouldDisplayAsLate(
+      task,
+      now: currentTime,
+      includeOverdueBeforeRollover: true,
+    );
+    if (normalized == 'late' && !isPastExecutionDeadline) return 'pending';
     if (_view == 'ledger' &&
-        taskShouldDisplayAsLate(task, includeOverdueBeforeRollover: true) &&
+        isPastExecutionDeadline &&
         const {'pending', 'in_progress', 'late'}.contains(normalized)) {
       return 'late';
     }
@@ -1054,13 +1061,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   bool _matchesStatus(Map<String, dynamic> task, DateTime now) {
-    final status = _normalizedStatus(task);
+    final status = _normalizedStatus(task, now: now);
     if (_statusFilter == 'all') return true;
     if (_statusFilter == 'late') {
       if (status == 'approved' || status == 'cancelled') return false;
-      final due = DateTime.tryParse('${task['due_at'] ?? ''}');
       return status == 'late' ||
-          (_view == 'ledger' && due != null && due.isBefore(now));
+          (_view == 'ledger' &&
+              taskShouldDisplayAsLate(
+                task,
+                now: now,
+                includeOverdueBeforeRollover: true,
+              ));
     }
     return status == _statusFilter;
   }
