@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: false
+      publish_apk:
+        description: 'Publish the successful APK as a direct GitHub release download'
+        type: boolean
+        required: false
+        default: false
   push:
     branches: ['**']
     paths:
@@ -252,3 +257,42 @@ jobs:
           generate_release_notes: false
           overwrite_files: true
           files: publish/alshaeri-latest.apk
+
+  publish-run-apk:
+    name: Publish this run APK as a direct download
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_apk
+    needs: [analyze-and-test, build-apk]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: alshaeri-flutter-release-apk-${{ github.sha }}
+          path: publish/apk
+
+      - name: Prepare and fingerprint APK
+        id: apk
+        run: |
+          set -euo pipefail
+          apk="$(find publish/apk -type f -name '*.apk' | head -n 1)"
+          test -n "$apk"
+          mkdir -p publish/release
+          cp "$apk" "publish/release/dounhi-${GITHUB_SHA:0:7}.apk"
+          stat -c 'APK size: %s bytes' "publish/release/dounhi-${GITHUB_SHA:0:7}.apk"
+          sha256sum "publish/release/dounhi-${GITHUB_SHA:0:7}.apk"
+
+      - name: Publish direct APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: dounhi-task-screen-a4-${{ github.sha }}-${{ github.run_number }}
+          name: DOUNHI task screen A4 build ${{ github.sha }}
+          body: >-
+            Flutter analysis, contract checks, tests and APK build passed.
+            This APK includes the optional A4 view in the task screen.
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          files: publish/release/*.apk
