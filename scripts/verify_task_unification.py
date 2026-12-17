@@ -271,7 +271,10 @@ def main() -> None:
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):
         raise AssertionError("employee report card must show report fields without task details or task rows")
-    require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return CustomScrollView", "ledger uses a sliver scroll view without changing other task tabs")
+    require(tasks_screen, r"if \(_view == 'ledger'\)\s*\{\s*return (?:_applyA4Mode\()?CustomScrollView", "ledger uses a sliver scroll view with optional A4 wrapping")
+    require(tasks_screen, r"Widget _applyA4Mode\(Widget content\)\s*\{\s*if \(!_a4Mode\) return content;", "A4 mode applies independently of the active task tab")
+    require(tasks_screen, r"if \(_view == 'report_log'\)\s*\{\s*return _applyA4Mode\(CustomScrollView", "report log is wrapped in the same A4 page")
+    require(tasks_screen, r"return _applyA4Mode\(ListView\(", "current and approved task views use the same A4 page")
     require(tasks_screen, r"\.\.\._employeeReportSlivers\(displayedReportGroups\)", "employee reports are integrated into the main scroll view in bounded display batches")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_card, r"_employeeReportDetailsContent\(employeeId, tasks\)", "employee report details are permanently visible beneath the count card")

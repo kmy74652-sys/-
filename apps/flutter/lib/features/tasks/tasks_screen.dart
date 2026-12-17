@@ -146,6 +146,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   bool _a4Mode = false;
   bool _a4InitialScaleSet = false;
   bool _a4IsZoomed = false;
+  Size? _a4ViewportSize;
   final TransformationController _a4TransformationController =
       TransformationController();
   bool _serverHasMoreTasks = false;
@@ -1425,7 +1426,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   Widget _applyA4Mode(Widget content) {
-    if (!_a4Mode || _view != 'tasks') return content;
+    if (!_a4Mode) return content;
     return LayoutBuilder(
       builder: (context, constraints) {
         final fitByWidth =
@@ -1437,18 +1438,28 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 .clamp(.2, 1.0)
                 .toDouble();
         final fitScale = fitByWidth < fitByHeight ? fitByWidth : fitByHeight;
-        if (!_a4InitialScaleSet) {
+        final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final left = ((constraints.maxWidth - _a4PageWidth * fitScale) / 2)
+            .clamp(0.0, double.infinity)
+            .toDouble();
+        final top = ((constraints.maxHeight - _a4PageHeight * fitScale) / 2)
+            .clamp(0.0, double.infinity)
+            .toDouble();
+        if (!_a4InitialScaleSet || _a4ViewportSize != viewport) {
           _a4InitialScaleSet = true;
+          _a4ViewportSize = viewport;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_a4Mode) return;
+            if (!mounted || !_a4Mode || _a4ViewportSize != viewport) return;
             _a4TransformationController.value =
-                Matrix4.identity()..scale(fitScale);
+                Matrix4.identity()
+                  ..translate(left, top)
+                  ..scale(fitScale);
           });
         }
         return InteractiveViewer(
           transformationController: _a4TransformationController,
           constrained: false,
-          alignment: Alignment.topCenter,
+          alignment: Alignment.topLeft,
           minScale: fitScale,
           maxScale: 2.5,
           panEnabled: _a4IsZoomed,
@@ -1950,11 +1961,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   _searchController.clear();
                                 }),
                         ),
-                        if (_view == 'tasks')
-                          IconButton(
+                        IconButton(
                             tooltip: _a4Mode
                                 ? 'العودة إلى العرض العادي'
-                                : 'عرض المهام بحجم A4',
+                                : 'عرض الصفحة بحجم A4',
                             visualDensity: VisualDensity.compact,
                             onPressed: _toggleA4Mode,
                             icon: Text(
@@ -2027,7 +2037,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ),
                 ];
                 if (_view == 'ledger') {
-                  return CustomScrollView(
+                  return _applyA4Mode(CustomScrollView(
                     key: const PageStorageKey<String>('tasks-ledger'),
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
@@ -2072,10 +2082,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         ),
                       const SliverToBoxAdapter(child: SizedBox(height: 28)),
                     ],
-                  );
+                  ));
                 }
                 if (_view == 'report_log') {
-                  return CustomScrollView(
+                  return _applyA4Mode(CustomScrollView(
                     key: const PageStorageKey<String>('tasks-report-log'),
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
@@ -2116,7 +2126,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         ),
                       const SliverToBoxAdapter(child: SizedBox(height: 28)),
                     ],
-                  );
+                  ));
                 }
                 return _applyA4Mode(ListView(
                   key: PageStorageKey<String>('tasks-$_view'),

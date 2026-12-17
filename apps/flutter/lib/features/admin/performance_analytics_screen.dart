@@ -1760,6 +1760,7 @@ class _EmployeeTaskStatusScreenState
   final TransformationController _zoomController = TransformationController();
   bool _initialZoomSet = false;
   bool _isZoomed = false;
+  Size? _zoomViewportSize;
 
   _Employee get employee => widget.employee;
 
@@ -1865,26 +1866,38 @@ class _EmployeeTaskStatusScreenState
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final pageWidth = _a4Width + 24;
+              final pageHeight = _a4Height + 24;
               final widthFit =
-                  ((constraints.maxWidth - 16) / (_a4Width + 24))
+                  ((constraints.maxWidth - 16) / pageWidth)
                       .clamp(.2, 1.0)
                       .toDouble();
               final heightFit =
-                  ((constraints.maxHeight - 16) / (_a4Height + 24))
+                  ((constraints.maxHeight - 16) / pageHeight)
                       .clamp(.2, 1.0)
                       .toDouble();
               final fitScale = widthFit < heightFit ? widthFit : heightFit;
-              if (!_initialZoomSet) {
+              final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+              final left = ((constraints.maxWidth - pageWidth * fitScale) / 2)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
+              final top = ((constraints.maxHeight - pageHeight * fitScale) / 2)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
+              if (!_initialZoomSet || _zoomViewportSize != viewport) {
                 _initialZoomSet = true;
+                _zoomViewportSize = viewport;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  _zoomController.value = Matrix4.identity()..scale(fitScale);
+                  if (!mounted || _zoomViewportSize != viewport) return;
+                  _zoomController.value = Matrix4.identity()
+                    ..translate(left, top)
+                    ..scale(fitScale);
                 });
               }
               return InteractiveViewer(
                 transformationController: _zoomController,
                 constrained: false,
-                alignment: Alignment.topCenter,
+                alignment: Alignment.topLeft,
                 minScale: fitScale,
                 maxScale: 2.5,
                 panEnabled: _isZoomed,
