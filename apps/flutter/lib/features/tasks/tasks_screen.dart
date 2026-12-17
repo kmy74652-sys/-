@@ -1429,15 +1429,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (!_a4Mode) return content;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final fitByWidth =
-            ((constraints.maxWidth - 16) / (_a4PageWidth + 24))
-                .clamp(.2, 1.0)
-                .toDouble();
-        final fitByHeight =
-            ((constraints.maxHeight - 16) / (_a4PageHeight + 24))
-                .clamp(.2, 1.0)
-                .toDouble();
-        final fitScale = fitByWidth < fitByHeight ? fitByWidth : fitByHeight;
+        final fitScale = (constraints.maxWidth / _a4PageWidth)
+            .clamp(.2, 1.0)
+            .toDouble();
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         final left = ((constraints.maxWidth - _a4PageWidth * fitScale) / 2)
             .clamp(0.0, double.infinity)

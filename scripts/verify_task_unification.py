@@ -275,6 +275,8 @@ def main() -> None:
     require(tasks_screen, r"Widget _applyA4Mode\(Widget content\)\s*\{\s*if \(!_a4Mode\) return content;", "A4 mode applies independently of the active task tab")
     require(tasks_screen, r"if \(_view == 'report_log'\)\s*\{\s*return _applyA4Mode\(CustomScrollView", "report log is wrapped in the same A4 page")
     require(tasks_screen, r"return _applyA4Mode\(ListView\(", "current and approved task views use the same A4 page")
+    require(tasks_screen, r"final fitScale = \(constraints\.maxWidth / _a4PageWidth\)\s*\.clamp\(\.2, 1\.0\)", "minimum A4 zoom on the task screen fills the available phone width")
+    require(performance_screen, r"final fitScale = \(constraints\.maxWidth / pageWidth\)\s*\.clamp\(\.2, 1\.0\)", "minimum A4 zoom on task-status analytics fills the available phone width")
     require(tasks_screen, r"\.\.\._employeeReportSlivers\(displayedReportGroups\)", "employee reports are integrated into the main scroll view in bounded display batches")
     employee_card = tasks_screen.split("Widget _employeeReportCard(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_card, r"_employeeReportDetailsContent\(employeeId, tasks\)", "employee report details are permanently visible beneath the count card")
