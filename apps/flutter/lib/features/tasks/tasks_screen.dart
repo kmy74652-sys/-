@@ -3734,7 +3734,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                               tooltip: 'إعادة إصدار المهمة نفسها',
                               onPressed: pausedTask
                                   ? null
-                                  : () => _issueRolledUnifiedTaskNow(missedTask!),
+                                  : () => _issueRolledUnifiedTaskNow(missedTask),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints.tightFor(
                                 width: 38,
@@ -3752,7 +3752,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                               tooltip: 'تخصيص المهمة نفسها',
                               onPressed: pausedTask
                                   ? null
-                                  : () => _customizeRolledUnifiedTask(missedTask!),
+                                  : () => _customizeRolledUnifiedTask(missedTask),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints.tightFor(
                                 width: 38,
@@ -3771,7 +3771,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                   ? 'استئناف المهمة'
                                   : 'إيقاف المهمة مؤقتًا',
                               onPressed: () =>
-                                  _toggleRolledUnifiedTaskPause(missedTask!),
+                                  _toggleRolledUnifiedTaskPause(missedTask),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints.tightFor(
                                 width: 38,
