@@ -494,7 +494,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints.tightFor(width: 34, height: 34),
           ),
-          if (!widget.flatStyle)
+          if (!widget.flatStyle || widget.approvedCycleCustomization)
             IconButton(
               onPressed: () => _insertScheduleRow(_exceptionRows, _exceptionRows.length),
               icon: const Icon(Icons.event_available_outlined, size: 21),
@@ -579,7 +579,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ),
         if (store.isUnifiedVisible('daily'))
           _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
-        if (store.isUnifiedVisible('exception') && !widget.flatStyle)
+        if (store.isUnifiedVisible('exception') &&
+            (!widget.flatStyle || widget.approvedCycleCustomization))
           _detailSubsection(
             '${store.unifiedLabel('exception')} ($_exception)',
             _scheduleRows(_exceptionRows),

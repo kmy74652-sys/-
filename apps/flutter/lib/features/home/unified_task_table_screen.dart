@@ -1489,7 +1489,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
                           key: ValueKey(
                               _editingTask?['id'] ?? 'new-unified-task'),
                           onSend: _send,
-                          flatStyle: !widget.approvedCycleCustomization,
+                          flatStyle: true,
                           initialDraft: _approvedCycle != null
                               ? _draftFromApprovedCycle(_approvedCycle!)
                               : _editingTask != null
