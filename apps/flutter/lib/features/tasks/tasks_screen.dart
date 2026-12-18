@@ -116,6 +116,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   final TaskDisplayWindow _reportDisplayWindow = TaskDisplayWindow();
   final Map<String, Map<String, dynamic>> _reportByTask = {};
   final Map<String, String> _cycleByTask = {};
+  final Map<String, String> _cycleCanonicalIdByCycleId = {};
   final Map<String, Future<List<EmployeeReportFormDetail>>>
   _employeeReportDetailsByEmployee = {};
   final Map<String, String> _employeeReportTaskSetKeyByEmployee = {};
@@ -470,6 +471,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       _employeeReportTaskSetKeyByEmployee.clear();
       _employeeApprovedFormCounts.clear();
       _cycleByTask.clear();
+      _cycleCanonicalIdByCycleId.clear();
       await _loadLedgerLinks(client, _tasks);
       if (!mounted || generation != _accountGeneration) return;
       _hasLoadedOnce = true;
@@ -872,18 +874,31 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       final raw = await Supabase.instance.client.rpc(
         'list_approved_task_cycles',
       );
-      final rows = raw is List
-          ? _deduplicateApprovedCycles(
-              raw
-                  .whereType<Map>()
-                  .map((row) => Map<String, dynamic>.from(row))
-                  .where((row) => !_isUnifiedGroupReportTask(row))
-                  .toList(),
-            )
+      final cycleRows = raw is List
+          ? raw
+                .whereType<Map>()
+                .map((row) => Map<String, dynamic>.from(row))
+                .where((row) => !_isUnifiedGroupReportTask(row))
+                .toList()
           : <Map<String, dynamic>>[];
+      final rows = _deduplicateApprovedCycles(cycleRows);
+      final canonicalIdsByKey = <String, String>{
+        for (final cycle in rows)
+          _approvedCycleIdentityKey(cycle): '${cycle['id'] ?? ''}',
+      };
+      final canonicalIdsByCycleId = <String, String>{};
+      for (final cycle in cycleRows) {
+        final id = '${cycle['id'] ?? ''}';
+        if (id.isEmpty) continue;
+        canonicalIdsByCycleId[id] =
+            canonicalIdsByKey[_approvedCycleIdentityKey(cycle)] ?? id;
+      }
       if (mounted) {
         setState(() {
           _approvedCycles = rows;
+          _cycleCanonicalIdByCycleId
+            ..clear()
+            ..addAll(canonicalIdsByCycleId);
           _approvedCyclesLoaded = true;
         });
       }
@@ -899,16 +914,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   ) {
     final canonical = <String, Map<String, dynamic>>{};
     for (final cycle in cycles) {
-      final title = '${cycle['title'] ?? ''}'.trim().toLowerCase().replaceAll(
-        RegExp(r'\s+'),
-        ' ',
-      );
-      final key = [
-        '${cycle['organization_id'] ?? ''}',
-        '${cycle['employee_user_id'] ?? ''}',
-        '${cycle['branch_id'] ?? ''}',
-        title,
-      ].join('|');
+      final key = _approvedCycleIdentityKey(cycle);
       final current = canonical[key];
       if (current == null ||
           _approvedCycleSortKey(cycle)
@@ -920,12 +926,81 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return canonical.values.toList();
   }
 
+  String _approvedCycleIdentityKey(Map<String, dynamic> cycle) {
+    final title = '${cycle['title'] ?? ''}'.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
+    return [
+      '${cycle['organization_id'] ?? ''}',
+      '${cycle['employee_user_id'] ?? ''}',
+      '${cycle['branch_id'] ?? ''}',
+      title,
+    ].join('|');
+  }
+
   String _approvedCycleSortKey(Map<String, dynamic> cycle) {
     final active = cycle['active'] == true ? '0' : '1';
     final count = int.tryParse('${cycle['issued_count'] ?? 0}') ?? 0;
     final issuedRank = (999999 - count).toString().padLeft(6, '0');
     final approvedAt = '${cycle['approved_at'] ?? ''}';
     return '$active|$issuedRank|$approvedAt|${cycle['id'] ?? ''}';
+  }
+
+  String? _canonicalCycleIdForTask(Map<String, dynamic> task) {
+    final taskId = '${task['id'] ?? ''}';
+    final cycleId = _cycleByTask[taskId];
+    if (cycleId == null || cycleId.isEmpty) return null;
+    return _cycleCanonicalIdByCycleId[cycleId] ?? cycleId;
+  }
+
+  List<Map<String, dynamic>> _filteredApprovedCycles() {
+    final query = _search.trim().toLowerCase();
+    return _approvedCycles.where((cycle) {
+      if (_isUnifiedGroupReportTask(cycle)) return false;
+      final employeeId = '${cycle['employee_user_id'] ?? ''}';
+      final title = '${cycle['title'] ?? ''}';
+      final description = '${cycle['description'] ?? ''}';
+      final employee = '${cycle['employee_name'] ?? ''}';
+      final branch = '${cycle['branch_name'] ?? ''}';
+      final priority = _taskPriorityKey(cycle['priority']);
+      final active = cycle['active'] == true;
+      final searchable = '$title $description $employee $branch'.toLowerCase();
+      final statusMatches = switch (_statusFilter) {
+        'all' || 'approved' => true,
+        'in_progress' => active,
+        'rejected' => !active,
+        _ => false,
+      };
+      return _employeeMatches(employeeId) &&
+          (_priorityFilter == 'all' || priority == _priorityFilter) &&
+          (query.isEmpty || searchable.contains(query)) &&
+          statusMatches;
+    }).toList();
+  }
+
+  List<TaskLedgerBucket> _unlinkedRolledTaskBuckets(
+    List<Map<String, dynamic>> rolledTasks,
+    List<Map<String, dynamic>> cycles,
+  ) {
+    final cycleIds = cycles
+        .map((cycle) => '${cycle['id'] ?? ''}')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final unlinkedTasks = rolledTasks.where((task) {
+      final cycleId = _canonicalCycleIdForTask(task);
+      return cycleId == null || !cycleIds.contains(cycleId);
+    }).toList();
+    return groupTaskLedgerEntries(
+      unlinkedTasks,
+      const {},
+      groupSimilarTasks: true,
+      fallbackGroupIdByTask: {
+        for (final task in unlinkedTasks)
+          if (taskNameGroupingKey(task).isNotEmpty)
+            '${task['id'] ?? ''}': taskNameGroupingKey(task),
+      },
+    );
   }
 
   void _selectSection(String view, {bool loadCycles = true}) {
@@ -3363,38 +3438,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           (query.isEmpty || searchable.contains(query)) &&
           statusMatches;
     }).toList();
-    final rolledBuckets = groupTaskLedgerEntries(
-      rolledTasks,
-      const {},
-      groupSimilarTasks: true,
-      fallbackGroupIdByTask: {
-        for (final task in rolledTasks)
-          if (taskNameGroupingKey(task).isNotEmpty)
-            '${task['id'] ?? ''}': taskNameGroupingKey(task),
-      },
-    );
-    final cycleCount = _approvedCycles.where((cycle) {
-      if (_isUnifiedGroupReportTask(cycle)) return false;
-      final employeeId = '${cycle['employee_user_id'] ?? ''}';
-      final title = '${cycle['title'] ?? ''}';
-      final description = '${cycle['description'] ?? ''}';
-      final employee = '${cycle['employee_name'] ?? ''}';
-      final branch = '${cycle['branch_name'] ?? ''}';
-      final priority = _taskPriorityKey(cycle['priority']);
-      final active = cycle['active'] == true;
-      final searchable = '$title $description $employee $branch'.toLowerCase();
-      final statusMatches = switch (_statusFilter) {
-        'all' || 'approved' => true,
-        'in_progress' => active,
-        'rejected' => !active,
-        _ => false,
-      };
-      return _employeeMatches(employeeId) &&
-          (_priorityFilter == 'all' || priority == _priorityFilter) &&
-          (query.isEmpty || searchable.contains(query)) &&
-          statusMatches;
-    }).length;
-    return cycleCount + rolledBuckets.length;
+    final cycles = _filteredApprovedCycles();
+    final rolledBuckets = _unlinkedRolledTaskBuckets(rolledTasks, cycles);
+    return cycles.length + rolledBuckets.length;
   }
 
   Widget _approvedCyclesCard() {
@@ -3429,44 +3475,24 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         }).toList()..sort(
           (a, b) => '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'),
         );
-    final rolledBuckets = groupTaskLedgerEntries(
-      rolledTasks,
-      const {},
-      groupSimilarTasks: true,
-      fallbackGroupIdByTask: {
-        for (final task in rolledTasks)
-          if (taskNameGroupingKey(task).isNotEmpty)
-            '${task['id'] ?? ''}': taskNameGroupingKey(task),
-      },
-    );
-
     if (_cyclesLoading && _approvedCycles.isEmpty && rolledTasks.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    final cycles = _approvedCycles.where((cycle) {
-      if (_isUnifiedGroupReportTask(cycle)) return false;
-      final employeeId = '${cycle['employee_user_id'] ?? ''}';
-      final title = '${cycle['title'] ?? ''}';
-      final description = '${cycle['description'] ?? ''}';
-      final employee = '${cycle['employee_name'] ?? ''}';
-      final branch = '${cycle['branch_name'] ?? ''}';
-      final priority = _taskPriorityKey(cycle['priority']);
-      final active = cycle['active'] == true;
-      final searchable = '$title $description $employee $branch'.toLowerCase();
-      final statusMatches = switch (_statusFilter) {
-        'all' || 'approved' => true,
-        'in_progress' => active,
-        'rejected' => !active,
-        _ => false,
-      };
-      return _employeeMatches(employeeId) &&
-          (_priorityFilter == 'all' || priority == _priorityFilter) &&
-          (query.isEmpty || searchable.contains(query)) &&
-          statusMatches;
-    }).toList();
+    final cycles = _filteredApprovedCycles();
+    final cycleIds = cycles
+        .map((cycle) => '${cycle['id'] ?? ''}')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final rolledTasksByCycle = <String, List<Map<String, dynamic>>>{};
+    for (final task in rolledTasks) {
+      final cycleId = _canonicalCycleIdForTask(task);
+      if (cycleId == null || !cycleIds.contains(cycleId)) continue;
+      rolledTasksByCycle.putIfAbsent(cycleId, () => []).add(task);
+    }
+    final rolledBuckets = _unlinkedRolledTaskBuckets(rolledTasks, cycles);
     if (cycles.isEmpty && rolledTasks.isEmpty) {
       return const Card(
         child: Padding(
@@ -3495,147 +3521,288 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               : _rolledUnifiedTaskGroupCard(bucket.groupId!, bucket.tasks),
         ),
         ...visibleCycles.map((cycle) {
-          final active = cycle['active'] == true;
-          final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
-          final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
-          final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
-          final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
-          final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
-          final count = '${cycle['issued_count'] ?? 0}';
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: Color(0xFFDCE2E8)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          final cycleId = '${cycle['id'] ?? ''}';
+          return _approvedCycleCard(
+            cycle,
+            rolledTasksByCycle[cycleId] ?? const <Map<String, dynamic>>[],
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _approvedCycleCard(
+    Map<String, dynamic> cycle,
+    List<Map<String, dynamic>> relatedRolledTasks,
+  ) {
+    final active = cycle['active'] == true;
+    final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
+    final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
+    final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
+    final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
+    final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
+    final count = '${cycle['issued_count'] ?? 0}';
+    final orderedMissedTasks = [...relatedRolledTasks]
+      ..sort((left, right) {
+        final leftDate =
+            '${left['last_rollover_at'] ?? left['first_missed_due_at'] ?? left['due_at'] ?? ''}';
+        final rightDate =
+            '${right['last_rollover_at'] ?? right['first_missed_due_at'] ?? right['due_at'] ?? ''}';
+        return rightDate.compareTo(leftDate);
+      });
+    final missedTask = orderedMissedTasks.isEmpty
+        ? null
+        : orderedMissedTasks.first;
+    final missedTaskId = '${missedTask?['id'] ?? ''}';
+    final missedDate = _formatLedgerDate(
+      missedTask?['first_missed_due_at'] ?? missedTask?['due_at'],
+    );
+    final currentTaskDue = _formatLedgerDate(missedTask?['due_at']);
+    final lastRollover = _formatLedgerDate(missedTask?['last_rollover_at']);
+    final rolloverCount = missedTask == null ? 0 : taskRolloverCount(missedTask);
+    final pausedTask = '${missedTask?['status'] ?? ''}' == 'on_hold';
+    final taskCanManage = _canEditOfficialTasks && missedTaskId.isNotEmpty;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFDCE2E8)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: missedTaskId.isEmpty
+            ? null
+            : () => _openLedgerDetails(missedTaskId),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4F5F8),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5EE),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Text(
+                        'معتمدة',
+                        style: TextStyle(
+                          color: AppColors.green,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    if (missedTask != null) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.open_in_new,
+                        size: 16,
+                        color: AppColors.navy,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 7),
+                child: Divider(height: 1),
+              ),
+              Row(
+                textDirection: TextDirection.rtl,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF4F5F8),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      textDirection: TextDirection.rtl,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5EE),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: const Text(
-                            'معتمدة',
-                            style: TextStyle(
-                              color: AppColors.green,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        Text(
+                          'الموظف: $employee',
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            maxLines: 3,
+                        Text(
+                          'الفرع: $branch',
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10, height: 1.25),
+                        ),
+                        Text(
+                          'آخر إصدار: $last · القادم: $next',
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10, height: 1.25),
+                        ),
+                        if (missedTask != null) ...[
+                          Text(
+                            'أُرسلت: ${_formatLedgerDate(missedTask['assigned_at'] ?? missedTask['created_at'])}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(fontSize: 10, height: 1.25),
+                          ),
+                          Text(
+                            'لم تُنفذ في موعد: $missedDate · الموعد الحالي: $currentTaskDue',
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w900,
+                              color: Color(0xFFB3261E),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
                               height: 1.25,
                             ),
                           ),
-                        ),
+                          Text(
+                            'مرات الترحيل: $rolloverCount · الحالة: ${_taskStatusDisplayLabel(missedTask)}${lastRollover == 'غير محدد' ? '' : ' · آخر ترحيل: $lastRollover'}',
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFB3261E),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                            ),
+                          ),
+                          if (orderedMissedTasks.length > 1)
+                            Text(
+                              'سجلات عدم التنفيذ المرتبطة بالدورة: ${orderedMissedTasks.length}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          const Text(
+                            'اضغط البطاقة لعرض تفاصيل المهمة غير المنفذة',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 9,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 7),
-                    child: Divider(height: 1),
-                  ),
-                  Row(
-                    textDirection: TextDirection.rtl,
+                  const SizedBox(width: 4),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      if (taskCanManage && missedTask != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'الموظف: $employee',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
+                            IconButton(
+                              tooltip: 'إعادة إصدار المهمة نفسها',
+                              onPressed: pausedTask
+                                  ? null
+                                  : () => _issueRolledUnifiedTaskNow(missedTask!),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 38,
+                                height: 40,
+                              ),
+                              icon: Icon(
+                                Icons.add_task,
+                                size: 25,
+                                color: pausedTask
+                                    ? AppColors.muted
+                                    : AppColors.navy,
                               ),
                             ),
-                            Text(
-                              'الفرع: $branch',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                height: 1.25,
+                            IconButton(
+                              tooltip: 'تخصيص المهمة نفسها',
+                              onPressed: pausedTask
+                                  ? null
+                                  : () => _customizeRolledUnifiedTask(missedTask!),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 38,
+                                height: 40,
+                              ),
+                              icon: Icon(
+                                Icons.edit_note,
+                                size: 25,
+                                color: pausedTask
+                                    ? AppColors.muted
+                                    : AppColors.navy,
                               ),
                             ),
-                            Text(
-                              'الأخير: $last',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                height: 1.25,
+                            IconButton(
+                              tooltip: pausedTask
+                                  ? 'استئناف المهمة'
+                                  : 'إيقاف المهمة مؤقتًا',
+                              onPressed: () =>
+                                  _toggleRolledUnifiedTaskPause(missedTask!),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 38,
+                                height: 40,
                               ),
-                            ),
-                            Text(
-                              'القادم: $next',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                height: 1.25,
+                              icon: Icon(
+                                pausedTask ? Icons.play_arrow : Icons.pause,
+                                size: 25,
+                                color: pausedTask
+                                    ? AppColors.green
+                                    : AppColors.navy,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 4),
                       Row(
                         mainAxisSize: MainAxisSize.min,
-                        textDirection: TextDirection.rtl,
                         children: [
                           IconButton(
-                            tooltip: active
-                                ? 'إصدار مهمة الآن'
-                                : 'الدورة متوقفة',
+                            tooltip: active ? 'إصدار مهمة الآن' : 'الدورة متوقفة',
                             onPressed: active
                                 ? () => _issueApprovedCycleNow(cycle)
                                 : null,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
-                              width: 42,
-                              height: 44,
+                              width: 38,
+                              height: 40,
                             ),
                             icon: Icon(
                               Icons.add_task,
-                              size: 30,
+                              size: 25,
                               color: active ? AppColors.navy : AppColors.muted,
                             ),
                           ),
@@ -3646,12 +3813,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                 : null,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
-                              width: 42,
-                              height: 44,
+                              width: 38,
+                              height: 40,
                             ),
                             icon: Icon(
                               Icons.edit_note,
-                              size: 31,
+                              size: 25,
                               color: active ? AppColors.navy : AppColors.muted,
                             ),
                           ),
@@ -3660,47 +3827,34 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                             onPressed: () => _toggleApprovedCycle(cycle),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
-                              width: 42,
-                              height: 44,
+                              width: 38,
+                              height: 40,
                             ),
                             icon: Icon(
                               active ? Icons.pause : Icons.play_arrow,
-                              size: 30,
+                              size: 25,
                               color: active ? AppColors.navy : AppColors.green,
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'عدد الإصدارات: $count',
-                            onPressed: null,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 42,
-                              height: 44,
-                            ),
-                            icon: Container(
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: active
-                                      ? Colors.green
-                                      : AppColors.muted,
-                                  width: 1.2,
-                                ),
+                          Container(
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: active ? Colors.green : AppColors.muted,
+                                width: 1.2,
                               ),
-                              child: Text(
-                                count,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: active
-                                      ? Colors.green
-                                      : AppColors.muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1,
-                                ),
+                            ),
+                            child: Text(
+                              count,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: active ? Colors.green : AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                height: 1,
                               ),
                             ),
                           ),
@@ -3710,10 +3864,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-            ),
-          );
-        }),
-      ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
