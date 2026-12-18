@@ -2928,11 +2928,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ? const Color(0xFFEFF1F4)
         : const Color(0xFFE8F5EE);
     final canManage = _canEditOfficialTasks && taskId.isNotEmpty;
-    const issueCount = '1';
-    final lastIssued = _formatLedgerDate(
-      task['assigned_at'] ?? task['created_at'],
-    );
-    final nextAvailable = _formatLedgerDate(task['due_at']);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       color: Colors.white,
@@ -3031,21 +3026,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Text(
-                        'الأخير: $lastIssued',
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, height: 1.25),
-                      ),
-                      Text(
-                        'القادم: $nextAvailable',
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, height: 1.25),
-                      ),
-                      Text(
-                        'مرحلّة $rolloverCount مرة — المهمة نفسها دون نسخة جديدة',
+                        'مرات الترحيل: $rolloverCount',
                         textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -3060,101 +3041,37 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    IconButton(
-                      tooltip: active
-                          ? 'إصدار الآن على المهمة نفسها'
-                          : 'المهمة متوقفة مؤقتًا',
-                      onPressed: canManage && active
-                          ? () => _issueRolledUnifiedTaskNow(task)
-                          : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 42,
-                        height: 44,
-                      ),
-                      icon: Icon(
-                        Icons.add_task,
-                        size: 30,
-                        color: active && canManage
-                            ? AppColors.navy
-                            : AppColors.muted,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: active
-                          ? 'تخصيص المهمة نفسها'
-                          : 'استأنف المهمة لتخصيصها',
-                      onPressed: canManage && active
-                          ? () => _customizeRolledUnifiedTask(task)
-                          : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 42,
-                        height: 44,
-                      ),
-                      icon: Icon(
-                        Icons.edit_note,
-                        size: 31,
-                        color: active && canManage
-                            ? AppColors.navy
-                            : AppColors.muted,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: paused
-                          ? 'استئناف المهمة'
-                          : 'إيقاف المهمة مؤقتًا',
-                      onPressed: canManage
-                          ? () => _toggleRolledUnifiedTaskPause(task)
-                          : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 42,
-                        height: 44,
-                      ),
-                      icon: Icon(
-                        paused ? Icons.play_arrow : Icons.pause,
-                        size: 30,
-                        color: paused ? AppColors.green : AppColors.navy,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'عدد الإصدارات: $issueCount',
-                      onPressed: null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 42,
-                        height: 44,
-                      ),
-                      icon: Container(
-                        width: 36,
-                        height: 36,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: active ? Colors.green : AppColors.muted,
-                            width: 1.2,
-                          ),
+                if (canManage)
+                  PopupMenuButton<String>(
+                    tooltip: 'إدارة المهمة',
+                    icon: const Icon(Icons.more_vert, color: AppColors.navy),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'issue':
+                          _issueRolledUnifiedTaskNow(task);
+                        case 'customize':
+                          _customizeRolledUnifiedTask(task);
+                        case 'toggle':
+                          _toggleRolledUnifiedTaskPause(task);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      if (active)
+                        const PopupMenuItem(
+                          value: 'issue',
+                          child: Text('إعادة إصدار المهمة'),
                         ),
-                        child: Text(
-                          issueCount,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: active ? Colors.green : AppColors.muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            height: 1,
-                          ),
+                      if (active)
+                        const PopupMenuItem(
+                          value: 'customize',
+                          child: Text('تخصيص المهمة'),
                         ),
+                      PopupMenuItem(
+                        value: 'toggle',
+                        child: Text(paused ? 'استئناف المهمة' : 'إيقاف مؤقت'),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
           ],
@@ -3538,9 +3455,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final active = cycle['active'] == true;
     final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
     final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
-    final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
     final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
-    final last = '${cycle['last_issued_date'] ?? 'لم يصدر بعد'}';
     final count = '${cycle['issued_count'] ?? 0}';
     final orderedMissedTasks = [...relatedRolledTasks]
       ..sort((left, right) {
@@ -3554,11 +3469,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ? null
         : orderedMissedTasks.first;
     final missedTaskId = '${missedTask?['id'] ?? ''}';
-    final missedDate = _formatLedgerDate(
-      missedTask?['first_missed_due_at'] ?? missedTask?['due_at'],
-    );
-    final currentTaskDue = _formatLedgerDate(missedTask?['due_at']);
-    final lastRollover = _formatLedgerDate(missedTask?['last_rollover_at']);
     final rolloverCount = missedTask == null ? 0 : taskRolloverCount(missedTask);
     final pausedTask = '${missedTask?['status'] ?? ''}' == 'on_hold';
     final taskCanManage = _canEditOfficialTasks && missedTaskId.isNotEmpty;
@@ -3615,7 +3525,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       child: Text(
                         title,
                         textAlign: TextAlign.center,
-                        maxLines: 3,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
@@ -3658,67 +3568,23 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         Text(
-                          'الفرع: $branch',
+                          missedTask == null
+                              ? 'الإصدارات: $count · القادم: $next'
+                              : 'لم تُنفذ · مرات الترحيل: $rolloverCount',
                           textAlign: TextAlign.right,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10, height: 1.25),
+                          style: TextStyle(
+                            color: missedTask == null
+                                ? AppColors.muted
+                                : const Color(0xFFB3261E),
+                            fontSize: 10,
+                            fontWeight: missedTask == null
+                                ? FontWeight.normal
+                                : FontWeight.w700,
+                            height: 1.25,
+                          ),
                         ),
-                        Text(
-                          'آخر إصدار: $last · القادم: $next',
-                          textAlign: TextAlign.right,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10, height: 1.25),
-                        ),
-                        if (missedTask != null) ...[
-                          Text(
-                            'أُرسلت: ${_formatLedgerDate(missedTask['assigned_at'] ?? missedTask['created_at'])}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(fontSize: 10, height: 1.25),
-                          ),
-                          Text(
-                            'لم تُنفذ في موعد: $missedDate · الموعد الحالي: $currentTaskDue',
-                            textAlign: TextAlign.right,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFFB3261E),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                            ),
-                          ),
-                          Text(
-                            'مرات الترحيل: $rolloverCount · الحالة: ${_taskStatusDisplayLabel(missedTask)}${lastRollover == 'غير محدد' ? '' : ' · آخر ترحيل: $lastRollover'}',
-                            textAlign: TextAlign.right,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFFB3261E),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                            ),
-                          ),
-                          if (orderedMissedTasks.length > 1)
-                            Text(
-                              'سجلات عدم التنفيذ المرتبطة بالدورة: ${orderedMissedTasks.length}',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                          const Text(
-                            'اضغط البطاقة لعرض تفاصيل المهمة غير المنفذة',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontSize: 9,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -3726,140 +3592,65 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (taskCanManage && missedTask != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'إعادة إصدار المهمة نفسها',
-                              onPressed: pausedTask
-                                  ? null
-                                  : () => _issueRolledUnifiedTaskNow(missedTask),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 38,
-                                height: 40,
+                      if (_canEditOfficialTasks)
+                        PopupMenuButton<String>(
+                          tooltip: 'إدارة المهمة والدورة',
+                          icon: const Icon(
+                            Icons.more_vert,
+                            color: AppColors.navy,
+                          ),
+                          onSelected: (action) {
+                            switch (action) {
+                              case 'task_issue':
+                                _issueRolledUnifiedTaskNow(missedTask!);
+                              case 'task_customize':
+                                _customizeRolledUnifiedTask(missedTask!);
+                              case 'task_toggle':
+                                _toggleRolledUnifiedTaskPause(missedTask!);
+                              case 'cycle_issue':
+                                _issueApprovedCycleNow(cycle);
+                              case 'cycle_customize':
+                                _openApprovedCycleEditor(cycle);
+                              case 'cycle_toggle':
+                                _toggleApprovedCycle(cycle);
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            if (taskCanManage && !pausedTask)
+                              const PopupMenuItem(
+                                value: 'task_issue',
+                                child: Text('إعادة إصدار المهمة'),
                               ),
-                              icon: Icon(
-                                Icons.add_task,
-                                size: 25,
-                                color: pausedTask
-                                    ? AppColors.muted
-                                    : AppColors.navy,
+                            if (taskCanManage && !pausedTask)
+                              const PopupMenuItem(
+                                value: 'task_customize',
+                                child: Text('تخصيص المهمة'),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'تخصيص المهمة نفسها',
-                              onPressed: pausedTask
-                                  ? null
-                                  : () => _customizeRolledUnifiedTask(missedTask),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 38,
-                                height: 40,
+                            if (taskCanManage)
+                              PopupMenuItem(
+                                value: 'task_toggle',
+                                child: Text(
+                                  pausedTask ? 'استئناف المهمة' : 'إيقاف المهمة',
+                                ),
                               ),
-                              icon: Icon(
-                                Icons.edit_note,
-                                size: 25,
-                                color: pausedTask
-                                    ? AppColors.muted
-                                    : AppColors.navy,
+                            if (active)
+                              const PopupMenuItem(
+                                value: 'cycle_issue',
+                                child: Text('إصدار مهمة من الدورة'),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: pausedTask
-                                  ? 'استئناف المهمة'
-                                  : 'إيقاف المهمة مؤقتًا',
-                              onPressed: () =>
-                                  _toggleRolledUnifiedTaskPause(missedTask),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 38,
-                                height: 40,
+                            if (active)
+                              const PopupMenuItem(
+                                value: 'cycle_customize',
+                                child: Text('تخصيص الدورة'),
                               ),
-                              icon: Icon(
-                                pausedTask ? Icons.play_arrow : Icons.pause,
-                                size: 25,
-                                color: pausedTask
-                                    ? AppColors.green
-                                    : AppColors.navy,
+                            PopupMenuItem(
+                              value: 'cycle_toggle',
+                              child: Text(
+                                active ? 'إيقاف الدورة' : 'استئناف الدورة',
                               ),
                             ),
                           ],
                         ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: active ? 'إصدار مهمة الآن' : 'الدورة متوقفة',
-                            onPressed: active
-                                ? () => _issueApprovedCycleNow(cycle)
-                                : null,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 38,
-                              height: 40,
-                            ),
-                            icon: Icon(
-                              Icons.add_task,
-                              size: 25,
-                              color: active ? AppColors.navy : AppColors.muted,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'تخصيص الإصدار القادم',
-                            onPressed: active
-                                ? () => _openApprovedCycleEditor(cycle)
-                                : null,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 38,
-                              height: 40,
-                            ),
-                            icon: Icon(
-                              Icons.edit_note,
-                              size: 25,
-                              color: active ? AppColors.navy : AppColors.muted,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
-                            onPressed: () => _toggleApprovedCycle(cycle),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 38,
-                              height: 40,
-                            ),
-                            icon: Icon(
-                              active ? Icons.pause : Icons.play_arrow,
-                              size: 25,
-                              color: active ? AppColors.navy : AppColors.green,
-                            ),
-                          ),
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: active ? Colors.green : AppColors.muted,
-                                width: 1.2,
-                              ),
-                            ),
-                            child: Text(
-                              count,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: active ? Colors.green : AppColors.muted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                height: 1,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
                   ),
                 ],
