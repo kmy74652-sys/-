@@ -243,7 +243,7 @@ def main() -> None:
     current_filter = tasks_screen.split("List<Map<String, dynamic>> get _filteredTasks", 1)[1].split("void _resetFilters", 1)[0]
     require(current_filter, r"_employeeNameForTask\(task\)", "current task search includes employee name")
     require(tasks_screen, r"المعروض \$approvedShownCount من \$approvedDisplayCount دورة ومهمة معتمدة", "approved tab count distinguishes visible cycle and rolled-task cards from the full filtered total")
-    require(tasks_screen, r"int _approvedCyclesDisplayCount\(\)[\s\S]{0,3200}return cycleCount \+ rolledBuckets\.length", "approved tab count includes filtered cycles and grouped rolled tasks")
+    require(tasks_screen, r"int _approvedCyclesDisplayCount\(\)[\s\S]{0,2200}final cycles = _filteredApprovedCycles\(\);[\s\S]{0,300}final rolledBuckets = _unlinkedRolledTaskBuckets\(rolledTasks, cycles\);[\s\S]{0,180}return cycles\.length \+ rolledBuckets\.length", "approved tab count includes filtered cycles and unlinked rolled tasks only")
     require(tasks_screen, r"عدد التقارير المعتمدة: جارٍ الحساب", "report count does not temporarily show the number of tasks as the report total")
     require(tasks_screen, r"for \(final form in forms\) _employeeReportFormSection\(form\)", "employee card renders all approved reports together")
     require(tasks_screen, r"final filename = groups\.length == 1[\s\S]{0,450}Printing\.sharePdf[\s\S]{0,150}filename: filename", "employee can print and share the filtered report bundle")
@@ -333,7 +333,7 @@ def main() -> None:
     require(router, r"path: '/admin/unified-task-management',[\s\S]{0,180}redirect:[\s\S]{0,100}'/admin/tasks\?status=all'", "unified management route redirects to the same task page")
 
     require(tasks_screen, r"List<Map<String, dynamic>> _visibleTaskRows[\s\S]{0,400}!_isUnifiedGroupReportTask\(task\)", "unified report task records are excluded from task screen data")
-    require(tasks_screen, r"\.where\(\(row\) => !_isUnifiedGroupReportTask\(row\)\)[\s\S]{0,200}_approvedCycles = rows;", "approved task cycles exclude report records without deleting source cycles")
+    require(tasks_screen, r"final cycleRows = raw is List[\s\S]{0,300}where\(\(row\) => !_isUnifiedGroupReportTask\(row\)\)[\s\S]{0,250}final rows = _deduplicateApprovedCycles\(cycleRows\);[\s\S]{0,800}_approvedCycles = rows;", "approved task cycles exclude report records and deduplicate visible cycles")
     require(tasks_screen, r"if \(_isUnifiedGroupReportTask\(task\)\) return false", "cached unified report records are filtered from all task tabs")
     require(tasks_screen, r"if \(_isUnifiedGroupReportTask\(cycle\)\) return false", "unified report cycles are filtered from approved tasks")
     if re.search(r"['\"]التقرير الموحد['\"]|_unifiedReportCard|يغطي \$coveredTaskCount|_consolidatedReportByTask|consolidated_report_task_id", tasks_screen):
