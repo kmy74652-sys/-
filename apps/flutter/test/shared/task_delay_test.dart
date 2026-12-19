@@ -157,6 +157,28 @@ void main() {
     );
   });
 
+  test('reissued rolled tasks leave the approved reissue list', () {
+    for (final status in ['new', 'pending', 'received', 'in_progress']) {
+      expect(
+        taskIsOpenRolledUnifiedScheduleDispatch({
+          'title': 'الجدول الموحد - مهمة',
+          'rollover_count': 1,
+          'status': status,
+        }),
+        isFalse,
+        reason: 'A task in $status has already been reissued or started.',
+      );
+    }
+    expect(
+      taskIsOpenRolledUnifiedScheduleDispatch({
+        'title': 'الجدول الموحد - مهمة',
+        'rollover_count': 1,
+        'status': 'late',
+      }),
+      isTrue,
+    );
+  });
+
   test('a report waiting for review remains delayed but keeps its workflow label', () {
     final task = {
       'status': 'report_submitted',

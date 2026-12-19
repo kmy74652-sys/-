@@ -22,6 +22,9 @@ bool taskIsRolledUnifiedScheduleDispatch(Map<String, dynamic> task) =>
 bool taskIsOpenRolledUnifiedScheduleDispatch(Map<String, dynamic> task) {
   if (!taskIsRolledUnifiedScheduleDispatch(task)) return false;
   final status = (task['status'] ?? '').toString();
+  if (const {'new', 'pending', 'received', 'in_progress'}.contains(status)) {
+    return false;
+  }
   return !const {
     'completed',
     'completed_approved',
