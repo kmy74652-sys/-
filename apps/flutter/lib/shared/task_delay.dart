@@ -84,7 +84,9 @@ bool taskShouldDisplayAsLate(
   final currentTime = now ?? DateTime.now();
   final dueAt = _taskExecutionDeadline(task);
   if (status == 'late') {
-    return dueAt == null || dueAt.isBefore(currentTime);
+    return taskRolloverCount(task) > 0 ||
+        dueAt == null ||
+        dueAt.isBefore(currentTime);
   }
   if (taskRolloverCount(task) > 0) return false;
   if (!includeOverdueBeforeRollover) return false;

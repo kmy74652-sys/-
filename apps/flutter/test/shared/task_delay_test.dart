@@ -60,6 +60,24 @@ void main() {
     );
   });
 
+  test('keeps a rolled task late when its next due date was moved forward', () {
+    final task = {
+      'status': 'late',
+      'due_at': '2026-12-08T10:00:00Z',
+      'rollover_count': 1,
+    };
+
+    expect(taskShouldDisplayAsLate(task, now: now), isTrue);
+    expect(
+      taskShouldDisplayAsLate(
+        task,
+        now: now,
+        includeOverdueBeforeRollover: true,
+      ),
+      isTrue,
+    );
+  });
+
   test('rollover history does not override a reopened status', () {
     final task = {
       'id': 'same-task-id',
