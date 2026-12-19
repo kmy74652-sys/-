@@ -21,11 +21,10 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
   final _itemPackageController = TextEditingController();
   final _monthsController = TextEditingController(text: '1');
   final _defaultPackageController = TextEditingController(text: '1');
-  bool _quantityByPackage = false;
 
   CampaignCalculation get _calculation => calculateCampaign(
         netWithdrawals: _withdrawalsController.text,
-        quantityByPackage: _quantityByPackage,
+        quantityByPackage: true,
         itemPackage: _itemPackageController.text,
         periodMonths: _monthsController.text,
         defaultPackage: _defaultPackageController.text,
@@ -65,11 +64,8 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
     setState(() {
       _withdrawalsController.clear();
       _itemPackageController.clear();
-      _monthsController.text = '1';
       _defaultPackageController.text = '1';
-      _quantityByPackage = false;
     });
-    unawaited(_saveSetting(_monthsKey, '1'));
     unawaited(_saveSetting(_defaultPackageKey, '1'));
   }
 
@@ -143,43 +139,17 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Checkbox(
-                          value: _quantityByPackage,
-                          onChanged: (value) => setState(
-                            () => _quantityByPackage = value ?? false,
-                          ),
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        const Text(
-                          'الكمية بالعبوة',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 12),
+                  _field(
+                    label: 'عبوة الصنف',
+                    placeholder: 'اختياري',
+                    controller: _itemPackageController,
+                    invalid: calculation.invalidField == 'itemPackage',
+                    onChanged: (_) => setState(() {}),
+                    labelFontSize: 14,
+                    inputFontSize: 16,
+                    verticalContentPadding: 12,
                   ),
-                  if (_quantityByPackage) ...[
-                    const SizedBox(height: 8),
-                    _field(
-                      label: 'عبوة الصنف',
-                      placeholder: 'اختياري',
-                      controller: _itemPackageController,
-                      invalid: calculation.invalidField == 'itemPackage',
-                      onChanged: (_) => setState(() {}),
-                      labelFontSize: 14,
-                      inputFontSize: 16,
-                      verticalContentPadding: 12,
-                    ),
-                  ],
                   if (calculation.netInUnits != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -299,6 +269,7 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
     double labelFontSize = 16,
     double inputFontSize = 17,
     double verticalContentPadding = 13,
+    TextAlign labelTextAlign = TextAlign.right,
   }) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -307,7 +278,7 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
             padding: const EdgeInsets.only(bottom: 5),
             child: Text(
               label,
-              textAlign: TextAlign.right,
+              textAlign: labelTextAlign,
               style: const TextStyle(
                 color: Color(0xFF222222),
                 fontWeight: FontWeight.w700,
@@ -320,7 +291,7 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
             keyboardType:
                 const TextInputType.numberWithOptions(decimal: true, signed: true),
             textDirection: TextDirection.ltr,
-            textAlign: TextAlign.right,
+            textAlign: TextAlign.center,
             style: TextStyle(fontSize: inputFontSize, color: const Color(0xFF222222)),
             decoration: InputDecoration(
               hintText: placeholder,
