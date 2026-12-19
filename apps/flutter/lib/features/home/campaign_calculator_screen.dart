@@ -88,240 +88,204 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
     return ColoredBox(
       color: const Color(0xFFF5F6F8),
       child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE3E5E8)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x18000000),
-                      blurRadius: 7,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'حاسبة الحملة',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF222222),
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                      _field(
-                        label: 'صافي المسحوبات',
-                        controller: _withdrawalsController,
-                        invalid: calculation.invalidField == 'withdrawals',
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _quantityByPackage,
-                            onChanged: (value) => setState(
-                              () => _quantityByPackage = value ?? false,
-                            ),
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          const Text(
-                            'الكمية بالعبوة',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const Spacer(),
-                        ],
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: Text(
-                          'فعّلها إذا كان الرقم المُدخل بالعبوة وليس بالوحدة',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: Color(0xFF777777),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      if (_quantityByPackage) ...[
-                        const SizedBox(height: 8),
-                        _field(
-                          label: 'عبوة الصنف',
-                          placeholder: 'اختياري',
-                          controller: _itemPackageController,
-                          invalid: calculation.invalidField == 'itemPackage',
+                      Expanded(
+                        child: _field(
+                          label: 'صافي المسحوبات',
+                          controller: _withdrawalsController,
+                          invalid: calculation.invalidField == 'withdrawals',
                           onChanged: (_) => setState(() {}),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _field(
-                              label: 'أشهر الفترة',
-                              controller: _monthsController,
-                              invalid: calculation.invalidField == 'period',
-                              onChanged: (value) {
-                                setState(() {});
-                                unawaited(_saveSetting(_monthsKey, value));
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _field(
-                              label: 'عبوة افتراضية',
-                              controller: _defaultPackageController,
-                              invalid: calculation.invalidField ==
-                                  'defaultPackage',
-                              onChanged: (value) {
-                                setState(() {});
-                                unawaited(
-                                  _saveSetting(_defaultPackageKey, value),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'أشهر الفترة: المدة التي تغطيها المسحوبات. العبوة الافتراضية تُستخدم إن تُركت عبوة الصنف فارغة.',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          color: Color(0xFF666666),
-                          fontSize: 12,
-                          height: 1.4,
+                          labelFontSize: 13,
+                          inputFontSize: 16,
+                          verticalContentPadding: 12,
                         ),
                       ),
-                      if (calculation.netInUnits != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          '${calculation.netInUnits} (العبوة ${calculation.effectivePackage})',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Color(0xFF555555),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                      if (calculation.warning != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          calculation.warning!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Color(0xFFB06000),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _resultCard(
-                              label: 'حملة 10 أيام',
-                              value: calculation.tenDayCampaign,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _resultCard(
-                              label: 'حملة شهرية',
-                              value: calculation.monthlyCampaign,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: calculation.isError
-                              ? const Color(0xFFFDECEA)
-                              : const Color(0xFFF1F3F4),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Column(
-                          children: [
-                            if (calculation.statusTitle.isNotEmpty)
-                              Text(
-                                calculation.statusTitle,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: calculation.isError
-                                      ? const Color(0xFFB3261E)
-                                      : const Color(0xFF222222),
-                                  fontWeight: calculation.statusMessage.isEmpty
-                                      ? FontWeight.normal
-                                      : FontWeight.w700,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            if (calculation.statusMessage.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                calculation.statusMessage,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Color(0xFF333333),
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ],
-                          ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _field(
+                          label: 'أشهر الفترة',
+                          controller: _monthsController,
+                          invalid: calculation.invalidField == 'period',
+                          onChanged: (value) {
+                            setState(() {});
+                            unawaited(_saveSetting(_monthsKey, value));
+                          },
+                          labelFontSize: 13,
+                          inputFontSize: 16,
+                          verticalContentPadding: 12,
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        height: 48,
-                        child: FilledButton(
-                          onPressed: _reset,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFD93025),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                          ),
-                          child: const Text(
-                            'إعادة تعيين',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _field(
+                          label: 'عبوة افتراضية',
+                          controller: _defaultPackageController,
+                          invalid: calculation.invalidField == 'defaultPackage',
+                          onChanged: (value) {
+                            setState(() {});
+                            unawaited(_saveSetting(_defaultPackageKey, value));
+                          },
+                          labelFontSize: 13,
+                          inputFontSize: 16,
+                          verticalContentPadding: 12,
                         ),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 22),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: _quantityByPackage,
+                          onChanged: (value) => setState(
+                            () => _quantityByPackage = value ?? false,
+                          ),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        const Text(
+                          'الكمية بالعبوة',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_quantityByPackage) ...[
+                    const SizedBox(height: 8),
+                    _field(
+                      label: 'عبوة الصنف',
+                      placeholder: 'اختياري',
+                      controller: _itemPackageController,
+                      invalid: calculation.invalidField == 'itemPackage',
+                      onChanged: (_) => setState(() {}),
+                      labelFontSize: 14,
+                      inputFontSize: 16,
+                      verticalContentPadding: 12,
+                    ),
+                  ],
+                  if (calculation.netInUnits != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '${calculation.netInUnits} (العبوة ${calculation.effectivePackage})',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF555555),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                  if (calculation.warning != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      calculation.warning!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFB06000),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _resultCard(
+                          label: 'حملة 10 أيام',
+                          value: calculation.tenDayCampaign,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _resultCard(
+                          label: 'حملة شهرية',
+                          value: calculation.monthlyCampaign,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: calculation.isError
+                          ? const Color(0xFFFDECEA)
+                          : const Color(0xFFF1F3F4),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Column(
+                      children: [
+                        if (calculation.statusTitle.isNotEmpty)
+                          Text(
+                            calculation.statusTitle,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: calculation.isError
+                                  ? const Color(0xFFB3261E)
+                                  : const Color(0xFF222222),
+                              fontWeight: calculation.statusMessage.isEmpty
+                                  ? FontWeight.normal
+                                  : FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                        if (calculation.statusMessage.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            calculation.statusMessage,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFF333333),
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 48,
+                    child: Tooltip(
+                      message: 'إعادة تعيين الحاسبة',
+                      child: FilledButton(
+                        onPressed: _reset,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD93025),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                        ),
+                        child: const Icon(Icons.refresh_rounded, size: 28),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ),
       ),
     );
   }
@@ -332,6 +296,9 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
     required bool invalid,
     required ValueChanged<String> onChanged,
     String? placeholder,
+    double labelFontSize = 16,
+    double inputFontSize = 17,
+    double verticalContentPadding = 13,
   }) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -344,8 +311,7 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
               style: const TextStyle(
                 color: Color(0xFF222222),
                 fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+              ).copyWith(fontSize: labelFontSize),
             ),
           ),
           TextField(
@@ -355,14 +321,14 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
                 const TextInputType.numberWithOptions(decimal: true, signed: true),
             textDirection: TextDirection.ltr,
             textAlign: TextAlign.right,
-            style: const TextStyle(fontSize: 17, color: Color(0xFF222222)),
+            style: TextStyle(fontSize: inputFontSize, color: const Color(0xFF222222)),
             decoration: InputDecoration(
               hintText: placeholder,
               isDense: true,
               filled: invalid,
               fillColor: invalid ? const Color(0xFFFDECEA) : Colors.white,
               contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                  EdgeInsets.symmetric(horizontal: 12, vertical: verticalContentPadding),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(9),
                 borderSide: BorderSide(
