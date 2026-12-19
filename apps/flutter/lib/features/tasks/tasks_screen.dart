@@ -3496,7 +3496,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         ),
         ...visibleCycles.map((cycle) {
           final active = cycle['active'] == true;
-          final title = taskDisplayText(cycle['title'], fallback: 'مهمة');
+          final title = taskDisplayText(
+            cycle['next_issue_title'],
+            fallback: taskDisplayText(cycle['title'], fallback: 'مهمة'),
+          );
           final employee = '${cycle['employee_name'] ?? 'موظف'}'.trim();
           final branch = '${cycle['branch_name'] ?? 'كل الفروع'}'.trim();
           final next = '${cycle['next_issue_date'] ?? 'غير محدد'}';
