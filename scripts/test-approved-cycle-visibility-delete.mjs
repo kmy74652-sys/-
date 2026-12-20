@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const migration = readFileSync(
+const softDeleteMigration = readFileSync(
   new URL(
     '../supabase/migrations/20261220102008_hide_issued_approved_cycles_and_soft_delete.sql',
+    import.meta.url,
+  ),
+  'utf8',
+).toLowerCase();
+const visibilityMigration = readFileSync(
+  new URL(
+    '../supabase/migrations/20261220104323_hide_deduplicated_cycles_for_pending_issues.sql',
     import.meta.url,
   ),
   'utf8',
@@ -13,19 +20,27 @@ const screen = readFileSync(
   'utf8',
 );
 
-assert.match(migration, /add column if not exists deleted_at timestamptz/);
-assert.match(migration, /create or replace function public\.delete_approved_task_cycle/);
-assert.match(migration, /set active = false, deleted_at = now\(\), updated_at = now\(\)/);
-assert.match(migration, /where c\.deleted_at is null/);
-assert.match(migration, /and not exists \([\s\S]*approved_task_cycle_issues[\s\S]*issued_task\.status::text <> 'completed_approved'/);
-assert.match(migration, /where id = p_cycle_id and deleted_at is null/);
-assert.match(migration, /grant execute on function public\.delete_approved_task_cycle\(uuid\) to authenticated/);
+assert.match(softDeleteMigration, /add column if not exists deleted_at timestamptz/);
+assert.match(softDeleteMigration, /create or replace function public\.delete_approved_task_cycle/);
+assert.match(softDeleteMigration, /set active = false, deleted_at = now\(\), updated_at = now\(\)/);
+assert.match(softDeleteMigration, /where c\.deleted_at is null/);
+assert.match(softDeleteMigration, /where id = p_cycle_id and deleted_at is null/);
+assert.match(softDeleteMigration, /grant execute on function public\.delete_approved_task_cycle\(uuid\) to authenticated/);
 assert.doesNotMatch(
-  migration,
+  softDeleteMigration,
   /delete\s+from\s+public\.(tasks|approved_task_cycle_issues|approved_task_cycles)/,
   'do not physically delete task, cycle, or issue history',
 );
-assert.match(migration, /begin;[\s\S]*commit;/);
+assert.match(softDeleteMigration, /begin;[\s\S]*commit;/);
+
+assert.match(visibilityMigration, /create or replace function public\.list_approved_task_cycles/);
+assert.match(visibilityMigration, /pending_cycle\.organization_id = c\.organization_id/);
+assert.match(visibilityMigration, /pending_cycle\.employee_user_id = c\.employee_user_id/);
+assert.match(visibilityMigration, /pending_cycle\.branch_id is not distinct from c\.branch_id/);
+assert.match(visibilityMigration, /regexp_replace\(btrim\(pending_cycle\.title\)/);
+assert.match(visibilityMigration, /pending_task\.status::text <> 'completed_approved'/);
+assert.match(visibilityMigration, /grant execute on function public\.list_approved_task_cycles\(\) to authenticated/);
+assert.match(visibilityMigration, /begin;[\s\S]*commit;/);
 
 assert.match(screen, /'delete_approved_task_cycle'/);
 assert.match(screen, /ستبقى المهام التي صدرت سابقًا وسجلها محفوظة/);
