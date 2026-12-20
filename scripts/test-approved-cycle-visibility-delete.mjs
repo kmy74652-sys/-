@@ -47,6 +47,11 @@ assert.match(screen, /ستبقى المهام التي صدرت سابقًا و�
 assert.match(screen, /tooltip: 'حذف المهمة المعتمدة'/);
 assert.match(screen, /Icons\.delete_outline/);
 assert.match(screen, /ستختفي بطاقة الدورة حتى يتم اعتمادها/);
+assert.match(
+  screen,
+  /if \(mounted && loadCycles && view == 'approved_cycles'\) \{\s*await _loadApprovedCycles\(force: true\);/,
+  'refresh cycle list when returning to the approved-cycle tab',
+);
 assert.doesNotMatch(screen, /_toggleApprovedCycle|إيقاف الدورة|استئناف الدورة/);
 
 console.log('Approved cycle visibility and soft-delete contract: PASS');

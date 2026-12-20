@@ -945,7 +945,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final complete = await _ensureAllTaskPages();
     if (!complete) return;
     if (mounted && loadCycles && view == 'approved_cycles') {
-      await _loadApprovedCycles();
+      await _loadApprovedCycles(force: true);
     }
   }
 
