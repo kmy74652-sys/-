@@ -208,6 +208,28 @@ def main() -> None:
     require(admin_dashboard, r"rpc\([\s\S]{0,100}list_visible_tasks", "admin dashboard task counts use the canonical server task list")
     require(performance_screen, r"_loadVisibleTasks[\s\S]{0,500}rpc\([\s\S]{0,100}list_visible_tasks", "performance analytics use the canonical server task list")
     require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
+    official_table = tasks_screen.split("Widget _officialTableCard(", 1)[1].split(
+        "List<Widget> _taskLedgerSlivers", 1
+    )[0]
+    require(
+        official_table,
+        r"final hasOutputColumn = officialRows\.any\([\s\S]{0,180}output != '—'",
+        "current-task output column is enabled only when an output exists",
+    )
+    require(
+        official_table,
+        r"if \(hasOutputColumn\)\s+_officialCell\([\s\S]{0,80}'المخرج'",
+        "current-task output header follows the output-existence condition",
+    )
+    require(
+        official_table,
+        r"if \(hasOutputColumn\)\s+_officialTextCell\([\s\S]{0,80}section: 'المخرج'",
+        "current-task output cells follow the output-existence condition",
+    )
+    if "ساعات الدوام والاستثناء الأسبوعي" in official_table or "compactGrid(workFields)" in official_table:
+        raise AssertionError("current-task screen must omit the work-hours section and table")
+    if "return Card(" in official_table:
+        raise AssertionError("current-task list must not be wrapped in an outer Card")
     employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
     report_date_filter = tasks_screen.split("Widget _employeeReportDateFilter()", 1)[1].split("Future<void> _openTaskSearch", 1)[0]

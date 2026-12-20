@@ -4181,26 +4181,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       return line.isEmpty ? '—' : line.substring(label.length + 1).trim();
     }
 
-    final workHours = value('ساعات الدوام')
-        .split('·')
-        .map((item) => item.trim())
-        .toList();
-    String workHour(int index) =>
-        index < workHours.length ? workHours[index] : '—';
-    final legacyWorkHours =
-        workHours.length < 6 || !workHour(2).startsWith('الفترة الأولى:');
-    final firstPeriod = legacyWorkHours
-        ? '—'
-        : workHour(2).replaceFirst('الفترة الأولى:', '').trim();
-    final breakPeriod = legacyWorkHours
-        ? '—'
-        : workHour(3).replaceFirst('الاستراحة:', '').trim();
-    final secondPeriod = legacyWorkHours
-        ? '—'
-        : workHour(4).replaceFirst('الفترة الثانية:', '').trim();
-    final weeklyException = legacyWorkHours
-        ? workHour(2).replaceFirst('الاستثناء الأسبوعي:', '').trim()
-        : workHour(5).replaceFirst('الاستثناء الأسبوعي:', '').trim();
     Widget compactField(String label, String fieldValue) => Container(
       constraints: const BoxConstraints(minHeight: 52),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -4255,17 +4235,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       ('الفرع', value('الفرع')),
       ('تاريخ بدء التطبيق', value('تاريخ بدء التطبيق')),
       ('الهدف من الوظيفة', value('الهدف من الوظيفة')),
-    ];
-    final workFields = <(String, String)>[
-      ('نوع الدوام', workHour(0)),
-      ('الأيام', workHour(1)),
-      ('الاستثناء الأسبوعي', weeklyException),
-      if (firstPeriod != '—' && firstPeriod.isNotEmpty)
-        ('الفترة الأولى', firstPeriod),
-      if (breakPeriod != '—' && breakPeriod.isNotEmpty)
-        ('الاستراحة', breakPeriod),
-      if (secondPeriod != '—' && secondPeriod.isNotEmpty)
-        ('الفترة الثانية', secondPeriod),
     ];
     String officialCardStatusLabel(Map<String, dynamic> task) {
       final label = _taskStatusDisplayLabel(task);
@@ -4324,18 +4293,28 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         }
       }
     }
-    return Card(
-      color: const Color(0xFFF8FBFA),
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFD8E4E0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    final hasOutputColumn = officialRows.any((row) {
+      final output = '${row['output'] ?? ''}'.trim();
+      return output.isNotEmpty && output != '—';
+    });
+    final columnWidths = hasOutputColumn
+        ? const {
+            0: FlexColumnWidth(0.9),
+            1: FlexColumnWidth(1.3),
+            2: FlexColumnWidth(1.8),
+            3: FlexColumnWidth(1.1),
+          }
+        : const {
+            0: FlexColumnWidth(0.9),
+            1: FlexColumnWidth(2.5),
+            2: FlexColumnWidth(1.1),
+          };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             Row(
               textDirection: Directionality.of(context),
               children: [
@@ -4369,12 +4348,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               Table(
                 textDirection: Directionality.of(context),
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                columnWidths: const {
-                  0: FlexColumnWidth(0.9),
-                  1: FlexColumnWidth(1.3),
-                  2: FlexColumnWidth(1.8),
-                  3: FlexColumnWidth(1.1),
-                },
+                columnWidths: columnWidths,
                 border: TableBorder(
                   horizontalInside: BorderSide(
                     color: Color(0xFFD8E4E0),
@@ -4396,11 +4370,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         bold: true,
                         background: const Color(0xFFEAF1EF),
                       ),
-                      _officialCell(
-                        'المخرج',
-                        bold: true,
-                        background: const Color(0xFFEAF1EF),
-                      ),
+                      if (hasOutputColumn)
+                        _officialCell(
+                          'المخرج',
+                          bold: true,
+                          background: const Color(0xFFEAF1EF),
+                        ),
                       _officialCell(
                         'الحالة',
                         bold: true,
@@ -4421,12 +4396,13 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           text: row['title'] ?? '—',
                           row: row,
                         ),
-                        _officialTextCell(
-                          section: 'المخرج',
-                          time: row['time'] ?? '—',
-                          text: row['output'] ?? '—',
-                          row: row,
-                        ),
+                        if (hasOutputColumn)
+                          _officialTextCell(
+                            section: 'المخرج',
+                            time: row['time'] ?? '—',
+                            text: row['output'] ?? '—',
+                            row: row,
+                          ),
                         Container(
                           constraints: const BoxConstraints(minHeight: 48),
                           padding: const EdgeInsets.symmetric(
@@ -4460,8 +4436,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 ),
                 IconButton(
                   tooltip: _officialHeaderCollapsed
-                      ? 'إظهار بيانات الموظف وساعات الدوام'
-                      : 'إخفاء بيانات الموظف وساعات الدوام',
+                      ? 'إظهار بيانات الموظف'
+                      : 'إخفاء بيانات الموظف',
                   visualDensity: VisualDensity.compact,
                   onPressed: () => setState(
                     () => _officialHeaderCollapsed = !_officialHeaderCollapsed,
@@ -4478,20 +4454,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             if (!_officialHeaderCollapsed) ...[
               const SizedBox(height: 5),
               compactGrid(employeeFields),
-              const SizedBox(height: 8),
-              const Text(
-                'ساعات الدوام والاستثناء الأسبوعي',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 5),
-              compactGrid(workFields),
             ],
-          ],
-        ),
+        ],
       ),
     );
   }
