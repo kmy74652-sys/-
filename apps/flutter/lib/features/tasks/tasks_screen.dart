@@ -949,19 +949,49 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _toggleApprovedCycle(Map<String, dynamic> cycle) async {
+  Future<void> _deleteApprovedCycle(Map<String, dynamic> cycle) async {
     final id = '${cycle['id'] ?? ''}';
     if (id.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف المهمة المعتمدة؟'),
+        content: const Text(
+          'سيتم إيقاف إصدارها وإخفاؤها من هذه الشاشة. ستبقى المهام التي صدرت سابقًا وسجلها محفوظة.',
+          textAlign: TextAlign.right,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('حذف'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       await Supabase.instance.client.rpc(
-        'set_approved_task_cycle_active',
-        params: {'p_cycle_id': id, 'p_active': cycle['active'] != true},
+        'delete_approved_task_cycle',
+        params: {'p_cycle_id': id},
       );
       await _loadApprovedCycles(force: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم حذف المهمة المعتمدة وإيقاف إصداراتها'),
+          ),
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر تغيير حالة دورة المهمة: $error')),
+        SnackBar(content: Text('تعذر حذف المهمة المعتمدة: $error')),
       );
     }
   }
@@ -978,7 +1008,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('تم إصدار مهمة اليوم من الدورة المعتمدة'),
+            content: Text(
+              'تم إصدار المهمة، وستختفي بطاقة الدورة حتى يتم اعتمادها',
+            ),
           ),
         );
       }
@@ -3659,17 +3691,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                             ),
                           ),
                           IconButton(
-                            tooltip: active ? 'إيقاف الدورة' : 'استئناف الدورة',
-                            onPressed: () => _toggleApprovedCycle(cycle),
+                            tooltip: 'حذف المهمة المعتمدة',
+                            onPressed: () => _deleteApprovedCycle(cycle),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
                               width: 42,
                               height: 44,
                             ),
                             icon: Icon(
-                              active ? Icons.pause : Icons.play_arrow,
+                              Icons.delete_outline,
                               size: 30,
-                              color: active ? AppColors.navy : AppColors.green,
+                              color: Colors.red.shade700,
                             ),
                           ),
                           IconButton(
