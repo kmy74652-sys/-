@@ -15,6 +15,13 @@ const visibilityMigration = readFileSync(
   ),
   'utf8',
 ).toLowerCase();
+const issueNowMigration = readFileSync(
+  new URL(
+    '../supabase/migrations/20261220110129_issue_next_approved_cycle_date.sql',
+    import.meta.url,
+  ),
+  'utf8',
+).toLowerCase();
 const screen = readFileSync(
   new URL('../apps/flutter/lib/features/tasks/tasks_screen.dart', import.meta.url),
   'utf8',
@@ -41,6 +48,13 @@ assert.match(visibilityMigration, /regexp_replace\(btrim\(pending_cycle\.title\)
 assert.match(visibilityMigration, /pending_task\.status::text <> 'completed_approved'/);
 assert.match(visibilityMigration, /grant execute on function public\.list_approved_task_cycles\(\) to authenticated/);
 assert.match(visibilityMigration, /begin;[\s\S]*commit;/);
+
+assert.match(issueNowMigration, /create or replace function public\.issue_approved_task_cycle_now/);
+assert.match(issueNowMigration, /i\.issue_date = v_today[\s\S]*t\.status::text = 'completed_approved'/);
+assert.match(issueNowMigration, /v_issue_date := greatest\([\s\S]*v_next_issue_date[\s\S]*v_today \+ 1/);
+assert.match(issueNowMigration, /public\.issue_approved_task_cycle\(p_cycle_id, v_issue_date\)/);
+assert.match(issueNowMigration, /grant execute on function public\.issue_approved_task_cycle_now\(uuid\) to authenticated/);
+assert.match(issueNowMigration, /begin;[\s\S]*commit;/);
 
 assert.match(screen, /'delete_approved_task_cycle'/);
 assert.match(screen, /ستبقى المهام التي صدرت سابقًا وسجلها محفوظة/);
