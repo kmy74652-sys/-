@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const migrationPath = new URL(
-  '../supabase/migrations/20261220130000_prevent_issued_approved_cycle_recursion.sql',
+  '../supabase/migrations/20261220100138_prevent_issued_approved_cycle_recursion.sql',
   import.meta.url,
 );
 const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
