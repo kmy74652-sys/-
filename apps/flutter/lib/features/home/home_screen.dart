@@ -183,9 +183,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (item.key == 'taskManagement') return '/admin/tasks?status=all';
     if (item.key == 'tasks') return _manageTasks ? '/admin/tasks' : '/tasks';
     if (item.key == 'reports' && _manageTasks) {
-      return '/tasks?tab=ledger&status=submitted';
+      return '/reports?status=submitted';
     }
-    if (item.key == 'reports' && !_manageTasks) return '/reports/independent';
+    if (item.key == 'reports' && !_manageTasks) {
+      return '/reports/independent?tab=history';
+    }
     return item.route;
   }
 
@@ -401,13 +403,14 @@ class _HomeScreenState extends State<HomeScreen> {
     bool manages,
     bool executes,
   ) async {
+    final myReportCount = manages ? 0 : await _loadMyReportCount(client);
     if (!manages && !executes)
       return {
         'all': 0,
         'in_progress': 0,
         'submitted': 0,
         'late': 0,
-        'reports_pending': 0,
+        'reports_pending': myReportCount,
       };
     final user = client.auth.currentUser;
     if (user == null) throw Exception('انتهت الجلسة. سجّل الدخول مجددًا.');
@@ -493,8 +496,22 @@ class _HomeScreenState extends State<HomeScreen> {
       'in_progress': active,
       'submitted': submitted,
       'late': late,
-      'reports_pending': submitted,
+      'reports_pending': manages ? submitted : myReportCount,
     };
+  }
+
+  Future<int> _loadMyReportCount(SupabaseClient client) async {
+    try {
+      final raw = await client.rpc(
+        'mobile_list_my_report_history',
+        params: {'p_limit': 1, 'p_offset': 0},
+      );
+      if (raw is! Map) return 0;
+      final count = raw['report_count'] ?? raw['total_count'];
+      return count is num ? count.toInt() : int.tryParse('$count') ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   bool _isStandaloneReportTask(Map<String, dynamic> task) {
@@ -677,8 +694,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    final onTap = _canOpenTaskLedger
+    final onTap = _canOpenTaskLedger || isReport
         ? () {
+            if (isReport) {
+              final canReviewReports =
+                  _permissions.contains('reports.read_all') ||
+                  _permissions.contains('tasks.review') ||
+                  _permissions.contains('report_submissions.review') ||
+                  _permissions.contains('report_submissions.approve');
+              context.go(
+                canReviewReports
+                    ? '/reports?status=submitted'
+                    : '/reports/independent?tab=history',
+              );
+              return;
+            }
             if (item.key == 'all') {
               context.go('/tasks');
               return;
@@ -814,7 +844,6 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   bool _metricVisible(_Metric item) {
-    if (item.key == 'reports_pending' && !_canOpenTaskLedger) return false;
     return AppCustomizer.instance.isVisible(item.labelKey);
   }
 

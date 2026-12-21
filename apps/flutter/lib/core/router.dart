@@ -281,7 +281,9 @@ void initializeRouter() {
             path: '/reports/independent',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const IndependentReportsScreen(),
+              child: IndependentReportsScreen(
+                initialTab: state.uri.queryParameters['tab'] == 'history' ? 1 : 0,
+              ),
             ),
           ),
           GoRoute(

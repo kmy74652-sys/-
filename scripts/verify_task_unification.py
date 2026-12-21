@@ -236,6 +236,14 @@ def main() -> None:
     require(offline_banner, r"Color\(0xFF1D4ED8\)", "offline banner blue retry color")
     require(home_screen, r"if \(_isOffline\)[\s\S]{0,180}OfflineBanner\(onRetry: _load\)", "home displays the shared banner only while offline")
     require(tasks_screen, r"if \(_isOffline\)[\s\S]{0,200}OfflineBanner\(onRetry: \(\) => _load\(\)\)", "tasks displays the shared banner only while offline")
+    require(home_screen, r"item\.key == 'reports' && _manageTasks\)[\s\S]{0,100}'/reports\?status=submitted'", "home reports module opens report review instead of the task ledger")
+    require(home_screen, r"item\.key == 'reports' && !_manageTasks\)[\s\S]{0,100}'/reports/independent\?tab=history'", "employee home reports module opens the personal report history")
+    require(home_screen, r"mobile_list_my_report_history[\s\S]{0,180}report_count", "employee home report metric loads the report-history count")
+    require(home_screen, r"canReviewReports[\s\S]{0,200}'/reports\?status=submitted'[\s\S]{0,100}'/reports/independent\?tab=history'", "report metric routes reviewers and employees to the correct report screen")
+    require(home_screen, r"bool _metricVisible\(_Metric item\)[\s\S]{0,100}AppCustomizer\.instance\.isVisible", "employee report metric remains visible under the normal dashboard visibility setting")
+    require(router, r"path: '/reports/independent'[\s\S]{0,300}initialTab: state\.uri\.queryParameters\['tab'\] == 'history' \? 1 : 0", "employee report route can open directly on report history")
+    independent_reports = read("apps/flutter/lib/features/reports/independent_reports_screen.dart")
+    require(independent_reports, r"initialIndex: widget\.initialTab\.clamp\(0, 1\)", "employee report screen applies the requested initial tab")
     if "تعذر تحديث الرئيسية" in home_screen:
         raise AssertionError("home must not show the legacy offline error card")
     if "تُعرض آخر نسخة محفوظة من المهام" in tasks_screen:

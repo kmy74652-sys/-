@@ -22,7 +22,9 @@ import '../../shared/ui_labels.dart';
 import 'independent_signature_capture.dart';
 
 class IndependentReportsScreen extends StatefulWidget {
-  const IndependentReportsScreen({super.key});
+  const IndependentReportsScreen({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   State<IndependentReportsScreen> createState() =>
@@ -569,6 +571,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         ? const Center(child: CircularProgressIndicator())
         : DefaultTabController(
             length: 2,
+            initialIndex: widget.initialTab.clamp(0, 1).toInt(),
             child: Column(
               children: [
                 Material(
