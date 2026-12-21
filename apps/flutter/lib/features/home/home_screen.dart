@@ -147,10 +147,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'independentTasks':
         return _manageTasks || _permissions.contains('tasks.execute');
       case 'reports':
-        return _manageTasks
-            ? (_permissions.contains('reports.read_all') ||
-                  _permissions.contains('tasks.review'))
-            : _permissions.contains('tasks.execute');
+        return _manageTasks &&
+            (_permissions.contains('reports.read_all') ||
+                _permissions.contains('tasks.review'));
       case 'employees':
         return _employeeManager ||
             (_manageTasks && _permissions.contains('employees.read'));
