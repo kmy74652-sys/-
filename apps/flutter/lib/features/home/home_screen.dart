@@ -603,6 +603,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       ),
+        ),
         if (_isOffline)
           Positioned(
             left: 12,
