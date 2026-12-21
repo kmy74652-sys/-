@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/offline_queue.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/offline_banner.dart';
 import '../../shared/user_error_messages.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -19,13 +22,14 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
+  bool _isOffline = false;
   String? _name;
-  String? _error;
   Map<String, int>? _summary;
   Set<String> _permissions = {};
   Set<String> _roles = {};
   RealtimeChannel? _tasksRealtime;
   Timer? _summaryRefreshTimer;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   int _request = 0;
   static const _homeCachePrefix = '@nexora/home-cache/v1/';
 
@@ -189,7 +193,25 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _subscribeToTaskChanges();
+    _subscribeToConnectivity();
     _load();
+  }
+
+  void _subscribeToConnectivity() {
+    final connectivity = Connectivity();
+    connectivity.checkConnectivity().then(_handleConnectivityChange);
+    _connectivitySubscription = connectivity.onConnectivityChanged.listen(
+      _handleConnectivityChange,
+    );
+  }
+
+  void _handleConnectivityChange(List<ConnectivityResult> results) {
+    final offline = results.isEmpty ||
+        results.every((result) => result == ConnectivityResult.none);
+    if (!mounted) return;
+    final wasOffline = _isOffline;
+    if (offline && !_isOffline) setState(() => _isOffline = true);
+    if (wasOffline && !offline) _load();
   }
 
   void _subscribeToTaskChanges() {
@@ -228,7 +250,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted)
       setState(() {
         _loading = true;
-        _error = null;
     });
     try {
       final raw = await client.rpc('mobile_my_profile').timeout(
@@ -275,11 +296,33 @@ class _HomeScreenState extends State<HomeScreen> {
       if (ticket != _request || !mounted) return;
       setState(() {
         _summary = summary;
+        _isOffline = false;
       });
       if (uid != null) await _saveCache(uid);
-    } catch (e) {
-      if (ticket == _request && mounted)
-        setState(() => _error = _friendlyNetworkError(e));
+    } catch (error) {
+      final networkError = await Connectivity().checkConnectivity().then(
+        (results) => results.isEmpty ||
+            results.every((result) => result == ConnectivityResult.none),
+      ).catchError((_) => false);
+      if (ticket == _request && mounted) {
+        final recognizedNetworkError =
+            networkError || await OfflineQueue.isNetworkError(error);
+        setState(() {
+          if (recognizedNetworkError) _isOffline = true;
+        });
+        if (!recognizedNetworkError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                userErrorMessage(
+                  error,
+                  fallback: 'تعذر تحديث البيانات. حاول مرة أخرى.',
+                ),
+              ),
+            ),
+          );
+        }
+      }
     } finally {
       if (ticket == _request && mounted) setState(() => _loading = false);
     }
@@ -313,7 +356,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ? roles.map((value) => value.toString()).toSet()
             : <String>{};
         _loading = false;
-        _error = 'لا يوجد اتصال حاليًا. الأرقام المعروضة من آخر تحديث محفوظ.';
       });
     } catch (_) {
       // Cache failures must never prevent the online load.
@@ -338,22 +380,6 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       // Online data remains valid even if local storage is unavailable.
     }
-  }
-
-  String _friendlyNetworkError(Object error) {
-    final message = error.toString();
-    final networkError = message.contains('AuthRetryableFetchException') ||
-        message.contains('SocketFailed') ||
-        message.contains('Failed host lookup') ||
-        message.contains('SocketException') ||
-        message.contains('TimeoutException') ||
-        message.contains('statusCode: null');
-    if (networkError) {
-      return _summary == null
-          ? 'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم اضغط إعادة المحاولة.'
-          : 'تعذر تحديث البيانات بسبب ضعف الاتصال. الأرقام المعروضة من آخر تحديث محفوظ.';
-    }
-    return userErrorMessage(error, fallback: 'تعذر تحديث البيانات. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.');
   }
 
   String? _defaultBranch(Map<String, dynamic> profile) {
@@ -529,6 +555,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _request++;
     _summaryRefreshTimer?.cancel();
+    _connectivitySubscription?.cancel();
     final channel = _tasksRealtime;
     if (channel != null) Supabase.instance.client.removeChannel(channel);
     super.dispose();
@@ -542,37 +569,17 @@ class _HomeScreenState extends State<HomeScreen> {
     subtitle: _name == null || _name!.isEmpty
         ? 'بوابة العمل والتواصل الإداري'
         : 'مرحبًا ${_name!}',
-    child: Container(
-      color: Color(AppCustomizer.instance.backgroundColor),
-      child: RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Container(
+          color: Color(AppCustomizer.instance.backgroundColor),
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 22),
         children: [
-          if (_error != null)
-            SectionCard(
-              title: 'تعذر تحديث الرئيسية',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(_error!, textAlign: TextAlign.right),
-                  if (_summary != null)
-                    const Text(
-                      'الأرقام المعروضة من آخر تحديث ناجح.',
-                      textAlign: TextAlign.right,
-                    ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('إعادة المحاولة'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           if (_loading && _summary == null)
             const Padding(
               padding: EdgeInsets.all(36),
@@ -592,10 +599,17 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 10),
               _customCard(card),
             ],
-          ],
         ],
       ),
       ),
+        if (_isOffline)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: OfflineBanner(onRetry: _load),
+          ),
+      ],
     ),
     ),
   );

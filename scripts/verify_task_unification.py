@@ -45,6 +45,7 @@ def main() -> None:
     home_screen = read("apps/flutter/lib/features/home/home_screen.dart")
     performance_screen = read("apps/flutter/lib/features/admin/performance_analytics_screen.dart")
     tasks_screen = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    offline_banner = read("apps/flutter/lib/shared/offline_banner.dart")
     app_shell = read("apps/flutter/lib/shared/app_shell.dart")
     visible_task_migration = read(
         "supabase/migrations/20261207194700_exclude_consolidated_reports_from_visible_tasks.sql"
@@ -230,6 +231,17 @@ def main() -> None:
         raise AssertionError("current-task screen must omit the work-hours section and table")
     if "return Card(" in official_table:
         raise AssertionError("current-task list must not be wrapped in an outer Card")
+    require(offline_banner, r"'غير متصل'[\s\S]{0,800}'إعادة المحاولة'", "offline banner labels")
+    require(offline_banner, r"Color\(0xFF1F2937\)", "offline banner dark label color")
+    require(offline_banner, r"Color\(0xFF1D4ED8\)", "offline banner blue retry color")
+    require(home_screen, r"if \(_isOffline\)[\s\S]{0,180}OfflineBanner\(onRetry: _load\)", "home displays the shared banner only while offline")
+    require(tasks_screen, r"if \(_isOffline\)[\s\S]{0,200}OfflineBanner\(onRetry: \(\) => _load\(\)\)", "tasks displays the shared banner only while offline")
+    if "تعذر تحديث الرئيسية" in home_screen:
+        raise AssertionError("home must not show the legacy offline error card")
+    if "تُعرض آخر نسخة محفوظة من المهام" in tasks_screen:
+        raise AssertionError("tasks must not show the legacy cached-data banner")
+    require(home_screen, r"_summary = summary;[\s\S]{0,80}_isOffline = false", "home hides offline notice only after successful refresh")
+    require(tasks_screen, r"_error = null;[\s\S]{0,80}_isOffline = false", "tasks hides offline notice only after successful refresh")
     employee_reports = tasks_screen.split("List<Widget> _employeeReportSlivers(", 1)[1].split("List<TaskLedgerBucket>", 1)[0]
     require(employee_reports, r"isApprovedIndependentEmployeeReportTask", "employee report card excludes new, returned, and unapproved records")
     report_date_filter = tasks_screen.split("Widget _employeeReportDateFilter()", 1)[1].split("Future<void> _openTaskSearch", 1)[0]

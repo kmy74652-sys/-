@@ -18,6 +18,7 @@ import '../../shared/task_delay.dart';
 import 'task_ledger_grouping.dart';
 import 'task_report_display.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/offline_banner.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
@@ -123,6 +124,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   final Set<String> _expandedLedgerGroups = {};
   final Set<String> _expandedRolledUnifiedTaskGroups = {};
   bool _showingCachedTasks = false;
+  bool _isOffline = false;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
   final Map<String, String> _statusFilterByView = {
@@ -331,11 +333,23 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               },
             )
           ..subscribe();
-    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((
-      results,
-    ) {
-      if (results.any((r) => r != ConnectivityResult.none)) _flushQueue();
-    });
+    final connectivity = Connectivity();
+    connectivity.checkConnectivity().then(_handleConnectivityChange);
+    _connectivitySubscription = connectivity.onConnectivityChanged.listen(
+      _handleConnectivityChange,
+    );
+  }
+
+  void _handleConnectivityChange(List<ConnectivityResult> results) {
+    final offline = results.isEmpty ||
+        results.every((result) => result == ConnectivityResult.none);
+    if (!mounted) return;
+    final wasOffline = _isOffline;
+    if (offline && !_isOffline) setState(() => _isOffline = true);
+    if (!offline) {
+      if (wasOffline) unawaited(_load());
+      unawaited(_flushQueue());
+    }
   }
 
   @override
@@ -492,6 +506,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           _loading = false;
           _refreshing = false;
           _error = null;
+          _isOffline = false;
         });
       }
       final taskSetComplete = !_requiresCompleteTaskSet ||
@@ -507,9 +522,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         _pendingCount = await OfflineQueue.pendingCount();
         _failedCount = await OfflineQueue.failedCount();
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted || generation != _accountGeneration ||
           Supabase.instance.client.auth.currentUser?.id != uid) return;
+      if (await OfflineQueue.isNetworkError(error)) _isOffline = true;
       if (cachedPage != null) {
         _showingCachedTasks = true;
         _error = null;
@@ -1596,7 +1612,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) => AppShell(
     title: 'المهام',
     subtitle: null,
-    child: RefreshIndicator(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        RefreshIndicator(
       onRefresh: _load,
       child: !_identityLoaded || (_loading && _tasks.isEmpty && !_hasLoadedOnce)
           ? ListView(
@@ -1641,22 +1660,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   if (_refreshing) const LinearProgressIndicator(minHeight: 2),
                   if (_loadingTaskPage && _view != 'tasks')
                     const LinearProgressIndicator(minHeight: 2),
-                  if (_showingCachedTasks)
-                    Card(
-                      color: Colors.amber.shade50,
-                      child: const ListTile(
-                        dense: true,
-                        leading: Icon(Icons.cloud_off),
-                        title: Text(
-                          'تُعرض آخر نسخة محفوظة من المهام',
-                          textAlign: TextAlign.right,
-                        ),
-                        subtitle: Text(
-                          'ستتم المزامنة تلقائيًا عند عودة الاتصال.',
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                    ),
                   if (_taskPageError != null)
                     Card(
                       color: Colors.orange.shade50,
@@ -2243,6 +2246,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 ));
               },
             ),
+        ),
+        if (_isOffline)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: OfflineBanner(onRetry: () => _load()),
+          ),
+      ],
     ),
   );
 
