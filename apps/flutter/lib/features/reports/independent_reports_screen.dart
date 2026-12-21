@@ -181,14 +181,18 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               _raw(value);
         }
       }
-      unawaited(_loadHistory(reset: true));
     } catch (error) {
       _error = userErrorMessage(
         error,
         fallback: 'تعذر تحميل التقارير اليومية. تحقق من الاتصال والصلاحيات ثم حاول مرة أخرى.',
       );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        // Keep the sent-history feed independent from today's editable forms.
+        // A missing form or branch must not hide previously submitted reports.
+        unawaited(_loadHistory(reset: true));
+      }
     }
   }
 

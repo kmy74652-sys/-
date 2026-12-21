@@ -244,6 +244,9 @@ def main() -> None:
     require(router, r"path: '/reports/independent'[\s\S]{0,300}initialTab: state\.uri\.queryParameters\['tab'\] == 'history' \? 1 : 0", "employee report route can open directly on report history")
     independent_reports = read("apps/flutter/lib/features/reports/independent_reports_screen.dart")
     require(independent_reports, r"initialIndex: widget\.initialTab\.clamp\(0, 1\)", "employee report screen applies the requested initial tab")
+    employee_report_loader = independent_reports.split("Future<void> _load()", 1)[1].split("Future<void> _loadHistory", 1)[0]
+    require(employee_report_loader, r"finally\s*\{[\s\S]{0,500}unawaited\(_loadHistory\(reset: true\)\)", "employee report history loads even when today's report forms fail")
+    require(independent_reports, r"if \(row\['source'\] == 'task_group'\) return _taskReportGroupCard\(row\)", "employee history renders task reports as one grouped log card")
     if "تعذر تحديث الرئيسية" in home_screen:
         raise AssertionError("home must not show the legacy offline error card")
     if "تُعرض آخر نسخة محفوظة من المهام" in tasks_screen:
