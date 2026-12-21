@@ -247,6 +247,13 @@ def main() -> None:
     employee_report_loader = independent_reports.split("Future<void> _load()", 1)[1].split("Future<void> _loadHistory", 1)[0]
     require(employee_report_loader, r"finally\s*\{[\s\S]{0,500}unawaited\(_loadHistory\(reset: true\)\)", "employee report history loads even when today's report forms fail")
     require(independent_reports, r"if \(row\['source'\] == 'task_group'\) return _taskReportGroupCard\(row\)", "employee history renders task reports as one grouped log card")
+    evaluation_metrics = performance_screen.split("Widget _evaluationMetrics(", 1)[1].split("Widget _unifiedEvaluationTile(", 1)[0]
+    for icon in ("Icons.task_alt", "Icons.schedule_rounded", "Icons.replay_rounded", "Icons.description_outlined"):
+        require(evaluation_metrics, re.escape(icon), f"performance summary uses metric icon {icon}")
+    require(evaluation_metrics, r"label: 'المهام المكتملة من الإجمالي'", "task icon retains an accessible label")
+    require(evaluation_metrics, r"label: 'مهام متأخرة'", "late-task icon retains an accessible label")
+    require(evaluation_metrics, r"label: 'مرات الترحيل'", "rollover icon retains an accessible label")
+    require(evaluation_metrics, r"label: 'التقارير المعتمدة من الإجمالي'", "reports icon retains an accessible label")
     if "تعذر تحديث الرئيسية" in home_screen:
         raise AssertionError("home must not show the legacy offline error card")
     if "تُعرض آخر نسخة محفوظة من المهام" in tasks_screen:

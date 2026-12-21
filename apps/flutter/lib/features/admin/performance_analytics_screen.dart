@@ -1036,6 +1036,76 @@ class _PerformanceAnalyticsScreenState
         ),
       );
 
+  Widget _evaluationMetric({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) => Tooltip(
+    message: '$label: $value',
+    child: Semantics(
+      label: '$label: $value',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 3),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _evaluationMetrics(
+    _EvaluationSubject subject, {
+    required Color color,
+    bool includeRate = false,
+  }) => Wrap(
+    textDirection: TextDirection.rtl,
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 9,
+    runSpacing: 4,
+    children: [
+      if (includeRate)
+        Text(
+          '${subject.rate.toStringAsFixed(0)}%',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color),
+        ),
+      _evaluationMetric(
+        icon: Icons.task_alt,
+        label: 'المهام المكتملة من الإجمالي',
+        value: '${subject.doneTasks}/${subject.totalTasks}',
+        color: color,
+      ),
+      _evaluationMetric(
+        icon: Icons.schedule_rounded,
+        label: 'مهام متأخرة',
+        value: '${subject.delayedTasks}',
+        color: const Color(0xFFB3261E),
+      ),
+      _evaluationMetric(
+        icon: Icons.replay_rounded,
+        label: 'مرات الترحيل',
+        value: '${subject.rolloverCount}',
+        color: color,
+      ),
+      _evaluationMetric(
+        icon: Icons.description_outlined,
+        label: 'التقارير المعتمدة من الإجمالي',
+        value: '${subject.approvedReports}/${subject.totalReports}',
+        color: color,
+      ),
+    ],
+  );
+
   Widget _unifiedEvaluationTile({
     required _EvaluationSubject? subject,
     required String emptyMessage,
@@ -1081,29 +1151,18 @@ class _PerformanceAnalyticsScreenState
                         color: AppColors.navy,
                       ),
                     ),
-                    Text.rich(
-                      subject == null
-                          ? TextSpan(text: emptyMessage)
-                          : TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${subject.rate.toStringAsFixed(0)}% · مهام ${subject.doneTasks}/${subject.totalTasks} · ',
-                                ),
-                                TextSpan(
-                                  text: 'مهام متأخرة ${subject.delayedTasks}',
-                                  style: const TextStyle(
-                                    color: Color(0xFFB3261E),
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ' · مرات الترحيل ${subject.rolloverCount} · تقارير ${subject.approvedReports}/${subject.totalReports}',
-                                ),
-                              ],
-                            ),
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 12, color: color),
-                    ),
+                    if (subject == null)
+                      Text(
+                        emptyMessage,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 12, color: color),
+                      )
+                    else
+                      _evaluationMetrics(
+                        subject,
+                        color: color,
+                        includeRate: true,
+                      ),
                   ],
                 ),
               ),
@@ -1156,30 +1215,7 @@ class _PerformanceAnalyticsScreenState
                           textAlign: TextAlign.right,
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: 'مهام ${subject.doneTasks}/${subject.totalTasks} · ',
-                              ),
-                              TextSpan(
-                                text: 'مهام متأخرة ${subject.delayedTasks}',
-                                style: const TextStyle(
-                                  color: Color(0xFFB3261E),
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              TextSpan(
-                                text: ' · مرات الترحيل ${subject.rolloverCount} · تقارير ${subject.approvedReports}/${subject.totalReports}',
-                              ),
-                            ],
-                          ),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.muted,
-                          ),
-                        ),
+                        _evaluationMetrics(subject, color: AppColors.muted),
                         const SizedBox(height: 7),
                         LinearProgressIndicator(
                           value: (subject.rate / 100).clamp(0.0, 1.0),
