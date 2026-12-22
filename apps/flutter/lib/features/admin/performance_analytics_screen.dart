@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:alshaeri_mobile/shared/task_display_text.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/report_pdf_theme.dart';
 import '../../shared/task_delay.dart';
 import '../../shared/task_missed_dates.dart';
 import '../../shared/ui_labels.dart';
@@ -1659,6 +1664,7 @@ class _Task {
 class _TaskSummary {
   const _TaskSummary({
     required this.title,
+    required this.tasks,
     required this.missedCount,
     required this.sentDates,
     required this.missedDates,
@@ -1673,6 +1679,7 @@ class _TaskSummary {
   });
 
   final String title;
+  final List<_Task> tasks;
   final int missedCount, rolloverCount;
   final List<String> sentDates, missedDates, completedDates, approvedDates;
   final bool isApproved, isDelayed, isNotExecuted, isWaitingReview, isCompleted;
@@ -1797,11 +1804,14 @@ class _EmployeeTaskStatusScreenState
   bool _initialZoomSet = false;
   bool _isZoomed = false;
   Size? _zoomViewportSize;
+  AppShellRouteController? _shellController;
 
   _Employee get employee => widget.employee;
 
   @override
   void dispose() {
+    _shellController?.updateTitle(null);
+    _shellController?.updateTitleBarActions(null);
     _zoomController.dispose();
     super.dispose();
   }
@@ -1873,8 +1883,9 @@ class _EmployeeTaskStatusScreenState
       );
       summaries.add(
         _TaskSummary(
-          title: tasks.first.title,
-          missedCount: missedDates.length,
+            title: tasks.first.title,
+            tasks: List<_Task>.unmodifiable(tasks),
+            missedCount: missedDates.length,
           sentDates: sentDates,
           missedDates: missedDates,
           completedDates: completedDates,
@@ -1893,35 +1904,218 @@ class _EmployeeTaskStatusScreenState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = AppShellRouteScope.controllerOf(context);
+    if (identical(controller, _shellController)) return;
+    _shellController?.updateTitle(null);
+    _shellController?.updateTitleBarActions(null);
+    _shellController = controller;
+    controller?.updateTitle('كشف تحليلات أداء الموظف');
+    controller?.updateTitleBarActions(_toolbarActions());
+  }
+
+  Widget _toolbarActions() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      OutlinedButton.icon(
+        onPressed: _sharePdf,
+        icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+        label: const Text('تصدير PDF'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.navy,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          visualDensity: VisualDensity.compact,
+          shape: const StadiumBorder(),
+        ),
+      ),
+      const SizedBox(width: 5),
+      OutlinedButton.icon(
+        onPressed: _printPdf,
+        icon: const Icon(Icons.print_outlined, size: 18),
+        label: const Text('طباعة'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.navy,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          visualDensity: VisualDensity.compact,
+          shape: const StadiumBorder(),
+        ),
+      ),
+    ],
+  );
+
+  Future<Uint8List> _buildPdfBytes() async {
+    final reportTheme = await ReportPdfTheme.load();
+    final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+    final summaries = _summaries();
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.fromLTRB(24, 22, 24, 28),
+        build: (pdfContext) => [
+          reportTheme.header(
+            'كشف تحليلات أداء الموظف',
+            employee: employee.name,
+            branch: employee.branchName,
+            period: _periodLabel(summaries),
+          ),
+          pw.SizedBox(height: 10),
+          for (final summary in summaries) ...[
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(7),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromInt(
+                  summary.isNotExecuted ? 0xFFFFF3F0 : 0xFFEAF2FA,
+                ),
+                border: pw.Border.all(color: ReportPdfTheme.officialBorder),
+              ),
+              child: pw.Text(
+                '${_pdfText(summary.title)}  •  ${summary.tasks.length} سجل  •  ${summary.isNotExecuted ? 'لم تُنفذ ${summary.missedCount}' : summary.isApproved ? 'معتمدة' : 'قيد التنفيذ'}',
+                textDirection: pw.TextDirection.rtl,
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Table(
+                border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .5),
+                children: [
+                  _pdfRow(const ['التاريخ', 'الإرسال', 'عدم التنفيذ', 'التنفيذ', 'الاعتماد', 'الترحيل', 'الحالة'], isHeader: true),
+                  for (final task in _orderedTasks(summary))
+                    _pdfRow([
+                      _formatDate(task.sentAt),
+                      _formatShortDate(task.sentAt),
+                      task.missedDates.isEmpty ? '0' : '${task.missedDates.length}',
+                      task.isDone ? _formatShortDate(task.completedAt) : '--',
+                      _isTaskApproved(task) ? _formatShortDate(task.reportReviewedAt.isNotEmpty ? task.reportReviewedAt : task.completedAt) : '--',
+                      '${task.rolloverCount}',
+                      _taskStatus(task),
+                    ]),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 9),
+          ],
+        ],
+        footer: (context) => reportTheme.footer(context),
+      ),
+    );
+    return document.save();
+  }
+
+  pw.TableRow _pdfRow(List<String> values, {bool isHeader = false}) => pw.TableRow(
+    decoration: isHeader ? pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue) : null,
+    children: [
+      for (final value in values)
+        pw.Padding(
+          padding: const pw.EdgeInsets.all(4),
+          child: pw.Text(
+            _pdfText(value),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+              fontSize: ReportPdfTheme.pdfTableSmallFontSize,
+              fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        ),
+    ],
+  );
+
+  String _pdfText(String value) => reportPdfSafeText(value);
+
+  Future<void> _sharePdf() async {
+    try {
+      final bytes = await _buildPdfBytes();
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'employee-performance-${employee.id}.pdf',
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userErrorMessage(error, fallback: 'تعذر تجهيز ملف PDF.'))),
+        );
+      }
+    }
+  }
+
+  Future<void> _printPdf() async {
+    try {
+      final bytes = await _buildPdfBytes();
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userErrorMessage(error, fallback: 'تعذرت الطباعة.'))),
+        );
+      }
+    }
+  }
+
+  List<_Task> _orderedTasks(_TaskSummary summary) => summary.tasks.toList()
+    ..sort((a, b) => _dateValue(b.sentAt).compareTo(_dateValue(a.sentAt)));
+
+  DateTime _dateValue(String raw) => DateTime.tryParse(raw)?.toLocal() ?? DateTime(1970);
+
+  bool _isTaskApproved(_Task task) =>
+      task.status == 'completed_approved' ||
+      task.status == 'approved' ||
+      task.reportStatus == 'approved';
+
+  bool _isTaskSubmitted(_Task task) =>
+      task.status == 'report_submitted' ||
+      task.status == 'submitted' ||
+      task.reportStatus == 'submitted';
+
+  String _taskStatus(_Task task) {
+    if (_isTaskApproved(task)) return 'معتمدة';
+    if (task.missedDates.isNotEmpty || (task.isDelayed && !task.isDone)) return 'لم تُنفذ';
+    if (task.isDelayed) return 'متأخرة';
+    if (_isTaskSubmitted(task)) return 'للمراجعة';
+    if (task.isDone) return 'منجزة';
+    return 'قيد التنفيذ';
+  }
+
+  String _periodLabel(List<_TaskSummary> summaries) {
+    final dates = summaries.expand((summary) => summary.tasks).map((task) => _dateValue(task.sentAt)).toList();
+    final date = dates.isEmpty ? DateTime.now() : dates.reduce((a, b) => a.isAfter(b) ? a : b);
+    const months = [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    ];
+    return '${months[date.month - 1]} ${date.year}';
+  }
+
+  @override
+  void dispose() {
+    _shellController?.updateTitle(null);
+    _shellController?.updateTitleBarActions(null);
+    _zoomController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final summaries = _summaries();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFEFF3F5),
+        backgroundColor: const Color(0xFFF6F8FA),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final pageWidth = _a4Width + 24;
               final pageHeight = _a4Height + 24;
-              final fitScale = (constraints.maxWidth / pageWidth)
-                  .clamp(.2, 1.0)
-                  .toDouble();
+              final fitScale = (constraints.maxWidth / pageWidth).clamp(.2, 1.0).toDouble();
               final viewport = Size(constraints.maxWidth, constraints.maxHeight);
-              final left = ((constraints.maxWidth - pageWidth * fitScale) / 2)
-                  .clamp(0.0, double.infinity)
-                  .toDouble();
-              final top = ((constraints.maxHeight - pageHeight * fitScale) / 2)
-                  .clamp(0.0, double.infinity)
-                  .toDouble();
-              Matrix4 fittedTransform() => Matrix4.identity()
-                ..translate(left, top)
-                ..scale(fitScale);
+              final left = ((constraints.maxWidth - pageWidth * fitScale) / 2).clamp(0.0, double.infinity).toDouble();
+              final top = ((constraints.maxHeight - pageHeight * fitScale) / 2).clamp(0.0, double.infinity).toDouble();
+              Matrix4 fittedTransform() => Matrix4.identity()..translate(left, top)..scale(fitScale);
               void resetZoom() {
                 _zoomController.value = fittedTransform();
-                if (_isZoomed && mounted) {
-                  setState(() => _isZoomed = false);
-                }
+                if (_isZoomed && mounted) setState(() => _isZoomed = false);
               }
               if (!_initialZoomSet || _zoomViewportSize != viewport) {
                 _initialZoomSet = true;
@@ -1935,73 +2129,62 @@ class _EmployeeTaskStatusScreenState
                 onDoubleTap: resetZoom,
                 child: InteractiveViewer(
                   transformationController: _zoomController,
-                constrained: false,
-                alignment: Alignment.topLeft,
-                clipBehavior: Clip.hardEdge,
-                minScale: fitScale,
-                maxScale: 2.5,
-                panEnabled: _isZoomed,
-                boundaryMargin: EdgeInsets.zero,
-                onInteractionUpdate: (_) {
-                  final zoomed =
-                      _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
-                  if (zoomed != _isZoomed && mounted) {
-                    setState(() => _isZoomed = zoomed);
-                  }
-                },
-                onInteractionEnd: (_) {
-                  if (_zoomController.value.getMaxScaleOnAxis() <=
-                      fitScale + .02) {
-                    resetZoom();
-                  }
-                },
-                child: Container(
-                        width: _a4Width,
-                        constraints: const BoxConstraints(minHeight: _a4Height),
-                        margin: const EdgeInsets.all(12),
-                        padding: const EdgeInsets.fromLTRB(38, 36, 38, 42),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: const Color(0xFFD6DDE1)),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x18000000),
-                              blurRadius: 12,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                  constrained: false,
+                  alignment: Alignment.topLeft,
+                  clipBehavior: Clip.hardEdge,
+                  minScale: fitScale,
+                  maxScale: 2.5,
+                  panEnabled: _isZoomed,
+                  boundaryMargin: EdgeInsets.zero,
+                  onInteractionUpdate: (_) {
+                    final zoomed = _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
+                    if (zoomed != _isZoomed && mounted) setState(() => _isZoomed = zoomed);
+                  },
+                  onInteractionEnd: (_) {
+                    if (_zoomController.value.getMaxScaleOnAxis() <= fitScale + .02) resetZoom();
+                  },
+                  child: Container(
+                    width: _a4Width,
+                    constraints: const BoxConstraints(minHeight: _a4Height),
+                    margin: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(30, 24, 30, 30),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFD6DDE1)),
+                      boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 4))],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _employeeSummary(summaries),
+                        const SizedBox(height: 18),
+                        Row(
                           children: [
-                            Text(
-                              employee.name,
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                color: AppColors.navy,
-                                fontSize: 25,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            Text(
-                              '${employee.roleName} · ${employee.branchName}',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const Divider(height: 30, thickness: 1.2),
-                            if (summaries.isEmpty)
-                              const Text(
-                                'لا توجد مهام ضمن الفلاتر المحددة.',
+                            const Icon(Icons.assignment_outlined, color: AppColors.navy, size: 22),
+                            const SizedBox(width: 7),
+                            const Expanded(
+                              child: Text(
+                                'كشف السجلات التفصيلي (مجمّع حسب المهمة)',
                                 textAlign: TextAlign.right,
-                              )
-                            else
-                              for (final summary in summaries) _taskCard(summary),
+                                style: TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w900),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(_periodLabel(summaries), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
                           ],
                         ),
-                ),
+                        const SizedBox(height: 10),
+                        if (summaries.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.center),
+                          )
+                        else
+                          for (final summary in summaries) _taskCard(summary),
+                      ],
+                    ),
+                  ),
                 ),
               );
             },
@@ -2011,196 +2194,202 @@ class _EmployeeTaskStatusScreenState
     );
   }
 
-  Widget _taskCard(_TaskSummary summary) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              summary.title,
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                if (summary.isApproved) _statusChip('معتمدة', AppColors.green),
-                if (summary.isDelayed)
-                  _statusChip('متأخرة', const Color(0xFFB3261E)),
-                if (summary.isNotExecuted)
-                  _statusChip('لم تُنفّذ', const Color(0xFFB3261E)),
-                if (summary.isWaitingReview)
-                  _statusChip('للمراجعة', const Color(0xFF946200)),
-                if (summary.isCompleted && !summary.isApproved)
-                  _statusChip('منجزة', AppColors.green),
-                if (!summary.isApproved &&
-                    !summary.isDelayed &&
-                    !summary.isNotExecuted &&
-                    !summary.isWaitingReview &&
-                    !summary.isCompleted)
-                  _statusChip('قيد التنفيذ', AppColors.navy),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _timelineHeader(),
-            _summaryDateRow('الإرسال', summary.sentDates),
-            _summaryDateRow(
-              'عدم التنفيذ (${summary.missedCount})',
-              summary.missedDates,
-            ),
-            if (summary.completedDates.isNotEmpty)
-              _summaryDateRow('التنفيذ', summary.completedDates),
-            if (summary.approvedDates.isNotEmpty)
-              _summaryDateRow('الاعتماد', summary.approvedDates),
-            _summaryTextRow('مرات الترحيل', '${summary.rolloverCount}'),
-          ],
-        ),
+  Widget _employeeSummary(List<_TaskSummary> summaries) {
+    final tasks = summaries.expand((summary) => summary.tasks).toList();
+    final approved = tasks.where(_isTaskApproved).length;
+    final missed = summaries.fold<int>(0, (sum, summary) => sum + summary.missedCount);
+    final rollovers = tasks.fold<int>(0, (sum, task) => sum + task.rolloverCount);
+    final initials = employee.name.trim().isEmpty ? 'م' : employee.name.trim().characters.first;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFD8E0E7)),
+        boxShadow: const [BoxShadow(color: Color(0x100B3458), blurRadius: 12, offset: Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 31,
+                backgroundColor: const Color(0xFFF0F3F7),
+                foregroundColor: AppColors.navy,
+                child: Text(initials, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(employee.name, textAlign: TextAlign.right, style: const TextStyle(color: AppColors.navy, fontSize: 23, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 3),
+                    Text('${employee.roleName} - ${employee.branchName}  •  ${_periodLabel(summaries)}', textAlign: TextAlign.right, style: const TextStyle(color: AppColors.muted, fontSize: 15)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.start,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _summaryChip('السجلات: ${tasks.length}', const Color(0xFFF0F3F7), AppColors.navy, Icons.assignment_outlined),
+              _summaryChip('معتمدة: $approved', const Color(0xFFE0F4EB), const Color(0xFF12805C), Icons.check_circle),
+              _summaryChip('لم تُنفذ: $missed', const Color(0xFFFFE5E5), const Color(0xFFC43C4C), Icons.warning_rounded),
+              _summaryChip('ترحيل: $rollovers', const Color(0xFFFFF1D6), const Color(0xFF9A6A16), Icons.sync),
+            ],
+          ),
+        ],
       ),
     );
   }
 
+  Widget _summaryChip(String text, Color background, Color foreground, IconData icon) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(7)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(icon, color: foreground, size: 17), const SizedBox(width: 5), Text(text, style: TextStyle(color: foreground, fontWeight: FontWeight.w800, fontSize: 14))],
+    ),
+  );
+
+  Widget _taskCard(_TaskSummary summary) {
+    final tasks = _orderedTasks(summary);
+    final color = summary.isNotExecuted ? const Color(0xFFDA7A77) : summary.isApproved ? const Color(0xFF90B9D6) : const Color(0xFFD6DDE5);
+    final headerColor = summary.isNotExecuted ? const Color(0xFFFFF4E8) : summary.isApproved ? const Color(0xFFEEF6FD) : const Color(0xFFF4F6F8);
+    final approvedCount = summary.tasks.where(_isTaskApproved).length;
+    final doneCount = summary.tasks.where((task) => task.isDone).length;
+    final completion = summary.tasks.isEmpty ? 0 : (doneCount * 100 / summary.tasks.length).round();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: color, width: 1.2), boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6, offset: Offset(0, 2))]),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: headerColor,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.assignment_outlined, color: summary.isNotExecuted ? const Color(0xFF9A6A16) : AppColors.navy),
+                const SizedBox(width: 7),
+                Expanded(child: Text('المهمة: ${summary.title}', maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: TextStyle(color: summary.isNotExecuted ? const Color(0xFF9A6A16) : AppColors.navy, fontSize: 17, fontWeight: FontWeight.w900))),
+                const SizedBox(width: 8),
+                _statusChip('${tasks.length} سجل • ${_groupLabel(summary)}', _groupColor(summary)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('كشف تفصيلي', textAlign: TextAlign.right, style: TextStyle(color: AppColors.navy, fontSize: 16, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 8),
+                _recordsTable(tasks),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: summary.isNotExecuted ? const Color(0xFFFFF3F2) : const Color(0xFFF4F7FA), border: const Border(top: BorderSide(color: Color(0xFFE2E7EB)))),
+            child: Text(
+              'إجمالي: ${summary.isNotExecuted ? 'غير منفذة ${summary.missedCount}' : 'سجلات ${summary.tasks.length}'}  •  نسبة الإنجاز: $completion%  •  ترحيل: ${summary.rolloverCount}  •  معتمدة: $approvedCount',
+              textAlign: TextAlign.right,
+              style: TextStyle(color: summary.isNotExecuted ? const Color(0xFF9E4247) : AppColors.muted, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _groupLabel(_TaskSummary summary) {
+    if (summary.isNotExecuted) return 'لم تُنفذ ${summary.missedCount}';
+    if (summary.isApproved) return 'معتمدة';
+    if (summary.isWaitingReview) return 'بانتظار المراجعة';
+    if (summary.isDelayed) return 'متأخرة';
+    return 'قيد التنفيذ';
+  }
+
+  Color _groupColor(_TaskSummary summary) {
+    if (summary.isNotExecuted) return const Color(0xFFC74650);
+    if (summary.isApproved) return const Color(0xFF16845F);
+    if (summary.isWaitingReview || summary.isDelayed) return const Color(0xFF9A6A16);
+    return AppColors.navy;
+  }
+
+  Widget _recordsTable(List<_Task> tasks) {
+    final headers = const ['التاريخ', 'الإرسال', 'عدم التنفيذ', 'التنفيذ', 'الاعتماد', 'الترحيل', 'الحالة'];
+    final widths = const <int, TableColumnWidth>{
+      0: FlexColumnWidth(1.35), 1: FlexColumnWidth(.9), 2: FlexColumnWidth(1.05),
+      3: FlexColumnWidth(.9), 4: FlexColumnWidth(.9), 5: FlexColumnWidth(.8),
+      6: FlexColumnWidth(1.0),
+    };
+    return Table(
+      columnWidths: widths,
+      border: const TableBorder(horizontalInside: BorderSide(color: Color(0xFFE1E5E9))),
+      children: [
+        TableRow(
+          decoration: const BoxDecoration(color: Color(0xFFF0F2F5)),
+          children: [for (final header in headers) _tableCell(header, header: true)],
+        ),
+        for (final task in tasks)
+          TableRow(
+            children: [
+              _tableCell(_formatDate(task.sentAt)),
+              _tableCell(_formatShortDate(task.sentAt)),
+              _tableCell(task.missedDates.isEmpty ? '0' : '${task.missedDates.length}', color: task.missedDates.isEmpty ? null : const Color(0xFFC74650), icon: task.missedDates.isEmpty ? null : Icons.warning_rounded),
+              _tableCell(task.isDone ? _formatShortDate(task.completedAt) : '--'),
+              _tableCell(_isTaskApproved(task) ? _formatShortDate(task.reportReviewedAt.isNotEmpty ? task.reportReviewedAt : task.completedAt) : '--'),
+              _tableCell(task.rolloverCount == 0 ? '0' : '${task.rolloverCount}', color: task.rolloverCount == 0 ? null : const Color(0xFF9A6A16), icon: task.rolloverCount == 0 ? null : Icons.sync),
+              _tableCell(_taskStatus(task), statusColor: _statusColor(task)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _tableCell(String value, {bool header = false, Color? color, Color? statusColor, IconData? icon}) => Container(
+    alignment: Alignment.center,
+    constraints: const BoxConstraints(minHeight: 38),
+    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+    child: statusColor != null
+        ? Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), decoration: BoxDecoration(color: statusColor.withValues(alpha: .12), borderRadius: BorderRadius.circular(6)), child: Text(value, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w800)))
+        : icon != null
+        ? Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(value, textAlign: TextAlign.center, style: TextStyle(color: color ?? AppColors.navy, fontSize: 12, fontWeight: FontWeight.w700))), const SizedBox(width: 2), Icon(icon, size: 13, color: color)])
+        : Text(value, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: RegExp(r'^\d').hasMatch(value) ? TextDirection.ltr : null, style: TextStyle(color: color ?? (header ? AppColors.navy : const Color(0xFF202B36)), fontSize: header ? 12 : 11.5, fontWeight: header ? FontWeight.w800 : FontWeight.w500)),
+  );
+
+  Color _statusColor(_Task task) {
+    if (_isTaskApproved(task)) return const Color(0xFF16845F);
+    if (task.missedDates.isNotEmpty || (task.isDelayed && !task.isDone)) return const Color(0xFFC74650);
+    if (task.isDelayed || _isTaskSubmitted(task)) return const Color(0xFF9A6A16);
+    if (task.isDone) return const Color(0xFF16845F);
+    return AppColors.navy;
+  }
+
   Widget _statusChip(String label, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .08),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: color.withValues(alpha: .22)),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        color: color,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(color: color.withValues(alpha: .1), borderRadius: BorderRadius.circular(7)),
+    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800)),
   );
 
-  Widget _timelineHeader() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: const BoxDecoration(
-      color: Color(0xFFEAF0F4),
-      border: Border(
-        top: BorderSide(color: Color(0xFFD6DDE1)),
-        bottom: BorderSide(color: Color(0xFFD6DDE1)),
-      ),
-    ),
-    child: Row(
-      children: [
-        const SizedBox(
-          width: 190,
-          child: Text(
-            'السجل',
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: AppColors.navy,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            'التاريخ',
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _summaryDateRow(String label, List<String> dates) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: Color(0xFFE5E9EC))),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 190,
-          child: Text(
-            label,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 5,
-            children: dates.isEmpty
-                ? [_dateChip('لا توجد', muted: true)]
-                : dates.map((date) => _dateChip(_formatDate(date))).toList(),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _summaryTextRow(String label, String value) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: Color(0xFFE5E9EC))),
-    ),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 190,
-          child: Text(
-            label,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(color: AppColors.muted, fontSize: 14),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _dateChip(String label, {bool muted = false}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: muted ? const Color(0xFFF2F4F5) : const Color(0xFFF5F8FA),
-      border: Border.all(color: const Color(0xFFDCE3E7)),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      label,
-      textDirection: TextDirection.ltr,
-      style: TextStyle(
-        color: muted ? AppColors.muted : AppColors.navy,
-        fontSize: 13,
-        fontWeight: muted ? FontWeight.w400 : FontWeight.w600,
-      ),
-    ),
-  );
+  String _formatShortDate(String raw) {
+    final value = DateTime.tryParse(raw)?.toLocal();
+    if (value == null) return '--';
+    return '${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
+  }
 
   String _formatDate(String raw) {
     final value = DateTime.tryParse(raw)?.toLocal();
-    if (value == null) return 'غير محدد';
+    if (value == null) return '--';
     return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}';
   }
 }

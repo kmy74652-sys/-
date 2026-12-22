@@ -43,8 +43,15 @@ class AppShell extends StatefulWidget {
 class AppShellRouteController {
   Future<bool> Function()? onBeforeNavigate;
   Future<bool> Function()? onBackRequested;
+  String? title;
   Widget? titleBarActions;
   VoidCallback? onTitleBarActionsChanged;
+
+  void updateTitle(String? value) {
+    if (title == value) return;
+    title = value;
+    onTitleBarActionsChanged?.call();
+  }
 
   void updateTitleBarActions(Widget? actions) {
     if (identical(titleBarActions, actions)) return;
@@ -608,7 +615,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     ),
                   if (!widget.immersive)
                       _PageTitleBar(
-                      title: widget.title,
+                      title: widget.routeController?.title ?? widget.title,
                       showDateTime: path == '/',
                       actions: widget.routeController?.titleBarActions,
                       onBack: _backRoute(path) == null
