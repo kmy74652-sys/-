@@ -155,36 +155,6 @@ class _PerformanceAnalyticsScreenState
     return completedAtByTask;
   }
 
-  Future<Map<String, String>> _loadTaskCycleIds(
-    SupabaseClient db,
-    List<Map<String, dynamic>> tasks,
-  ) async {
-    final ids = tasks
-        .map((task) => _str(task['id']))
-        .where((id) => id.isNotEmpty)
-        .toList();
-    final cycleByTask = <String, String>{};
-    for (var offset = 0; offset < ids.length; offset += 200) {
-      try {
-        final rows = await db.rpc(
-          'list_visible_task_ledger_groups',
-          params: {'p_task_ids': ids.skip(offset).take(200).toList()},
-        );
-        for (final row in _rows(rows)) {
-          final taskId = _str(row['task_id']);
-          final cycleId = _str(row['cycle_id']);
-          if (taskId.isNotEmpty && cycleId.isNotEmpty) {
-            cycleByTask[taskId] = cycleId;
-          }
-        }
-      } catch (error) {
-        debugPrint('Could not load task cycle links: $error');
-        break;
-      }
-    }
-    return cycleByTask;
-  }
-
   Future<Map<String, List<String>>> _loadTaskRolloverDates(
     SupabaseClient db,
     List<Map<String, dynamic>> tasks,
@@ -325,7 +295,6 @@ class _PerformanceAnalyticsScreenState
           ? operationalTasks.where(_isUnifiedTask).toList()
           : operationalTasks;
       final completedAtByTask = await _loadCompletedAt(db, evaluationTasks);
-      final cycleByTask = await _loadTaskCycleIds(db, evaluationTasks);
       final rolloverDatesByTask = await _loadTaskRolloverDates(
         db,
         evaluationTasks,
@@ -490,7 +459,6 @@ class _PerformanceAnalyticsScreenState
         if (isDelayed) employee.delayed++;
         final rolloverCount = taskRolloverCount(task);
         employee.rolloverCount += rolloverCount;
-        final cycleId = cycleByTask[taskId] ?? '';
         final taskRolloverDates = rolloverDatesByTask[taskId]
             ?? const <String>[];
         final missedDates = <String>[
@@ -506,7 +474,6 @@ class _PerformanceAnalyticsScreenState
           _str(completedAtByTask[taskId], isDone ? _str(task['updated_at']) : ''),
         );
         final item = _Task(
-          groupKey: cycleId.isEmpty ? taskId : cycleId,
           title: taskDisplayText(task['title'], fallback: 'مهمة بلا عنوان'),
           status: status,
           reportStatus: _str(task['report_status']),
@@ -1827,7 +1794,6 @@ class _PerformanceAnalyticsScreenState
 
 class _Task {
   const _Task({
-    required this.groupKey,
     required this.title,
     required this.status,
     required this.reportStatus,
@@ -1839,7 +1805,7 @@ class _Task {
     required this.isDelayed,
     required this.isDone,
   });
-  final String groupKey, title, status, reportStatus;
+  final String title, status, reportStatus;
   final String sentAt, completedAt, reportReviewedAt;
   final List<String> missedDates;
   final int rolloverCount;
@@ -2168,7 +2134,11 @@ class _EmployeeTaskStatusScreenState
   List<_TaskSummary> _summaries() {
     final grouped = <String, List<_Task>>{};
     for (final task in employee.tasks) {
-      grouped.putIfAbsent(task.groupKey, () => <_Task>[]).add(task);
+      final normalizedTitle = task.title.trim().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      grouped.putIfAbsent(normalizedTitle, () => <_Task>[]).add(task);
     }
     List<String> uniqueDates(Iterable<String> rawDates) {
       final byDay = <String, String>{};
@@ -2628,14 +2598,7 @@ class _EmployeeTaskStatusScreenState
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('كشف تفصيلي', textAlign: TextAlign.right, style: TextStyle(color: AppColors.navy, fontSize: 16, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 8),
-                _recordsTable(tasks),
-              ],
-            ),
+            child: _recordsTable(tasks),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
