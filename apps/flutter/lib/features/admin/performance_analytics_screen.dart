@@ -33,6 +33,7 @@ class _PerformanceAnalyticsScreenState
   String _taskSource = 'all';
   String _evaluationMode = 'all';
   String _evaluationScope = 'employees';
+  int _chartMonths = 6;
   String? _employeeFilter;
   DateTime? _fromDate, _toDate;
   Map<String, String> _employeeOptions = {};
@@ -977,6 +978,10 @@ class _PerformanceAnalyticsScreenState
           ],
         ),
         const SizedBox(height: 16),
+        if (_evaluationScope == 'employees') ...[
+          _periodComparisonCharts(),
+          const SizedBox(height: 14),
+        ],
         if (_evaluationMode == 'all')
           subjects.isEmpty
               ? const Text(
@@ -992,6 +997,186 @@ class _PerformanceAnalyticsScreenState
           ),
       ],
     );
+  }
+
+  Widget _periodComparisonCharts() {
+    final employees = _employees.where((employee) => employee.tasks.isNotEmpty).toList();
+    if (_employeeFilter != null) {
+      employees.removeWhere((employee) => employee.userId != _employeeFilter);
+    }
+    employees.sort((a, b) {
+      final volume = b.totalRequired.compareTo(a.totalRequired);
+      return volume != 0 ? volume : b.rate.compareTo(a.rate);
+    });
+    final comparedEmployees = employees.take(4).toList();
+    final monthsFound = <String, DateTime>{};
+    for (final task in comparedEmployees.expand((employee) => employee.tasks)) {
+      final sent = DateTime.tryParse(task.sentAt)?.toLocal();
+      if (sent == null) continue;
+      final month = DateTime(sent.year, sent.month);
+      monthsFound.putIfAbsent(_monthKey(month), () => month);
+    }
+    final allMonths = monthsFound.values.toList()..sort();
+    final periods = allMonths.length > _chartMonths
+        ? allMonths.sublist(allMonths.length - _chartMonths)
+        : allMonths;
+    if (periods.isEmpty) {
+      return const SectionCard(
+        title: 'مقارنة الأداء عبر الفترات',
+        child: Text('لا تتوفر سجلات مؤرخة كافية لإنشاء الرسوم البيانية.'),
+      );
+    }
+
+    final palette = <Color>[
+      const Color(0xFF146B50),
+      const Color(0xFF1769AA),
+      const Color(0xFF9A5B13),
+      const Color(0xFF8B4E91),
+    ];
+    final series = <_EmployeePeriodSeries>[];
+    for (var i = 0; i < comparedEmployees.length; i++) {
+      final employee = comparedEmployees[i];
+      final values = <double?>[];
+      for (final period in periods) {
+        final monthTasks = employee.tasks.where((task) => _sameMonth(task.sentAt, period)).toList();
+        values.add(monthTasks.isEmpty
+            ? null
+            : monthTasks.where((task) => task.isDone).length * 100 / monthTasks.length);
+      }
+      if (values.any((value) => value != null)) {
+        series.add(_EmployeePeriodSeries(employee.name, palette[i % palette.length], values));
+      }
+    }
+
+    final outcomes = <_PeriodOutcome>[];
+    for (final period in periods) {
+      final tasks = comparedEmployees
+          .expand((employee) => employee.tasks)
+          .where((task) => _sameMonth(task.sentAt, period))
+          .toList();
+      final done = tasks.where((task) => task.isDone).length;
+      final missed = tasks.where((task) =>
+          task.missedDates.isNotEmpty || (task.isDelayed && !task.isDone)).length;
+      outcomes.add(_PeriodOutcome(
+        label: _shortMonth(period),
+        completionRate: tasks.isEmpty ? 0 : done * 100 / tasks.length,
+        missedRate: tasks.isEmpty ? 0 : missed * 100 / tasks.length,
+      ));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCard(
+          title: 'مقارنة إنجاز الموظفين شهريًا',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'نسبة المهام المنجزة بحسب شهر الإرسال · ${_employeeFilter == null ? 'أعلى 4 موظفين حسب حجم العمل' : 'الموظف المحدد'}',
+                textAlign: TextAlign.right,
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              _chartRangeSelector(),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 210,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _EmployeePeriodLinePainter(periods: periods, series: series),
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.start,
+                spacing: 12,
+                runSpacing: 7,
+                children: [
+                  for (final item in series)
+                    _chartLegend(item.name, item.color),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SectionCard(
+          title: 'الإنجاز مقابل عدم التنفيذ حسب الفترة',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'نسبة السجلات المكتملة وغير المنفذة من إجمالي مهام كل شهر.',
+                textAlign: TextAlign.right,
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 190,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _PeriodOutcomeBarPainter(points: outcomes),
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.start,
+                spacing: 14,
+                children: [
+                  _chartLegend('إنجاز', const Color(0xFF16845F)),
+                  _chartLegend('لم تُنفذ', const Color(0xFFC74650)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chartRangeSelector() => Wrap(
+    spacing: 6,
+    children: [
+      for (final months in const [3, 6, 12])
+        ChoiceChip(
+          label: Text('آخر ${months == 12 ? '12 شهرًا' : '$months أشهر'}'),
+          selected: _chartMonths == months,
+          onSelected: (_) => setState(() => _chartMonths = months),
+          visualDensity: VisualDensity.compact,
+          labelStyle: TextStyle(
+            color: _chartMonths == months ? Colors.white : AppColors.navy,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+          selectedColor: AppColors.navy,
+          backgroundColor: const Color(0xFFF0F3F7),
+          side: BorderSide.none,
+          showCheckmark: false,
+        ),
+    ],
+  );
+
+  Widget _chartLegend(String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 5),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 110),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.navy)),
+      ),
+    ],
+  );
+
+  String _monthKey(DateTime value) => '${value.year}-${value.month.toString().padLeft(2, '0')}';
+
+  bool _sameMonth(String raw, DateTime month) {
+    final date = DateTime.tryParse(raw)?.toLocal();
+    return date != null && date.year == month.year && date.month == month.month;
+  }
+
+  String _shortMonth(DateTime date) {
+    const names = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+    return '${names[date.month - 1]} ${date.year % 100}';
   }
 
   Widget _evaluationOption({
@@ -1784,6 +1969,170 @@ class _EvaluationSubject {
   int get totalUnits => totalTasks + totalReports;
   int get doneUnits => doneTasks + approvedReports;
   double get rate => totalUnits == 0 ? 0 : doneUnits * 100 / totalUnits;
+}
+
+class _EmployeePeriodSeries {
+  const _EmployeePeriodSeries(this.name, this.color, this.values);
+  final String name;
+  final Color color;
+  final List<double?> values;
+}
+
+class _PeriodOutcome {
+  const _PeriodOutcome({
+    required this.label,
+    required this.completionRate,
+    required this.missedRate,
+  });
+  final String label;
+  final double completionRate, missedRate;
+}
+
+class _EmployeePeriodLinePainter extends CustomPainter {
+  const _EmployeePeriodLinePainter({required this.periods, required this.series});
+  final List<DateTime> periods;
+  final List<_EmployeePeriodSeries> series;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (periods.isEmpty) return;
+    const left = 38.0;
+    const rightInset = 10.0;
+    const top = 12.0;
+    const bottomInset = 30.0;
+    final right = size.width - rightInset;
+    final bottom = size.height - bottomInset;
+    final plotHeight = bottom - top;
+    final plotWidth = right - left;
+    final gridPaint = Paint()..color = const Color(0xFFE6EAEE)..strokeWidth = 1;
+    final axisStyle = const TextStyle(color: Color(0xFF74808A), fontSize: 9);
+    for (var value = 0; value <= 100; value += 25) {
+      final y = bottom - plotHeight * value / 100;
+      canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
+      final label = TextPainter(
+        text: TextSpan(text: '$value%', style: axisStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(canvas, Offset(0, y - label.height / 2));
+    }
+    for (var i = 0; i < periods.length; i++) {
+      final x = periods.length == 1
+          ? right - plotWidth / 2
+          : right - plotWidth * i / (periods.length - 1);
+      final text = TextPainter(
+        text: TextSpan(text: _shortLabel(periods[i]), style: axisStyle),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.center,
+      )..layout(maxWidth: 52);
+      text.paint(canvas, Offset(x - text.width / 2, bottom + 7));
+    }
+    for (final item in series) {
+      final points = <Offset>[];
+      for (var i = 0; i < periods.length && i < item.values.length; i++) {
+        final value = item.values[i];
+        if (value == null) continue;
+        final x = periods.length == 1
+            ? right - plotWidth / 2
+            : right - plotWidth * i / (periods.length - 1);
+        points.add(
+          Offset(
+            x,
+            bottom - plotHeight * value.clamp(0.0, 100.0).toDouble() / 100,
+          ),
+        );
+      }
+      if (points.isEmpty) continue;
+      final linePaint = Paint()
+        ..color = item.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      for (final point in points.skip(1)) {
+        path.lineTo(point.dx, point.dy);
+      }
+      if (points.length > 1) canvas.drawPath(path, linePaint);
+      final pointPaint = Paint()..color = item.color;
+      for (final point in points) {
+        canvas.drawCircle(point, 4, Paint()..color = Colors.white);
+        canvas.drawCircle(point, 2.5, pointPaint);
+      }
+    }
+  }
+
+  String _shortLabel(DateTime date) {
+    const names = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+    return '${names[date.month - 1]} ${date.year % 100}';
+  }
+
+  @override
+  bool shouldRepaint(covariant _EmployeePeriodLinePainter oldDelegate) => true;
+}
+
+class _PeriodOutcomeBarPainter extends CustomPainter {
+  const _PeriodOutcomeBarPainter({required this.points});
+  final List<_PeriodOutcome> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) return;
+    const left = 38.0;
+    const rightInset = 10.0;
+    const top = 12.0;
+    const bottomInset = 30.0;
+    final right = size.width - rightInset;
+    final bottom = size.height - bottomInset;
+    final plotHeight = bottom - top;
+    final plotWidth = right - left;
+    final gridPaint = Paint()..color = const Color(0xFFE6EAEE)..strokeWidth = 1;
+    final labelStyle = const TextStyle(color: Color(0xFF74808A), fontSize: 9);
+    for (var value = 0; value <= 100; value += 25) {
+      final y = bottom - plotHeight * value / 100;
+      canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
+      final label = TextPainter(
+        text: TextSpan(text: '$value%', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(canvas, Offset(0, y - label.height / 2));
+    }
+    final groupWidth = plotWidth / points.length;
+    final barWidth = (groupWidth * .22).clamp(5.0, 14.0).toDouble();
+    for (var i = 0; i < points.length; i++) {
+      final centerX = right - groupWidth * (i + .5);
+      final firstX = centerX - barWidth - 1;
+      final secondX = centerX + 1;
+      final completionHeight =
+          (plotHeight * points[i].completionRate.clamp(0.0, 100.0) / 100)
+              .toDouble();
+      final missedHeight =
+          (plotHeight * points[i].missedRate.clamp(0.0, 100.0) / 100)
+              .toDouble();
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(firstX, bottom - completionHeight, barWidth, completionHeight),
+          const Radius.circular(3),
+        ),
+        Paint()..color = const Color(0xFF16845F),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(secondX, bottom - missedHeight, barWidth, missedHeight),
+          const Radius.circular(3),
+        ),
+        Paint()..color = const Color(0xFFC74650),
+      );
+      final label = TextPainter(
+        text: TextSpan(text: points[i].label, style: labelStyle),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.center,
+      )..layout(maxWidth: groupWidth);
+      label.paint(canvas, Offset(centerX - label.width / 2, bottom + 7));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PeriodOutcomeBarPainter oldDelegate) => true;
 }
 
 class _EmployeeTaskStatusScreen extends StatefulWidget {
