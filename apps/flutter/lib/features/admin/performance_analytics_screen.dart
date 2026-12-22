@@ -2089,14 +2089,6 @@ class _EmployeeTaskStatusScreenState
   }
 
   @override
-  void dispose() {
-    _shellController?.updateTitle(null);
-    _shellController?.updateTitleBarActions(null);
-    _zoomController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final summaries = _summaries();
     return Directionality(
