@@ -200,6 +200,44 @@ void main() {
     );
   });
 
+  test('home late metric includes an approved task completed after its due date', () {
+    expect(
+      taskIsLateForHomeMetric({
+        'status': 'approved',
+        'due_at': '2026-12-07T10:00:00Z',
+        'completed_at': '2026-12-07T11:00:00Z',
+      }, now: now),
+      isTrue,
+    );
+    expect(
+      taskIsLateForHomeMetric({
+        'status': 'completed_approved',
+        'due_at': '2026-12-07T10:00:00Z',
+        'completed_at': '2026-12-07T09:55:00Z',
+      }, now: now),
+      isFalse,
+    );
+  });
+
+  test('home late metric excludes cancelled tasks and unrelated rollover history', () {
+    expect(
+      taskIsLateForHomeMetric({
+        'status': 'cancelled',
+        'due_at': '2026-12-07T10:00:00Z',
+        'rollover_count': 3,
+      }, now: now),
+      isFalse,
+    );
+    expect(
+      taskIsLateForHomeMetric({
+        'status': 'new',
+        'due_at': '2026-12-08T10:00:00Z',
+        'rollover_count': 3,
+      }, now: now),
+      isFalse,
+    );
+  });
+
   test('cancelled or deleted tasks are excluded even if marked rolled', () {
     expect(
       taskCountsAsDelayed({

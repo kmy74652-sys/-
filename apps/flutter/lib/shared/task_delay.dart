@@ -69,6 +69,27 @@ bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   return dueAt.isBefore(now ?? DateTime.now());
 }
 
+/// Matches the delayed-task counter on the home dashboard. A rollover marker
+/// alone is intentionally insufficient: only the current late state, an
+/// overdue unfinished task, or a completion recorded after its deadline counts.
+bool taskIsLateForHomeMetric(Map<String, dynamic> task, {DateTime? now}) {
+  final status = (task['status'] ?? '').toString();
+  if (task['deleted_at'] != null || status == 'cancelled') return false;
+  if (status == 'late') return true;
+
+  final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString())?.toUtc();
+  if (dueAt == null) return false;
+  const completedStatuses = {'approved', 'completed', 'completed_approved'};
+  final done = completedStatuses.contains(status);
+  if (done) {
+    final completedAt = DateTime.tryParse(
+      (task['completed_at'] ?? task['updated_at'] ?? '').toString(),
+    )?.toUtc();
+    return completedAt != null && completedAt.isAfter(dueAt);
+  }
+  return dueAt.isBefore((now ?? DateTime.now()).toUtc());
+}
+
 /// Workflow label for a task in the ledger. A rolled task's current workflow
 /// state is authoritative: after management reissues it, its historical
 /// rollover marker must not turn the new task back into a late task. The ledger

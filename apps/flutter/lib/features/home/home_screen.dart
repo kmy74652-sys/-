@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/offline_banner.dart';
+import '../../shared/task_delay.dart';
 import '../../shared/user_error_messages.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -442,9 +443,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // السجلات القديمة وتقارير مصمم التقارير تبقى محفوظة للتاريخ، لكنها لا
     // تدخل في إجمالي المهام التشغيلية. نستخدم نفس قاعدة شاشة المهام لمنع
     // ظهور رقم أكبر من عدد المهام الفعلية.
-    final visibleTasks = _deduplicateOperationalTasks(
+    final metricTasks = _deduplicateOperationalTasks(
       tasks.where((task) => !_isStandaloneReportTask(task)).toList(),
-    ).where((task) => _normalizeStatus('${task['status'] ?? ''}') != 'approved')
+    );
+    final visibleTasks = metricTasks
+        .where((task) => _normalizeStatus('${task['status'] ?? ''}') != 'approved')
         .toList();
     tasks
       ..clear()
@@ -478,17 +481,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final id = task['id']?.toString();
       if (status == 'submitted' || (id != null && reviewIds.contains(id)))
         submitted++;
-      final due = DateTime.tryParse((task['due_at'] ?? '').toString())?.toUtc();
-      final done = {'approved', 'completed'}.contains(status);
-      final completedAt = DateTime.tryParse(
-        (task['completed_at'] ?? (done ? task['updated_at'] : '')).toString(),
-      )?.toUtc();
-      final completedLate =
-          done && due != null && completedAt != null && completedAt.isAfter(due);
-      if (status == 'late' ||
-          completedLate ||
-          (!done && status != 'cancelled' && due != null && due.isBefore(now)))
-        late++;
+    }
+    for (final task in metricTasks) {
+      if (taskIsLateForHomeMetric(task, now: now)) late++;
     }
     return {
       'all': tasks.length,
@@ -709,7 +704,7 @@ class _HomeScreenState extends State<HomeScreen> {
               return;
             }
             if (item.key == 'all') {
-              context.go('/tasks');
+              context.go('/tasks?scope=all');
               return;
             }
             final status = switch (item.key) {
@@ -719,7 +714,7 @@ class _HomeScreenState extends State<HomeScreen> {
               'late' => 'late',
               _ => null,
             };
-            final query = <String, String>{'tab': 'ledger'};
+            final query = <String, String>{'tab': 'ledger', 'scope': 'all'};
             if (status != null) query['status'] = status;
             context.go(Uri(path: '/tasks', queryParameters: query).toString());
           }

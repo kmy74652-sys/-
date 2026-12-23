@@ -156,6 +156,7 @@ void initializeRouter() {
               child: TasksScreen(
                 initialStatus: state.uri.queryParameters['status'],
                 initialView: state.uri.queryParameters['tab'],
+                showAllEmployees: state.uri.queryParameters['scope'] == 'all',
               ),
             ),
           ),

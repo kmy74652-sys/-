@@ -71,10 +71,16 @@ String _taskPriorityKey(Object? value) {
 }
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, this.initialStatus, this.initialView});
+  const TasksScreen({
+    super.key,
+    this.initialStatus,
+    this.initialView,
+    this.showAllEmployees = false,
+  });
 
   final String? initialStatus;
   final String? initialView;
+  final bool showAllEmployees;
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
@@ -231,6 +237,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (rememberedFilters != null) {
       _statusFilterByView.addAll(rememberedFilters);
     }
+    if (widget.showAllEmployees) _employeeFilter = '';
     const supportedStatuses = {
       'all',
       'pending',
@@ -1121,8 +1128,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final status = _normalizedStatus(task, now: now);
     if (_statusFilter == 'all') return true;
     if (_statusFilter == 'late') {
-      if (status == 'approved' || status == 'cancelled') return false;
-      return status == 'late' ||
+      if (status == 'cancelled') return false;
+      return taskIsLateForHomeMetric(task, now: now) ||
           (_view == 'ledger' &&
               taskShouldDisplayAsLate(
                 task,
@@ -1157,7 +1164,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   bool get _employeeSelectionRequired =>
-      _canFilterEmployees && (_employeeFilter.isEmpty || _employeeFilter == 'all');
+      _canFilterEmployees &&
+      (_employeeFilter.isEmpty || _employeeFilter == 'all') &&
+      !widget.showAllEmployees;
 
   String _displayQueryKey(String listKey) =>
       '$listKey|${_search.trim().toLowerCase()}|$_statusFilter|$_priorityFilter|$_employeeFilter|$_employeeReportStartDate|$_employeeReportEndDate';
@@ -1204,7 +1213,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   bool _employeeMatches(String employeeId) {
-    if (!_canFilterEmployees) return true;
+    if (!_canFilterEmployees || widget.showAllEmployees) return true;
     return !_employeeSelectionRequired && employeeId == _employeeFilter;
   }
 
