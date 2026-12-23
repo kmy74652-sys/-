@@ -990,7 +990,7 @@ class _PerformanceAnalyticsScreenState
     if (periods.isEmpty) {
       return const SectionCard(
         title: 'مقارنة الأداء عبر الفترات',
-        child: Text('لا تتوفر سجلات مؤرخة كافية لإنشاء الرسوم البيانية.'),
+        child: Text('لا تتوفر سجلات مؤرخة كافية لإنشاء الرسم البياني.'),
       );
     }
 
@@ -1015,88 +1015,59 @@ class _PerformanceAnalyticsScreenState
       }
     }
 
-    final outcomes = <_PeriodOutcome>[];
+    final missedValues = <double?>[];
     for (final period in periods) {
       final tasks = comparedEmployees
           .expand((employee) => employee.tasks)
           .where((task) => _sameMonth(task.sentAt, period))
           .toList();
-      final done = tasks.where((task) => task.isDone).length;
       final missed = tasks.where((task) =>
           task.missedDates.isNotEmpty || (task.isDelayed && !task.isDone)).length;
-      outcomes.add(_PeriodOutcome(
-        label: _shortMonth(period),
-        completionRate: tasks.isEmpty ? 0 : done * 100 / tasks.length,
-        missedRate: tasks.isEmpty ? 0 : missed * 100 / tasks.length,
-      ));
+      missedValues.add(tasks.isEmpty ? null : missed * 100 / tasks.length);
+    }
+    if (missedValues.any((value) => value != null)) {
+      series.add(
+        _EmployeePeriodSeries(
+          'لم تُنفذ',
+          const Color(0xFFC74650),
+          missedValues,
+        ),
+      );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionCard(
-          title: 'مقارنة إنجاز الموظفين شهريًا',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SectionCard(
+      title: 'مقارنة الإنجاز وعدم التنفيذ شهريًا',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'نسبة الإنجاز لكل موظف ونسبة عدم التنفيذ بحسب شهر الإرسال · ${_employeeFilter == null ? 'أعلى 4 موظفين حسب حجم العمل' : 'الموظف المحدد'}',
+            textAlign: TextAlign.right,
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          _chartRangeSelector(),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 210,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _EmployeePeriodLinePainter(
+                periods: periods,
+                series: series,
+              ),
+            ),
+          ),
+          Wrap(
+            alignment: WrapAlignment.start,
+            spacing: 12,
+            runSpacing: 7,
             children: [
-              Text(
-                'نسبة المهام المنجزة بحسب شهر الإرسال · ${_employeeFilter == null ? 'أعلى 4 موظفين حسب حجم العمل' : 'الموظف المحدد'}',
-                textAlign: TextAlign.right,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              _chartRangeSelector(),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 210,
-                width: double.infinity,
-                child: CustomPaint(
-                  painter: _EmployeePeriodLinePainter(periods: periods, series: series),
-                ),
-              ),
-              Wrap(
-                alignment: WrapAlignment.start,
-                spacing: 12,
-                runSpacing: 7,
-                children: [
-                  for (final item in series)
-                    _chartLegend(item.name, item.color),
-                ],
-              ),
+              for (final item in series) _chartLegend(item.name, item.color),
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        SectionCard(
-          title: 'الإنجاز مقابل عدم التنفيذ حسب الفترة',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'نسبة السجلات المكتملة وغير المنفذة من إجمالي مهام كل شهر.',
-                textAlign: TextAlign.right,
-                style: TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 190,
-                width: double.infinity,
-                child: CustomPaint(
-                  painter: _PeriodOutcomeBarPainter(points: outcomes),
-                ),
-              ),
-              Wrap(
-                alignment: WrapAlignment.start,
-                spacing: 14,
-                children: [
-                  _chartLegend('إنجاز', const Color(0xFF16845F)),
-                  _chartLegend('لم تُنفذ', const Color(0xFFC74650)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -1944,16 +1915,6 @@ class _EmployeePeriodSeries {
   final List<double?> values;
 }
 
-class _PeriodOutcome {
-  const _PeriodOutcome({
-    required this.label,
-    required this.completionRate,
-    required this.missedRate,
-  });
-  final String label;
-  final double completionRate, missedRate;
-}
-
 class _EmployeePeriodLinePainter extends CustomPainter {
   const _EmployeePeriodLinePainter({required this.periods, required this.series});
   final List<DateTime> periods;
@@ -2034,71 +1995,6 @@ class _EmployeePeriodLinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EmployeePeriodLinePainter oldDelegate) => true;
-}
-
-class _PeriodOutcomeBarPainter extends CustomPainter {
-  const _PeriodOutcomeBarPainter({required this.points});
-  final List<_PeriodOutcome> points;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty) return;
-    const left = 38.0;
-    const rightInset = 10.0;
-    const top = 12.0;
-    const bottomInset = 30.0;
-    final right = size.width - rightInset;
-    final bottom = size.height - bottomInset;
-    final plotHeight = bottom - top;
-    final plotWidth = right - left;
-    final gridPaint = Paint()..color = const Color(0xFFE6EAEE)..strokeWidth = 1;
-    final labelStyle = const TextStyle(color: Color(0xFF74808A), fontSize: 9);
-    for (var value = 0; value <= 100; value += 25) {
-      final y = bottom - plotHeight * value / 100;
-      canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
-      final label = TextPainter(
-        text: TextSpan(text: '$value%', style: labelStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(canvas, Offset(0, y - label.height / 2));
-    }
-    final groupWidth = plotWidth / points.length;
-    final barWidth = (groupWidth * .22).clamp(5.0, 14.0).toDouble();
-    for (var i = 0; i < points.length; i++) {
-      final centerX = right - groupWidth * (i + .5);
-      final firstX = centerX - barWidth - 1;
-      final secondX = centerX + 1;
-      final completionHeight =
-          (plotHeight * points[i].completionRate.clamp(0.0, 100.0) / 100)
-              .toDouble();
-      final missedHeight =
-          (plotHeight * points[i].missedRate.clamp(0.0, 100.0) / 100)
-              .toDouble();
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(firstX, bottom - completionHeight, barWidth, completionHeight),
-          const Radius.circular(3),
-        ),
-        Paint()..color = const Color(0xFF16845F),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(secondX, bottom - missedHeight, barWidth, missedHeight),
-          const Radius.circular(3),
-        ),
-        Paint()..color = const Color(0xFFC74650),
-      );
-      final label = TextPainter(
-        text: TextSpan(text: points[i].label, style: labelStyle),
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.center,
-      )..layout(maxWidth: groupWidth);
-      label.paint(canvas, Offset(centerX - label.width / 2, bottom + 7));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PeriodOutcomeBarPainter oldDelegate) => true;
 }
 
 class _EmployeeTaskStatusScreen extends StatefulWidget {
