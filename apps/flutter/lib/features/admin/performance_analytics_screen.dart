@@ -945,10 +945,6 @@ class _PerformanceAnalyticsScreenState
           ],
         ),
         const SizedBox(height: 16),
-        if (_evaluationScope == 'employees') ...[
-          _periodComparisonCharts(),
-          const SizedBox(height: 14),
-        ],
         if (_evaluationMode == 'all')
           subjects.isEmpty
               ? const Text(
@@ -962,6 +958,10 @@ class _PerformanceAnalyticsScreenState
             emptyMessage: emptyMessage,
             isBest: _evaluationMode == 'best',
           ),
+        if (_evaluationScope == 'employees') ...[
+          const SizedBox(height: 14),
+          _periodComparisonCharts(),
+        ],
       ],
     );
   }
