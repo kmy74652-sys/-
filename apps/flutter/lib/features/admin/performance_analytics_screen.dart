@@ -1065,8 +1065,8 @@ class _PerformanceAnalyticsScreenState
             children: [
               for (final item in series) _chartLegend(item.name, item.color),
             ],
-          ),
-        ),
+        ],
+      ),
       ),
     );
   }
