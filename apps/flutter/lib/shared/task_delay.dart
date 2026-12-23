@@ -69,13 +69,18 @@ bool taskCountsAsDelayed(Map<String, dynamic> task, {DateTime? now}) {
   return dueAt.isBefore(now ?? DateTime.now());
 }
 
-/// Matches the delayed-task counter on the home dashboard. A rollover marker
-/// alone is intentionally insufficient: only the current late state, an
-/// overdue unfinished task, or a completion recorded after its deadline counts.
+/// Matches the delayed-task counter on the home dashboard. Historical rollover
+/// data does not make a reissued open task late again; its current workflow state
+/// remains authoritative until the task is marked late in a later cycle.
 bool taskIsLateForHomeMetric(Map<String, dynamic> task, {DateTime? now}) {
   final status = (task['status'] ?? '').toString();
   if (task['deleted_at'] != null || status == 'cancelled') return false;
   if (status == 'late') return true;
+  if (taskRolloverCount(task) > 0 &&
+      const {'new', 'pending', 'received', 'in_progress', 'on_hold'}
+          .contains(status)) {
+    return false;
+  }
 
   final dueAt = DateTime.tryParse((task['due_at'] ?? '').toString())?.toUtc();
   if (dueAt == null) return false;

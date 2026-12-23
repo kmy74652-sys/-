@@ -111,6 +111,7 @@ void main() {
       ),
       isFalse,
     );
+    expect(taskIsLateForHomeMetric(task, now: now), isFalse);
   });
 
   test('only rolled unified dispatches are routed to approved tasks', () {
