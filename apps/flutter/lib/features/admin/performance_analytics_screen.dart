@@ -1112,11 +1112,6 @@ class _PerformanceAnalyticsScreenState
     return date != null && date.year == month.year && date.month == month.month;
   }
 
-  String _shortMonth(DateTime date) {
-    const names = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
-    return '${names[date.month - 1]} ${date.year % 100}';
-  }
-
   Widget _evaluationOption({
     required String label,
     required IconData icon,
