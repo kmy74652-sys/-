@@ -488,7 +488,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         children: [
           IconButton(
             onPressed: () => _insertScheduleRow(_rows, _rows.length),
-            icon: const Icon(Icons.add_box_outlined, size: 21),
+            icon: const Icon(Icons.add_circle_outline, size: 21),
             tooltip: 'إضافة مهمة يومية',
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
@@ -654,8 +654,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ),
               decoration: coloredHeader
                   ? BoxDecoration(
-                      color: const Color(0xFFF0F4F8),
-                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xFFE7EEF5),
+                      borderRadius: BorderRadius.circular(12),
                     )
                   : null,
               child: Row(
@@ -1810,7 +1810,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                   if (expanded) ...[
                     const SizedBox(height: 12),
                     _scheduleField('task', row),
-                    if (ordered.contains('output')) ...[
+                    if (ordered.contains('output') && !widget.flatStyle) ...[
                       const SizedBox(height: 10),
                       _scheduleField('output', row),
                     ],
