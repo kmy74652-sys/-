@@ -116,7 +116,9 @@ void main() {
       'campaign_calculator_default_package': '12',
     });
     await tester.pumpWidget(
-      const MaterialApp(home: CampaignCalculatorScreen()),
+      const MaterialApp(
+        home: Scaffold(body: CampaignCalculatorScreen()),
+      ),
     );
     await tester.pumpAndSettle();
 
