@@ -5238,10 +5238,13 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     pw.Widget employeeReportsHeader(String employeeName) =>
         reportTheme.taskScreenHeader(
           title: 'كشف تقارير الموظف',
+          titleFontSize: 14,
+          titleHorizontalPadding: 12,
+          titleVerticalPadding: 8,
+          showGoldRules: false,
           metadata: [
-            ['إلى', endDateLabel],
-            ['من', startDateLabel],
             ['الموظف', employeeName],
+            ['التاريخ', 'من $startDateLabel إلى $endDateLabel'],
           ],
           arabicFont: naskhFont,
         );
@@ -5290,43 +5293,80 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       ),
     );
 
-    pw.Widget answer(String label, dynamic value) => pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 2),
-      child: pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.all(4),
-        decoration: pw.BoxDecoration(
-          color: PdfColor.fromHex('#FBFCFD'),
-          border: pw.Border.all(color: PdfColor.fromHex('#D7E1EC'), width: .5),
-          borderRadius: pw.BorderRadius.circular(4),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            fieldLabel(label),
-            pw.SizedBox(height: 3),
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 3),
-              child: pw.Text(
-                reportPdfSafeText(formatEmployeeReportValue(value)),
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(
-                  font: naskhFont,
-                  fontSize: ReportPdfTheme.pdfFieldValueFontSize,
-                  color: PdfColor.fromHex('#253746'),
-                ),
+    pw.Widget answer(String label, dynamic value, {bool inline = false}) =>
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(vertical: 2),
+          child: pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(5),
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#FBFCFD'),
+              border: pw.Border.all(
+                color: PdfColor.fromHex('#D7E1EC'),
+                width: .5,
               ),
+              borderRadius: pw.BorderRadius.circular(4),
             ),
-          ],
-        ),
-      ),
-    );
+            child: inline
+                ? pw.RichText(
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    text: pw.TextSpan(
+                      children: [
+                        pw.TextSpan(
+                          text: '${reportPdfSafeText(label)}: ',
+                          style: pw.TextStyle(
+                            font: naskhFont,
+                            fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
+                            fontWeight: pw.FontWeight.bold,
+                            color: ReportPdfTheme.officialNavy,
+                          ),
+                        ),
+                        pw.TextSpan(
+                          text: reportPdfSafeText(
+                            formatEmployeeReportValue(value),
+                          ),
+                          style: pw.TextStyle(
+                            font: naskhFont,
+                            fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                            color: PdfColor.fromHex('#253746'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                    children: [
+                      fieldLabel(label),
+                      pw.SizedBox(height: 3),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 3),
+                        child: pw.Text(
+                          reportPdfSafeText(formatEmployeeReportValue(value)),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(
+                            font: naskhFont,
+                            fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                            color: PdfColor.fromHex('#253746'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        );
 
     List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
+      final hasNotesField = form.schema.asMap().entries.any(
+        (entry) => employeeReportFieldLabel(entry.value, entry.key) == 'ملاحظات',
+      );
       final widgets = <pw.Widget>[
-        sectionTitle(form.title),
-        pw.SizedBox(height: 5),
+        if (!hasNotesField) ...[
+          sectionTitle(form.title),
+          pw.SizedBox(height: 5),
+        ],
       ];
       final renderedKeys = <String>{};
       for (var index = 0; index < form.schema.length; index++) {
@@ -5335,6 +5375,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         final label = employeeReportFieldLabel(field, index);
         if (key.isNotEmpty) renderedKeys.add(key);
         final value = key.isEmpty ? null : form.values[key];
+        final isNotesField = label == 'ملاحظات';
+        final displayLabel = isNotesField ? form.title : label;
         final type = '${field['field_type'] ?? field['type'] ?? ''}'
             .toLowerCase();
         if (type == 'table') {
@@ -5346,7 +5388,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  fieldLabel(label),
+                  fieldLabel(displayLabel),
                   pw.SizedBox(height: 3),
                   if (rows.isEmpty || columns.isEmpty)
                     pw.Text(
@@ -5428,7 +5470,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           );
         } else {
           widgets.add(
-            answer(label, formatEmployeeReportFieldValue(field, value)),
+            answer(
+              displayLabel,
+              formatEmployeeReportFieldValue(field, value),
+              inline: isNotesField,
+            ),
           );
         }
       }

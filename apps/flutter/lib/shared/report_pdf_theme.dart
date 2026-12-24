@@ -438,6 +438,10 @@ class ReportPdfTheme {
     required String title,
     required List<List<String>> metadata,
     required pw.Font arabicFont,
+    double titleFontSize = 11,
+    double titleHorizontalPadding = 9,
+    double titleVerticalPadding = 6,
+    bool showGoldRules = true,
   }) {
     final companyName = reportPdfSafeText(
       settings.reportCompanyName.isEmpty
@@ -483,11 +487,12 @@ class ReportPdfTheme {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.Container(height: 3, color: officialNavy),
-          pw.Container(
-            height: 1.2,
-            margin: const pw.EdgeInsets.only(top: 2, bottom: 7),
-            color: officialGold,
-          ),
+          if (showGoldRules)
+            pw.Container(
+              height: 1.2,
+              margin: const pw.EdgeInsets.only(top: 2, bottom: 7),
+              color: officialGold,
+            ),
           pw.Directionality(
             textDirection: pw.TextDirection.ltr,
             child: pw.Row(
@@ -509,9 +514,9 @@ class ReportPdfTheme {
                   child: pw.Align(
                     alignment: pw.Alignment.center,
                     child: pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 6,
+                      padding: pw.EdgeInsets.symmetric(
+                        horizontal: titleHorizontalPadding,
+                        vertical: titleVerticalPadding,
                       ),
                       decoration: pw.BoxDecoration(
                         color: officialNavy,
@@ -523,7 +528,7 @@ class ReportPdfTheme {
                         textAlign: pw.TextAlign.center,
                         style: pw.TextStyle(
                           font: arabicFont,
-                          fontSize: 11,
+                          fontSize: titleFontSize,
                           fontWeight: pw.FontWeight.bold,
                           color: PdfColors.white,
                         ),
@@ -576,11 +581,12 @@ class ReportPdfTheme {
               ],
             ),
           ),
-          pw.Container(
-            height: .8,
-            margin: const pw.EdgeInsets.only(top: 7),
-            color: officialGold,
-          ),
+          if (showGoldRules)
+            pw.Container(
+              height: .8,
+              margin: const pw.EdgeInsets.only(top: 7),
+              color: officialGold,
+            ),
         ],
       ),
     );
