@@ -645,6 +645,7 @@ class ReportPdfTheme {
     required String label,
     required pw.Widget value,
     required pw.Font font,
+    bool showLabel = true,
   }) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(vertical: 2),
     child: pw.Container(
@@ -658,8 +659,8 @@ class ReportPdfTheme {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          employeeReportFieldLabel(label, font: font),
-          pw.SizedBox(height: 3),
+          if (showLabel) employeeReportFieldLabel(label, font: font),
+          if (showLabel) pw.SizedBox(height: 3),
           pw.Padding(
             padding: const pw.EdgeInsets.symmetric(horizontal: 3),
             child: value,
@@ -672,6 +673,7 @@ class ReportPdfTheme {
   static pw.Widget employeeReportSectionTitle(
     String title, {
     required pw.Font font,
+    PdfColor? textColor,
   }) => pw.Align(
     alignment: pw.Alignment.centerRight,
     child: pw.Container(
@@ -690,7 +692,7 @@ class ReportPdfTheme {
           font: font,
           fontSize: pdfSectionTitleFontSize,
           fontWeight: pw.FontWeight.bold,
-          color: officialNavy,
+          color: textColor ?? officialNavy,
         ),
       ),
     ),

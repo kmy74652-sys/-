@@ -337,8 +337,13 @@ def main() -> None:
     require(pdf_builder, r"final widgets = <pw\.Widget>\[\s*sectionTitle\(form\.title\)", "each report card title is only the task title")
     require(pdf_builder, r"pw\.Widget answer\(String label, dynamic value\)[\s\S]{0,1300}pw\.TextSpan\([\s\S]{0,250}reportPdfSafeText\(label\)[\s\S]{0,700}formatEmployeeReportValue\(value\)", "all scalar report fields show their field label and value on one line")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: 9\.5", "PDF report titles use a compact light background and readable 9.5-point text")
-    require(pdf_builder, r"pw\.Widget fieldLabel\([\s\S]{0,700}fontSize: ReportPdfTheme\.pdfFieldLabelFontSize[\s\S]{0,300}FontWeight\.bold", "PDF field labels are visually emphasized")
-    require(pdf_builder, r"fieldLabel\(label\)[\s\S]{0,500}pw\.Table\(", "tabular report fields retain their field label above the structured table")
+    if re.search(r"pw\.Widget fieldLabel\(String label\)", pdf_builder):
+        raise AssertionError("tabular report PDF must not render the field name above its table")
+    require(pdf_builder, r"if \(type == 'table'\)[\s\S]{0,2500}pw\.Table\(", "tabular report fields keep the structured table while hiding its field name")
+    task_detail_pdf = read("apps/flutter/lib/features/tasks/task_detail_screen.dart").split("Future<void> _shareSnapshotPdf", 1)[1].split("String _", 1)[0]
+    require(task_detail_pdf, r"reportTheme\.taskScreenHeader\([\s\S]{0,250}title: 'كشف تقارير الموظف'", "task-detail PDF uses the same header as the task screen")
+    require(task_detail_pdf, r"reportTitleForDisplay = taskTitle\.isNotEmpty[\s\S]{0,200}reportHeading", "task-detail PDF prefers the task title over the report form name")
+    require(task_detail_pdf, r"showLabel: false", "task-detail PDF hides only the table field name")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
     require(employee_reports, r"SliverChildListDelegate", "employee reports are one group per employee")
     if re.search(r"_openLedgerDetails|_taskTitlePreview|_employeeReportTaskDetails|ExpansionTile", employee_reports):

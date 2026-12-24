@@ -3,9 +3,13 @@ import 'package:alshaeri_mobile/features/tasks/task_report_display.dart';
 
 void main() {
   group('employeeReportFormsFromDetails', () {
-    test('uses the task snapshot schema and submitted answers', () {
+    test('uses task title while preserving snapshot report name and answers', () {
       final forms = employeeReportFormsFromDetails({
-        'task': {'id': 'task-1', 'report_flow': 'multi_form'},
+        'task': {
+          'id': 'task-1',
+          'title': 'عنوان المهمة الفعلي',
+          'report_flow': 'multi_form',
+        },
         'snapshots': [
           {
             'id': 'snapshot-1',
@@ -42,7 +46,8 @@ void main() {
       });
 
       expect(forms, hasLength(1));
-      expect(forms.single.title, 'تقرير الزيارة');
+      expect(forms.single.title, 'عنوان المهمة الفعلي');
+      expect(forms.single.snapshot['title'], 'تقرير الزيارة');
       expect(forms.single.schema, hasLength(3));
       expect(forms.single.values['result'], 'تمت الزيارة');
       expect(forms.single.values['count'], 4);

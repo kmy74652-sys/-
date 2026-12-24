@@ -1770,10 +1770,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     String label,
     pw.Widget child, {
     required pw.Font font,
+    bool showLabel = true,
   }) => ReportPdfTheme.employeeReportAnswer(
     label: label,
     font: font,
     value: child,
+    showLabel: showLabel,
   );
 
   Future<void> _shareSnapshotPdf({
@@ -1799,46 +1801,29 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             final employeeName = '${_task?['employee_name'] ?? ''}'.trim();
             final taskTitle = title.trim();
             final reportHeading = reportTitle.trim();
-            final normalizedTaskTitle = taskTitle.replaceAll(
-              RegExp(r'\s+'),
-              ' ',
-            );
-            final normalizedReportHeading = reportHeading.replaceAll(
-              RegExp(r'\s+'),
-              ' ',
-            );
-            final showTaskTitleSeparately =
-                taskTitle.isNotEmpty &&
-                normalizedTaskTitle != normalizedReportHeading;
+            final reportTitleForDisplay = taskTitle.isNotEmpty
+                ? taskTitle
+                : (reportHeading.isEmpty ? 'نموذج تقرير' : reportHeading);
             final widgets = <pw.Widget>[
-              reportTheme.employeeReportsHeader(
+              reportTheme.taskScreenHeader(
                 title: 'كشف تقارير الموظف',
+                titleFontSize: 14,
+                titleHorizontalPadding: 12,
+                titleVerticalPadding: 8,
+                showGoldRules: false,
+                blueRuleAtBottom: true,
                 metadata: [
-                  ['الحالة', status],
-                  ['التاريخ', formatArabicDateTime(reportDate)],
                   ['الموظف', employeeName.isEmpty ? '—' : employeeName],
+                  ['التاريخ', formatArabicDateTime(reportDate)],
+                  ['الحالة', status],
                 ],
                 arabicFont: naskhFont,
               ),
               ReportPdfTheme.employeeReportSectionTitle(
-                reportHeading.isEmpty ? 'نموذج تقرير' : reportHeading,
+                reportTitleForDisplay,
                 font: naskhFont,
+                textColor: PdfColors.black,
               ),
-              if (showTaskTitleSeparately)
-                ReportPdfTheme.employeeReportAnswer(
-                  label: 'المهمة',
-                  font: naskhFont,
-                  value: pw.Text(
-                    reportPdfSafeText(taskTitle),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      font: naskhFont,
-                      fontSize: ReportPdfTheme.pdfFieldValueFontSize,
-                      color: PdfColor.fromHex('#253746'),
-                    ),
-                  ),
-                ),
             ];
             void flushNormalFields() {
               if (normalFields.isEmpty) return;
@@ -1849,7 +1834,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             for (var index = 0; index < schema.length; index++) {
               final field = schema[index];
               final key = '${field['key']}';
-              final type = '${field['type'] ?? ''}';
+              final type = '${field['type'] ?? ''}'.toLowerCase();
               final value = values[key];
               final label = _pdfFieldLabel(field, index);
               if (type == 'table') {
@@ -1859,6 +1844,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     label,
                     _pdfSnapshotTable(field, value, font: naskhFont),
                     font: naskhFont,
+                    showLabel: false,
                   ),
                 );
                 continue;

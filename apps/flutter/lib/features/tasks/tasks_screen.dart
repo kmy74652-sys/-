@@ -5073,7 +5073,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     int index,
   ) {
     final label = employeeReportFieldLabel(field, index);
-    final type = '${field['field_type'] ?? field['type'] ?? ''}';
+    final type = '${field['field_type'] ?? field['type'] ?? ''}'.toLowerCase();
     if (type != 'table') {
       return _employeeReportAnswer(
         label,
@@ -5082,22 +5082,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            label,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.navy,
-            ),
-          ),
-          const SizedBox(height: 5),
-          _employeeReportTable(field, value),
-        ],
-      ),
+      child: _employeeReportTable(field, value),
     );
   }
 
@@ -5109,7 +5094,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         textAlign: TextAlign.right,
         style: const TextStyle(
           fontWeight: FontWeight.w800,
-          color: AppColors.navy,
+          color: Colors.black,
         ),
       ),
       const SizedBox(height: 4),
@@ -5250,30 +5235,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           arabicFont: naskhFont,
         );
 
-    pw.Widget fieldLabel(String label) => pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: pw.BoxDecoration(
-        color: PdfColor.fromHex('#EAF3FA'),
-        border: pw.Border.all(color: PdfColor.fromHex('#C8D8E7'), width: .5),
-        borderRadius: pw.BorderRadius.circular(3),
-      ),
-      child: pw.Text(
-        reportPdfSafeText(label),
-        textDirection: pw.TextDirection.rtl,
-        textAlign: pw.TextAlign.right,
-        style: pw.TextStyle(
-          font: naskhFont,
-          fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
-          fontWeight: pw.FontWeight.bold,
-          color: ReportPdfTheme.officialNavy,
-        ),
-      ),
-    );
-
     pw.Widget sectionTitle(String title) => pw.Align(
       alignment: pw.Alignment.centerRight,
       child: pw.Container(
-        margin: const pw.EdgeInsets.only(top: 3, bottom: 4),
+        margin: const pw.EdgeInsets.only(top: 2, bottom: 2),
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: pw.BoxDecoration(
           color: PdfColor.fromHex('#EAF3FA'),
@@ -5288,7 +5253,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             font: naskhFont,
             fontSize: 9.5,
             fontWeight: pw.FontWeight.bold,
-            color: ReportPdfTheme.officialNavy,
+            color: PdfColors.black,
           ),
         ),
       ),
@@ -5341,7 +5306,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
       final widgets = <pw.Widget>[
         sectionTitle(form.title),
-        pw.SizedBox(height: 5),
       ];
       final renderedKeys = <String>{};
       for (var index = 0; index < form.schema.length; index++) {
@@ -5357,12 +5321,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           final columns = employeeReportTableColumns(field, rows);
           widgets.add(
             pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(vertical: 4),
+              padding: const pw.EdgeInsets.symmetric(vertical: 2),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  fieldLabel(label),
-                  pw.SizedBox(height: 3),
                   if (rows.isEmpty || columns.isEmpty)
                     pw.Text(
                       'لا توجد صفوف قابلة للعرض.',
@@ -5467,7 +5429,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           ),
         );
       }
-      widgets.add(pw.SizedBox(height: 12));
+      widgets.add(pw.SizedBox(height: 6));
       return widgets;
     }
 

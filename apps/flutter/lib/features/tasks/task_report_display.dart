@@ -298,9 +298,15 @@ List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {
     final draftValues = _stringKeyedMap(draft?['values']);
     final values = report != null ? reportValues : draftValues;
     final timestamp = report?['submitted_at'] ?? draft?['updated_at'];
+    final taskTitle = employeeReportSafeText('${task['title'] ?? ''}');
 
     return EmployeeReportFormDetail(
-      snapshot: snapshot,
+      snapshot: <String, dynamic>{
+        ...snapshot,
+        'task_title': taskTitle.isEmpty
+            ? snapshot['task_title']
+            : taskTitle,
+      },
       schema: schema,
       values: values,
       status:
