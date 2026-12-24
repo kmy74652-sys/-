@@ -125,30 +125,17 @@ class _CampaignCalculatorScreenState extends State<CampaignCalculatorScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _field(
-                          label: 'عبوة افتراضية',
-                          controller: _defaultPackageController,
-                          invalid: calculation.invalidField == 'defaultPackage',
-                          onChanged: (value) {
-                            setState(() {});
-                            unawaited(_saveSetting(_defaultPackageKey, value));
-                          },
+                          label: 'عبوة الصنف',
+                          placeholder: 'اختياري',
+                          controller: _itemPackageController,
+                          invalid: calculation.invalidField == 'itemPackage',
+                          onChanged: (_) => setState(() {}),
                           labelFontSize: 13,
                           inputFontSize: 16,
                           verticalContentPadding: 12,
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
-                  _field(
-                    label: 'عبوة الصنف',
-                    placeholder: 'اختياري',
-                    controller: _itemPackageController,
-                    invalid: calculation.invalidField == 'itemPackage',
-                    onChanged: (_) => setState(() {}),
-                    labelFontSize: 14,
-                    inputFontSize: 16,
-                    verticalContentPadding: 12,
                   ),
                   if (calculation.netInUnits != null) ...[
                     const SizedBox(height: 8),

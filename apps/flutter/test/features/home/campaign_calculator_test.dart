@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alshaeri_mobile/features/home/campaign_calculator.dart';
+import 'package:alshaeri_mobile/features/home/campaign_calculator_screen.dart';
 
 void main() {
   group('calculateCampaign', () {
@@ -104,6 +106,31 @@ void main() {
       expect(zero.monthlyCampaign, '0');
       expect(zero.statusTitle, 'لا توجد حركة (صفر) - لا يُحمّل');
     });
+  });
+
+  testWidgets('item package replaces the hidden default package field', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'campaign_calculator_default_package': '12',
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: CampaignCalculatorScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('عبوة افتراضية'), findsNothing);
+    final itemPackageLabel = find.text('عبوة الصنف');
+    final withdrawalsLabel = find.text('صافي المسحوبات');
+    expect(itemPackageLabel, findsOneWidget);
+    expect(
+      tester.getTopLeft(itemPackageLabel).dy,
+      tester.getTopLeft(withdrawalsLabel).dy,
+    );
+
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.pump();
+    expect(find.text('بوحدة الصرف = 120 (العبوة 12)'), findsOneWidget);
   });
 }
 
