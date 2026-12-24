@@ -2059,6 +2059,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                             icon: const Icon(Icons.share_outlined, size: 21),
                           ),
                         ],
+                        if (_view == 'approved_cycles' &&
+                            approvedDisplayCount > 0)
+                          IconButton(
+                            tooltip: 'طباعة المهام المعتمدة',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _exportApprovedCyclesPdf,
+                            icon: const Icon(Icons.print_outlined, size: 21),
+                          ),
                         if ((_view == 'tasks' || _view == 'ledger') &&
                             visibleTasks.isNotEmpty) ...[
                           IconButton(
@@ -2290,6 +2298,29 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         font: font,
         fontSize: fontSize,
         fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
+
+  pw.Widget _tasksPdfTitleCell(String value, {pw.Font? font}) => pw.Padding(
+    padding: const pw.EdgeInsets.all(2),
+    child: pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+      decoration: pw.BoxDecoration(
+        color: ReportPdfTheme.officialLightBlue,
+        border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
+        borderRadius: pw.BorderRadius.circular(3),
+      ),
+      child: pw.Text(
+        reportPdfSafeText(value.trim().isEmpty ? '—' : value.trim()),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: pw.TextAlign.right,
+        style: pw.TextStyle(
+          font: font,
+          fontSize: 9.5,
+          fontWeight: pw.FontWeight.bold,
+          color: ReportPdfTheme.officialNavy,
+        ),
       ),
     ),
   );
@@ -2548,15 +2579,32 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  pw.Text(
-                    reportPdfSafeText(_taskTitlePreview(members.first)),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      font: naskhFont,
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.blueGrey900,
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      decoration: pw.BoxDecoration(
+                        color: ReportPdfTheme.officialLightBlue,
+                        border: pw.Border.all(
+                          color: ReportPdfTheme.officialBorder,
+                          width: .45,
+                        ),
+                        borderRadius: pw.BorderRadius.circular(3),
+                      ),
+                      child: pw.Text(
+                        reportPdfSafeText(_taskTitlePreview(members.first)),
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          font: naskhFont,
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: ReportPdfTheme.officialNavy,
+                        ),
+                      ),
                     ),
                   ),
                   pw.Text(
@@ -2632,7 +2680,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(28),
           build: (_) => [
-            reportTheme.employeeReportsHeader(
+            reportTheme.taskScreenHeader(
               title: _view == 'ledger' ? 'كشف سجل المهام' : 'كشف المهام الحالية',
               metadata: [
                 [
@@ -2655,26 +2703,26 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   defaultVerticalAlignment:
                       pw.TableCellVerticalAlignment.middle,
                   columnWidths: const {
-                    0: pw.FixedColumnWidth(64),
-                    1: pw.FlexColumnWidth(2.8),
-                    2: pw.FlexColumnWidth(5.2),
-                    3: pw.FixedColumnWidth(72),
+                    0: pw.FlexColumnWidth(2.1),
+                    1: pw.FlexColumnWidth(4.0),
+                    2: pw.FixedColumnWidth(64),
+                    3: pw.FixedColumnWidth(70),
                   },
                   children: [
                     pw.TableRow(
                       decoration: reportTheme.tableHeaderDecoration,
                       children: [
-                        _tasksPdfCell('الحالة', bold: true, font: naskhFont),
-                        _tasksPdfCell('المخرج', bold: true, font: naskhFont),
                         _tasksPdfCell('المهمة', bold: true, font: naskhFont),
+                        _tasksPdfCell('البيان / المخرج', bold: true, font: naskhFont),
+                        _tasksPdfCell('الحالة', bold: true, font: naskhFont),
                         _tasksPdfCell('الوقت', bold: true, font: naskhFont),
                       ],
                     ),
                     ...rows.map(
                       (row) => pw.TableRow(
                         children: [
-                          _tasksPdfCell(
-                            '${row['status'] ?? 'جديدة'}',
+                          _tasksPdfTitleCell(
+                            '${row['title'] ?? '—'}',
                             font: naskhFont,
                           ),
                           _tasksPdfCell(
@@ -2682,7 +2730,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                             font: naskhFont,
                           ),
                           _tasksPdfCell(
-                            '${row['title'] ?? '—'}',
+                            '${row['status'] ?? 'جديدة'}',
                             font: naskhFont,
                           ),
                           _tasksPdfCell(
@@ -2717,6 +2765,194 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('تعذر تصدير مهام الموظف إلى PDF: $error')),
+      );
+    }
+  }
+
+  Future<void> _exportApprovedCyclesPdf() async {
+    final complete = await _ensureAllTaskPages();
+    if (!complete) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_taskPageError ?? 'لم يكتمل تحميل المهام.')),
+        );
+      }
+      return;
+    }
+    if (!_approvedCyclesLoaded) await _loadApprovedCycles();
+    if (!mounted) return;
+
+    try {
+      if (!_identityLoaded) await _loadTaskEditIdentity();
+      final query = _search.trim().toLowerCase();
+      final cycles = _approvedCycles.where((cycle) {
+        if (_isUnifiedGroupReportTask(cycle)) return false;
+        final employeeId = '${cycle['employee_user_id'] ?? ''}';
+        final title = '${cycle['title'] ?? ''}';
+        final description = '${cycle['description'] ?? ''}';
+        final employee = '${cycle['employee_name'] ?? ''}';
+        final branch = '${cycle['branch_name'] ?? ''}';
+        final priority = _taskPriorityKey(cycle['priority']);
+        final active = cycle['active'] == true;
+        final statusMatches = switch (_statusFilter) {
+          'all' || 'approved' => true,
+          'in_progress' => active,
+          'rejected' => !active,
+          _ => false,
+        };
+        final searchable = '$title $description $employee $branch'
+            .toLowerCase();
+        return _employeeMatches(employeeId) &&
+            (_priorityFilter == 'all' || priority == _priorityFilter) &&
+            (query.isEmpty || searchable.contains(query)) &&
+            statusMatches;
+      }).toList();
+      final rolledTasks =
+          _tasks.where((task) {
+            if (_isUnifiedGroupReportTask(task) ||
+                !taskIsOpenRolledUnifiedScheduleDispatch(task)) {
+              return false;
+            }
+            final employeeId = '${task['assigned_to'] ?? ''}';
+            final title = '${task['title'] ?? ''}';
+            final description = '${task['description'] ?? ''}';
+            final employee = _employeeNameForTask(task);
+            final priority = _taskPriorityKey(task['priority']);
+            final searchable = '$title $description $employee'.toLowerCase();
+            return (_statusFilter == 'all' || _statusFilter == 'in_progress') &&
+                _employeeMatches(employeeId) &&
+                (_priorityFilter == 'all' || priority == _priorityFilter) &&
+                (query.isEmpty || searchable.contains(query));
+          }).toList()..sort(
+            (a, b) => '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'),
+          );
+      final rolledBuckets = groupTaskLedgerEntries(
+        rolledTasks,
+        const {},
+        groupSimilarTasks: true,
+        fallbackGroupIdByTask: {
+          for (final task in rolledTasks)
+            if (taskNameGroupingKey(task).isNotEmpty)
+              '${task['id'] ?? ''}': taskNameGroupingKey(task),
+        },
+      );
+      final rows = <List<String>>[];
+      for (final cycle in cycles) {
+        rows.add([
+          taskDisplayText(
+            cycle['next_issue_title'],
+            fallback: taskDisplayText(cycle['title'], fallback: 'مهمة'),
+          ),
+          '${cycle['employee_name'] ?? 'موظف'}',
+          '${cycle['branch_name'] ?? 'كل الفروع'}',
+          '${cycle['issued_count'] ?? 0}',
+          _formatLedgerDate(cycle['last_issued_date']),
+          _formatLedgerDate(cycle['next_issue_date']),
+          cycle['active'] == true ? 'مفعّلة' : 'غير مفعّلة',
+        ]);
+      }
+      for (final bucket in rolledBuckets) {
+        final members = [...bucket.tasks]
+          ..sort(
+            (a, b) => '${a['due_at'] ?? ''}'.compareTo('${b['due_at'] ?? ''}'),
+          );
+        final first = members.first;
+        final last = members.last;
+        rows.add([
+          _taskTitlePreview(first),
+          _employeeNameForTask(first),
+          '${first['branch_name'] ?? '—'}',
+          '${members.length}',
+          _formatLedgerDate(last['updated_at'] ?? last['created_at']),
+          _formatLedgerDate(first['due_at']),
+          'مرحّلة',
+        ]);
+      }
+      if (rows.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد مهام معتمدة مطابقة للطباعة.')),
+        );
+        return;
+      }
+
+      final reportTheme = await ReportPdfTheme.load();
+      final font = await ReportPdfTheme.naskhFont();
+      final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final exportDate = _taskPdfExportDate(DateTime.now().toLocal());
+      final employee = _selectedEmployeeLabel().trim();
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (_) => [
+            reportTheme.taskScreenHeader(
+              title: 'كشف المهام المعتمدة',
+              metadata: [
+                ['عدد السجلات', '${rows.length}'],
+                ['تاريخ التصدير', exportDate],
+                ['الموظف', employee.isEmpty ? 'جميع الموظفين' : employee],
+              ],
+              arabicFont: font,
+            ),
+            pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Table(
+                border: reportTheme.tableBorder,
+                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(2.2),
+                  1: pw.FlexColumnWidth(1.15),
+                  2: pw.FlexColumnWidth(1.0),
+                  3: pw.FixedColumnWidth(46),
+                  4: pw.FlexColumnWidth(1.1),
+                  5: pw.FlexColumnWidth(1.1),
+                  6: pw.FixedColumnWidth(58),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: reportTheme.tableHeaderDecoration,
+                    children: [
+                      for (final label in const [
+                        'عنوان المهمة',
+                        'الموظف',
+                        'الفرع',
+                        'العدد',
+                        'آخر إصدار',
+                        'الإصدار القادم',
+                        'الحالة',
+                      ])
+                        _tasksPdfCell(
+                          label,
+                          bold: true,
+                          font: font,
+                          fontSize: 8.5,
+                        ),
+                    ],
+                  ),
+                  for (final row in rows)
+                    pw.TableRow(
+                      children: [
+                        _tasksPdfTitleCell(row[0], font: font),
+                        for (final value in row.skip(1))
+                          _tasksPdfCell(value, font: font, fontSize: 8.5),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+          footer: (context) => reportTheme.footer(context),
+        ),
+      );
+      final bytes = await document.save();
+      await Printing.layoutPdf(
+        name: 'المهام المعتمدة.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر طباعة المهام المعتمدة: $error')),
       );
     }
   }
@@ -5000,7 +5236,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final naskhFont = await ReportPdfTheme.naskhFont();
     pw.Widget employeeReportsHeader(String employeeName) =>
-        reportTheme.employeeReportsHeader(
+        reportTheme.taskScreenHeader(
           title: 'كشف تقارير الموظف',
           metadata: [
             ['إلى', endDateLabel],
@@ -5033,8 +5269,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     pw.Widget sectionTitle(String title) => pw.Align(
       alignment: pw.Alignment.centerRight,
       child: pw.Container(
-        margin: const pw.EdgeInsets.only(top: 4, bottom: 5),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        margin: const pw.EdgeInsets.only(top: 3, bottom: 4),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: pw.BoxDecoration(
           color: PdfColor.fromHex('#EAF3FA'),
           border: pw.Border.all(color: PdfColor.fromHex('#B8D0E3'), width: .6),
@@ -5046,7 +5282,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             font: naskhFont,
-            fontSize: ReportPdfTheme.pdfSectionTitleFontSize,
+            fontSize: 9.5,
             fontWeight: pw.FontWeight.bold,
             color: ReportPdfTheme.officialNavy,
           ),

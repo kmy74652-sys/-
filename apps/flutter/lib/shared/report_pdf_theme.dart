@@ -431,6 +431,161 @@ class ReportPdfTheme {
     );
   }
 
+  /// Compact administrative header used by every PDF exported from the task
+  /// screen. It keeps employee/date details on the left, the document title
+  /// centered, and the live organization identity and logo on the right.
+  pw.Widget taskScreenHeader({
+    required String title,
+    required List<List<String>> metadata,
+    required pw.Font arabicFont,
+  }) {
+    final companyName = reportPdfSafeText(
+      settings.reportCompanyName.isEmpty
+          ? 'مؤسسة الشاعري للتجارة العامة'
+          : settings.reportCompanyName,
+    );
+    final englishCompanyName = reportPdfSafeText(
+      settings.reportEnglishCompanyName,
+    );
+    final visibleMetadata = metadata
+        .where((item) => item.length >= 2 && item[1].trim().isNotEmpty)
+        .toList();
+
+    pw.Widget metadataLine(List<String> item) => pw.RichText(
+      textDirection: pw.TextDirection.rtl,
+      textAlign: pw.TextAlign.right,
+      text: pw.TextSpan(
+        children: [
+          pw.TextSpan(
+            text: '${reportPdfSafeText(item[0])}: ',
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: 8.5,
+              fontWeight: pw.FontWeight.bold,
+              color: officialNavy,
+            ),
+          ),
+          pw.TextSpan(
+            text: reportPdfSafeText(item[1]),
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: 8.5,
+              color: PdfColor.fromHex('#263746'),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 10),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Container(height: 3, color: officialNavy),
+          pw.Container(
+            height: 1.2,
+            margin: const pw.EdgeInsets.only(top: 2, bottom: 7),
+            color: officialGold,
+          ),
+          pw.Directionality(
+            textDirection: pw.TextDirection.ltr,
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      for (final item in visibleMetadata) metadataLine(item),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Align(
+                    alignment: pw.Alignment.center,
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 6,
+                      ),
+                      decoration: pw.BoxDecoration(
+                        color: officialNavy,
+                        borderRadius: pw.BorderRadius.circular(5),
+                      ),
+                      child: pw.Text(
+                        reportPdfSafeText(title),
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                          font: arabicFont,
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Expanded(
+                  flex: 4,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      pw.Text(
+                        companyName,
+                        textDirection: pw.TextDirection.rtl,
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          font: arabicFont,
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                          color: officialNavy,
+                        ),
+                      ),
+                      if (englishCompanyName.isNotEmpty)
+                        pw.Text(
+                          englishCompanyName,
+                          textDirection: pw.TextDirection.ltr,
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(
+                            font: latinBold,
+                            fontSize: 8.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: officialNavy,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(width: 6),
+                if (logo != null)
+                  pw.SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: pw.Image(logo!, fit: pw.BoxFit.contain),
+                  )
+                else
+                  pw.SizedBox(width: 6),
+              ],
+            ),
+          ),
+          pw.Container(
+            height: .8,
+            margin: const pw.EdgeInsets.only(top: 7),
+            color: officialGold,
+          ),
+        ],
+      ),
+    );
+  }
+
   pw.Widget _metadataCell(String label, String value) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
     child: pw.Text(
