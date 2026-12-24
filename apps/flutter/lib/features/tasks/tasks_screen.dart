@@ -5242,6 +5242,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           titleHorizontalPadding: 12,
           titleVerticalPadding: 8,
           showGoldRules: false,
+          blueRuleAtBottom: true,
           metadata: [
             ['الموظف', employeeName],
             ['التاريخ', 'من $startDateLabel إلى $endDateLabel'],
@@ -5293,7 +5294,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       ),
     );
 
-    pw.Widget answer(String label, dynamic value, {bool inline = false}) =>
+    pw.Widget answer(String label, dynamic value) =>
         pw.Padding(
           padding: const pw.EdgeInsets.symmetric(vertical: 2),
           child: pw.Container(
@@ -5307,66 +5308,40 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               ),
               borderRadius: pw.BorderRadius.circular(4),
             ),
-            child: inline
-                ? pw.RichText(
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    text: pw.TextSpan(
-                      children: [
-                        pw.TextSpan(
-                          text: '${reportPdfSafeText(label)}: ',
-                          style: pw.TextStyle(
-                            font: naskhFont,
-                            fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
-                            fontWeight: pw.FontWeight.bold,
-                            color: ReportPdfTheme.officialNavy,
-                          ),
-                        ),
-                        pw.TextSpan(
-                          text: reportPdfSafeText(
-                            formatEmployeeReportValue(value),
-                          ),
-                          style: pw.TextStyle(
-                            font: naskhFont,
-                            fontSize: ReportPdfTheme.pdfFieldValueFontSize,
-                            color: PdfColor.fromHex('#253746'),
-                          ),
-                        ),
-                      ],
+            child: pw.RichText(
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              text: pw.TextSpan(
+                children: [
+                  pw.TextSpan(
+                    text: '${reportPdfSafeText(label)}: ',
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
+                      fontWeight: pw.FontWeight.bold,
+                      color: ReportPdfTheme.officialNavy,
                     ),
-                  )
-                : pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: [
-                      fieldLabel(label),
-                      pw.SizedBox(height: 3),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 3),
-                        child: pw.Text(
-                          reportPdfSafeText(formatEmployeeReportValue(value)),
-                          textDirection: pw.TextDirection.rtl,
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(
-                            font: naskhFont,
-                            fontSize: ReportPdfTheme.pdfFieldValueFontSize,
-                            color: PdfColor.fromHex('#253746'),
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
+                  pw.TextSpan(
+                    text: reportPdfSafeText(
+                      formatEmployeeReportValue(value),
+                    ),
+                    style: pw.TextStyle(
+                      font: naskhFont,
+                      fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                      color: PdfColor.fromHex('#253746'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
 
     List<pw.Widget> formWidgets(EmployeeReportFormDetail form) {
-      final hasNotesField = form.schema.asMap().entries.any(
-        (entry) => employeeReportFieldLabel(entry.value, entry.key) == 'ملاحظات',
-      );
       final widgets = <pw.Widget>[
-        if (!hasNotesField) ...[
-          sectionTitle(form.title),
-          pw.SizedBox(height: 5),
-        ],
+        sectionTitle(form.title),
+        pw.SizedBox(height: 5),
       ];
       final renderedKeys = <String>{};
       for (var index = 0; index < form.schema.length; index++) {
@@ -5375,8 +5350,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         final label = employeeReportFieldLabel(field, index);
         if (key.isNotEmpty) renderedKeys.add(key);
         final value = key.isEmpty ? null : form.values[key];
-        final isNotesField = label == 'ملاحظات';
-        final displayLabel = isNotesField ? form.title : label;
         final type = '${field['field_type'] ?? field['type'] ?? ''}'
             .toLowerCase();
         if (type == 'table') {
@@ -5388,7 +5361,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  fieldLabel(displayLabel),
+                  fieldLabel(label),
                   pw.SizedBox(height: 3),
                   if (rows.isEmpty || columns.isEmpty)
                     pw.Text(
@@ -5470,11 +5443,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           );
         } else {
           widgets.add(
-            answer(
-              displayLabel,
-              formatEmployeeReportFieldValue(field, value),
-              inline: isNotesField,
-            ),
+            answer(label, formatEmployeeReportFieldValue(field, value)),
           );
         }
       }

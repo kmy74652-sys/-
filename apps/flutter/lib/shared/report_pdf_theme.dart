@@ -442,6 +442,7 @@ class ReportPdfTheme {
     double titleHorizontalPadding = 9,
     double titleVerticalPadding = 6,
     bool showGoldRules = true,
+    bool blueRuleAtBottom = false,
   }) {
     final companyName = reportPdfSafeText(
       settings.reportCompanyName.isEmpty
@@ -486,7 +487,8 @@ class ReportPdfTheme {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          pw.Container(height: 3, color: officialNavy),
+          if (!blueRuleAtBottom)
+            pw.Container(height: 3, color: officialNavy),
           if (showGoldRules)
             pw.Container(
               height: 1.2,
@@ -586,6 +588,12 @@ class ReportPdfTheme {
               height: .8,
               margin: const pw.EdgeInsets.only(top: 7),
               color: officialGold,
+            ),
+          if (blueRuleAtBottom)
+            pw.Container(
+              height: 3,
+              margin: const pw.EdgeInsets.only(top: 7),
+              color: officialNavy,
             ),
         ],
       ),
