@@ -522,13 +522,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       ...config,
       'columns': (config['columns'] as List).map((value) {
         if (value is! Map) return value;
-        final column = Map<String, dynamic>.from(value);
-        final storedType = storedReportDesignerTableColumnType(
-          column['type'] ?? column['field_type'],
+        return reportDesignerTableColumnForStorage(
+          Map<String, dynamic>.from(value),
         );
-        column['type'] = storedType;
-        if (column.containsKey('field_type')) column['field_type'] = storedType;
-        return column;
       }).toList(),
     };
   }

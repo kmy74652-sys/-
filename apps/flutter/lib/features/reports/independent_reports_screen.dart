@@ -19,6 +19,7 @@ import '../../shared/form_widgets.dart';
 import '../../shared/report_number_input.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
+import '../admin/report_designer_field_types.dart';
 import 'independent_signature_capture.dart';
 
 class IndependentReportsScreen extends StatefulWidget {
@@ -541,7 +542,19 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             final row = decoded[index];
             if (row is! Map) return 'بيانات الجدول «${field.label}» غير صالحة.';
             for (final column in columns) {
-              final type = column['type'];
+              final type = canonicalReportDesignerTableColumnType(
+                column['type'] ?? column['field_type'],
+                inputType: column['input_type'],
+              );
+              if (type == 'date') {
+                final value = row['${column['key'] ?? ''}'];
+                if (value != null &&
+                    '$value'.trim().isNotEmpty &&
+                    DateTime.tryParse('$value') == null) {
+                  return 'أدخل تاريخًا صالحًا في «${column['label'] ?? column['key']}» بالصف ${index + 1}.';
+                }
+                continue;
+              }
               if (!{
                 'number',
                 'integer',
@@ -2159,7 +2172,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
           'key': (map['key'] ?? 'column_${i + 1}').toString(),
           'label': (map['label'] ?? map['name'] ?? map['key'] ?? 'عمود')
               .toString(),
-          'type': (map['type'] ?? map['field_type'] ?? 'short_text').toString(),
+          'type': canonicalReportDesignerTableColumnType(
+            map['type'] ?? map['field_type'],
+            inputType: map['input_type'],
+          ),
           'options': map['options'] is List
               ? (map['options'] as List).map((e) => e.toString()).toList()
               : <String>[],
@@ -2239,7 +2255,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
               ? null
               : () {
                   final row = <String, dynamic>{
-                    for (final column in columns) column['key'].toString(): '',
+                    for (final column in columns)
+                      column['key'].toString(): column['type'] == 'date'
+                          ? _today
+                          : '',
                   };
                   saveRows([...rows, row]);
                 },
@@ -2289,6 +2308,46 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         onChanged: locked
             ? null
             : (checked) => onChanged(checked == true ? 'true' : 'false'),
+      );
+    }
+    if (type == 'date') {
+      final selected = DateTime.tryParse(value)?.toLocal();
+      final shown = selected ?? DateTime.now();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: InkWell(
+          onTap: locked
+              ? null
+              : () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: selected ?? DateTime.now(),
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked == null || !mounted) return;
+                  onChanged(
+                    '${picked.year.toString().padLeft(4, '0')}-'
+                    '${picked.month.toString().padLeft(2, '0')}-'
+                    '${picked.day.toString().padLeft(2, '0')}',
+                  );
+                },
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: column['label'].toString(),
+              border: const OutlineInputBorder(),
+              suffixIcon: const Icon(Icons.calendar_today_outlined),
+            ),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${shown.day.toString().padLeft(2, '0')}/'
+                '${shown.month.toString().padLeft(2, '0')}/${shown.year}',
+                textAlign: TextAlign.right,
+              ),
+            ),
+          ),
+        ),
       );
     }
     return Padding(

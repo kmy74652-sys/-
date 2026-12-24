@@ -114,6 +114,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
       final column = columns[index];
       final type = canonicalReportDesignerTableColumnType(
         column['type'] ?? column['field_type'],
+        inputType: column['input_type'],
       );
       final label = '${column['label'] ?? ''}';
       final isGeneratedDefault = RegExp(r'^عمود\s+\d+$').hasMatch(label.trim());
@@ -191,6 +192,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
                   if (value != null) {
                     updateColumn(index, {
                       'type': value,
+                      'input_type': value == 'date' ? 'date' : null,
                       if (column.containsKey('field_type')) 'field_type': value,
                     });
                   }
@@ -262,6 +264,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
                   DropdownButtonFormField<String>(
                     value: canonicalReportDesignerTableColumnType(
                       columns[index]['type'] ?? columns[index]['field_type'],
+                      inputType: columns[index]['input_type'],
                     ),
                     isExpanded: true,
                     decoration: const InputDecoration(
@@ -280,6 +283,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
                       if (value != null) {
                         updateColumn(index, {
                           'type': value,
+                          'input_type': value == 'date' ? 'date' : null,
                           if (columns[index].containsKey('field_type'))
                             'field_type': value,
                         });
@@ -298,6 +302,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
                   ),
                   if (canonicalReportDesignerTableColumnType(
                         columns[index]['type'] ?? columns[index]['field_type'],
+                        inputType: columns[index]['input_type'],
                       ) ==
                       'select')
                     ReportFieldOptionsEditor(

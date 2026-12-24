@@ -21,6 +21,7 @@ import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_number_input.dart';
+import '../admin/report_designer_field_types.dart';
 import '../../shared/task_time_format.dart';
 import '../../shared/report_pdf_theme.dart';
 import 'task_report_display.dart';
@@ -1097,7 +1098,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       return {
         'key': '${c['key'] ?? 'column_${e.key + 1}'}',
         'label': '${c['label'] ?? c['name'] ?? c['key'] ?? 'عمود'}',
-        'type': '${c['type'] ?? c['field_type'] ?? 'short_text'}',
+        'type': canonicalReportDesignerTableColumnType(
+          c['type'] ?? c['field_type'],
+          inputType: c['input_type'],
+        ),
         'required': c['required'] == true || c['is_required'] == true,
         'options': c['options'] is List ? c['options'] : <dynamic>[],
       };
@@ -1208,6 +1212,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             return 'أدخل رقمًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
           if (ct == 'select' && !(c['options'] as List).contains(str))
             return 'اختر خيارًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
+          if (ct == 'date' && _parseFlexibleDate(str) == null)
+            return 'أدخل تاريخًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
           if (ct == 'boolean' &&
               cell != true &&
               cell != false &&
@@ -1347,7 +1353,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ...rows,
                       {
                         for (final c in cols)
-                          '${c['key']}': c['type'] == 'boolean' ? null : '',
+                          '${c['key']}': c['type'] == 'date'
+                              ? _canonicalDateValue(
+                                  DateTime.now().toIso8601String(),
+                                  'date',
+                                )
+                              : c['type'] == 'boolean'
+                              ? null
+                              : '',
                       },
                     ]);
                   },
@@ -1394,6 +1407,39 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         controlAffinity: ListTileControlAffinity.leading,
         onChanged: onChange,
       );
+    if (type == 'date') {
+      final selected = _parseFlexibleDate('${value ?? ''}')?.toLocal();
+      final shown = selected ?? DateTime.now();
+      return InkWell(
+        key: key,
+        onTap: _saving
+            ? null
+            : () async {
+                FocusManager.instance.primaryFocus?.unfocus();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: selected ?? DateTime.now(),
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2100),
+                );
+                if (picked == null || !mounted) return;
+                onChange(_canonicalDateValue(picked.toIso8601String(), 'date'));
+              },
+        child: InputDecorator(
+          decoration: _taskReportInputDecoration(label).copyWith(
+            suffixIcon: const Icon(Icons.calendar_today_outlined),
+          ),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '${shown.day.toString().padLeft(2, '0')}/'
+              '${shown.month.toString().padLeft(2, '0')}/${shown.year}',
+              style: const TextStyle(fontSize: 14, color: Colors.black),
+            ),
+          ),
+        ),
+      );
+    }
     return TextFormField(
       key: key,
       initialValue: '${value ?? ''}',

@@ -25,6 +25,7 @@ const reportDesignerTableColumnTypes = <String, String>{
   'short_text': 'نص',
   'long_text': 'نص طويل',
   'number': 'رقم',
+  'date': 'تاريخ',
   'select': 'قائمة',
   'boolean': 'نعم/لا',
 };
@@ -54,8 +55,12 @@ String canonicalTaskReportDesignerFieldType(Object? raw) {
       : 'short_text';
 }
 
-String canonicalReportDesignerTableColumnType(Object? raw) {
+String canonicalReportDesignerTableColumnType(
+  Object? raw, {
+  Object? inputType,
+}) {
   final type = raw?.toString() ?? '';
+  if (type == 'short_text' && inputType?.toString() == 'date') return 'date';
   if (type == 'number' || legacyNumericReportFieldTypes.contains(type)) {
     return 'number';
   }
@@ -64,7 +69,28 @@ String canonicalReportDesignerTableColumnType(Object? raw) {
 
 String storedReportDesignerTableColumnType(Object? raw) {
   final type = canonicalReportDesignerTableColumnType(raw);
-  return type == 'number' ? 'quantity' : type;
+  if (type == 'number') return 'quantity';
+  if (type == 'date') return 'short_text';
+  return type;
+}
+
+Map<String, dynamic> reportDesignerTableColumnForStorage(
+  Map<String, dynamic> source,
+) {
+  final column = Map<String, dynamic>.from(source);
+  final editorType = canonicalReportDesignerTableColumnType(
+    column['type'] ?? column['field_type'],
+    inputType: column['input_type'],
+  );
+  final storedType = storedReportDesignerTableColumnType(editorType);
+  column['type'] = storedType;
+  if (column.containsKey('field_type')) column['field_type'] = storedType;
+  if (editorType == 'date') {
+    column['input_type'] = 'date';
+  } else {
+    column.remove('input_type');
+  }
+  return column;
 }
 
 List<Map<String, dynamic>> normalizeReportDesignerTableColumns(Object? raw) {
@@ -87,6 +113,7 @@ List<Map<String, dynamic>> normalizeReportDesignerTableColumns(Object? raw) {
         : <String, dynamic>{};
     final type = canonicalReportDesignerTableColumnType(
       column['type'] ?? column['field_type'],
+      inputType: column['input_type'],
     );
     return <String, dynamic>{
       ...column,
@@ -127,16 +154,7 @@ List<Map<String, dynamic>> reportSchemaForStorage(
   if (type == 'table' && config['columns'] is List) {
     config['columns'] = normalizeReportDesignerTableColumns(
       config['columns'],
-    ).map((column) {
-      final storedType = storedReportDesignerTableColumnType(
-        column['type'] ?? column['field_type'],
-      );
-      column['type'] = storedType;
-      if (column.containsKey('field_type')) {
-        column['field_type'] = storedType;
-      }
-      return column;
-    }).toList();
+    ).map(reportDesignerTableColumnForStorage).toList();
   }
   field['config'] = config;
   return field;
