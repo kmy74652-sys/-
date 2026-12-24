@@ -303,9 +303,10 @@ def main() -> None:
     require(pdf_filename, r"_employeeName\(employeeId\)[\s\S]{0,300}\$\{safeName\.isEmpty \? 'تقارير الموظف' : safeName\}\.pdf", "employee PDF filename is Arabic and uses the displayed employee name")
     require(tasks_screen, r"'تقارير الموظفين\.pdf'", "multi-employee PDF filename is Arabic")
     pdf_builder = tasks_screen.split("Future<Uint8List> _buildApprovedEmployeeReportsPdf", 1)[1].split("String _employeeReportsPdfFileName", 1)[0]
-    require(pdf_builder, r"reportTheme\.employeeReportsHeader\([\s\S]{0,450}title: 'كشف تقارير الموظف'[\s\S]{0,250}metadata: \[\s*\['إلى', endDateLabel\],\s*\['من', startDateLabel\],\s*\['الموظف', employeeName\]", "employee report PDF delegates to the shared header and preserves employee/date cell order")
+    require(pdf_builder, r"reportTheme\.taskScreenHeader\([\s\S]{0,450}title: 'كشف تقارير الموظف'[\s\S]{0,250}metadata: \[\s*\['إلى', endDateLabel\],\s*\['من', startDateLabel\],\s*\['الموظف', employeeName\]", "employee report PDF delegates to the task-screen header and preserves employee/date cell order")
     pdf_theme = read("apps/flutter/lib/shared/report_pdf_theme.dart")
     header_builder = pdf_theme.split("pw.Widget employeeReportsHeader", 1)[1].split("pw.Widget _metadataCell", 1)[0]
+    task_header_builder = pdf_theme.split("pw.Widget taskScreenHeader", 1)[1].split("pw.Widget _metadataCell", 1)[0]
     require(pdf_theme, r"OrganizationBrandingStore\.instance\.forSession\(\)[\s\S]{0,1800}logoUrl[\s\S]{0,700}pw\.MemoryImage\(response\.bodyBytes\)", "shared PDF theme loads the current institution logo from application branding")
     require(header_builder, r"logo == null[\s\S]{0,150}pw\.Image\(logo!", "employee report header renders the institution logo dynamically")
     require(header_builder, r"settings\.reportCompanyName[\s\S]{0,400}settings\.reportEnglishCompanyName", "employee report header uses the institution names configured in the application")
@@ -313,10 +314,14 @@ def main() -> None:
         raise AssertionError("PDF headers must be composed from live branding, not a static banner image")
     require(header_builder, r"border: pw\.TableBorder\.all\(color: officialBorder", "employee report metadata keeps the blue table border")
     require(header_builder, r"for \(final cell in cells\) metadataCell\(cell\[0\], cell\[1\]\)", "employee report metadata keeps the supplied cell order")
+    require(task_header_builder, r"pw\.Directionality\([\s\S]{0,120}textDirection: pw\.TextDirection\.ltr[\s\S]{0,180}pw\.Row", "task-screen PDF header places metadata, title, organization and logo in one aligned row")
+    require(task_header_builder, r"for \(final item in visibleMetadata\) metadataLine\(item\)", "task-screen PDF header includes employee/date metadata")
+    require(task_header_builder, r"reportPdfSafeText\(title\)", "task-screen PDF header includes the section title")
+    require(task_header_builder, r"pw\.Image\(logo!, fit: pw\.BoxFit\.contain\)", "task-screen PDF header renders the live organization logo")
     require(tasks_screen, r"String formatIsoDate\(DateTime date\)[\s\S]{0,350}date.month\.toString\(\)\.padLeft\(2, '0'\)[\s\S]{0,150}date.day\.toString\(\)\.padLeft\(2, '0'\)", "employee report dates use the yyyy-MM-dd format")
     require(tasks_screen, r"final startDateLabel = _employeeReportStartDate == null[\s\S]{0,200}final endDateLabel = formatIsoDate\(_employeeReportEndDate\)[\s\S]{0,250}startDateLabel: startDateLabel,[\s\S]{0,100}endDateLabel: endDateLabel", "employee report PDF uses the selected start and end filters separately")
     require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,250}pw\.Align\([\s\S]{0,100}Alignment\.centerRight", "PDF report title background wraps the right-aligned title")
-    require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: ReportPdfTheme\.pdfSectionTitleFontSize", "PDF report titles use a compact light background")
+    require(pdf_builder, r"pw\.Widget sectionTitle\([\s\S]{0,700}#EAF3FA[\s\S]{0,600}fontSize: 9\.5", "PDF report titles use a compact light background and readable 9.5-point text")
     require(pdf_builder, r"pw\.Widget fieldLabel\([\s\S]{0,700}fontSize: ReportPdfTheme\.pdfFieldLabelFontSize[\s\S]{0,300}FontWeight\.bold", "PDF field labels are visually emphasized")
     require(pdf_builder, r"fieldLabel\(label\)[\s\S]{0,400}formatEmployeeReportValue\(value\)", "PDF field labels and details are rendered separately")
     require(tasks_screen, r"\.timeout\(const Duration\(seconds: 25\)\)", "employee report bundle fetch has a bounded timeout")
