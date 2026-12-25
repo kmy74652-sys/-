@@ -1341,18 +1341,18 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ? (_selectedReport == null
                 ? 'auto'
                 : 'ready:${_selectedReport!.versionId}')
-            : _reportMode,
+        : _reportMode,
         isExpanded: true,
         style: _flatInputStyle,
-        decoration: InputDecoration(
-          labelText: referenceFlatStyle || !widget.flatStyle
-              ? 'عنوان التقرير'
-              : null,
-          hintText: widget.flatStyle && !referenceFlatStyle
-              ? 'اختر عنوان التقرير'
-              : null,
-          isDense: true,
-        ),
+        decoration: referenceFlatStyle || !widget.flatStyle
+            ? const InputDecoration(
+                labelText: 'عنوان التقرير',
+                isDense: true,
+              )
+            : const InputDecoration(
+                hintText: 'اختر عنوان التقرير',
+                isDense: true,
+              ),
         items: [
           const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
           const DropdownMenuItem(value: 'auto', child: Text('يدوي')),
