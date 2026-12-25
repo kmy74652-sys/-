@@ -1160,12 +1160,33 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     final tasks = _currentTaskRows();
     final generalTemplates = _reportTemplatesForCurrentRole();
     final generalTemplateIds = generalTemplates.map((item) => item.versionId).toSet();
-    return _section(
-      AppCustomizer.instance.unifiedLabel('report'),
-      Column(
+    final referenceFlatStyle =
+        widget.flatStyle && !widget.approvedCycleCustomization;
+    final reportActions = <Widget>[
+      if (tasks.isNotEmpty)
+        IconButton(
+          tooltip: _reportMode == 'general'
+              ? 'معاينة التقرير العام المختصر'
+              : 'إضافة وتعديل حقول التقرير يدويًا',
+          onPressed: () => _editTaskReportManually(tasks),
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
+        ),
+      IconButton(
+        tooltip: 'فتح مصمم التقارير',
+        onPressed: _openReportDesigner,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
+      ),
+    ];
+    final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.flatStyle)
+          if (widget.flatStyle && !referenceFlatStyle)
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
@@ -1181,44 +1202,21 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                 ),
               ),
             ),
-          DropdownButtonFormField<String>(
-            value: _reportMode == 'ready'
-                ? (selected == null ? 'auto' : 'ready:${selected.versionId}')
-                : _reportMode,
-            isExpanded: true,
-            style: _flatInputStyle,
-            decoration: widget.flatStyle
-                ? const InputDecoration(
-                    hintText: 'اختر عنوان التقرير',
-                    isDense: true,
-                  )
-                : const InputDecoration(
-                    labelText: 'عنوان التقرير',
-                    isDense: true,
-                  ),
-            items: [
-              const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
-              const DropdownMenuItem(value: 'auto', child: Text('يدوي')),
-              if (widget.reports.isEmpty)
-                const DropdownMenuItem(value: 'ready-unavailable', enabled: false, child: Text('قالب جاهز (لا توجد قوالب منشورة)')),
-              ...widget.reports.map((item) => DropdownMenuItem(
-                    value: 'ready:${item.versionId}',
-                    child: Text(item.title, overflow: TextOverflow.ellipsis),
-                  )),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              if (value == 'none') {
-                setState(() { _reportMode = 'none'; _reportVersionId = null; _reportTemplateId = null; });
-              } else if (value == 'auto') {
-                setState(() { _reportMode = 'auto'; _reportVersionId = null; _reportTemplateId = null; });
-              } else if (value.startsWith('ready:')) {
-                final versionId = value.substring('ready:'.length);
-                final item = widget.reports.firstWhere((item) => item.versionId == versionId);
-                setState(() { _reportMode = 'ready'; _reportVersionId = item.versionId; _reportTemplateId = item.templateId; });
-              }
-            },
-          ),
+          if (referenceFlatStyle)
+            Row(
+              textDirection: TextDirection.rtl,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _reportDropdownField(referenceFlatStyle: true),
+                ),
+                const SizedBox(width: 4),
+                ...reportActions,
+              ],
+            )
+          else
+            _reportDropdownField(referenceFlatStyle: false),
           if (_reportMode == 'general') ...[
             const SizedBox(height: 10),
             Container(
@@ -1324,34 +1322,80 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
               ],
             ),
         ],
-      ),
+      );
+    if (referenceFlatStyle) return content;
+    return _section(
+      AppCustomizer.instance.unifiedLabel('report'),
+      content,
       actions: Row(
         mainAxisSize: MainAxisSize.min,
         textDirection: TextDirection.rtl,
-        children: [
-          if (tasks.isNotEmpty)
-            IconButton(
-              tooltip: _reportMode == 'general'
-                  ? 'معاينة التقرير العام المختصر'
-                  : 'إضافة وتعديل حقول التقرير يدويًا',
-              onPressed: () => _editTaskReportManually(tasks),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
-            ),
-          IconButton(
-            tooltip: 'فتح مصمم التقارير',
-            onPressed: _openReportDesigner,
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-            icon: const Icon(Icons.add_circle_outline, color: AppColors.green),
-          ),
-        ],
+        children: reportActions,
       ),
     );
   }
+
+  Widget _reportDropdownField({required bool referenceFlatStyle}) =>
+      DropdownButtonFormField<String>(
+        value: _reportMode == 'ready'
+            ? (_selectedReport == null
+                ? 'auto'
+                : 'ready:${_selectedReport!.versionId}')
+            : _reportMode,
+        isExpanded: true,
+        style: _flatInputStyle,
+        decoration: InputDecoration(
+          labelText: referenceFlatStyle || !widget.flatStyle
+              ? 'عنوان التقرير'
+              : null,
+          hintText: widget.flatStyle && !referenceFlatStyle
+              ? 'اختر عنوان التقرير'
+              : null,
+          isDense: true,
+        ),
+        items: [
+          const DropdownMenuItem(value: 'none', child: Text('بدون تقرير')),
+          const DropdownMenuItem(value: 'auto', child: Text('يدوي')),
+          if (widget.reports.isEmpty)
+            const DropdownMenuItem(
+              value: 'ready-unavailable',
+              enabled: false,
+              child: Text('قالب جاهز (لا توجد قوالب منشورة)'),
+            ),
+          ...widget.reports.map(
+            (item) => DropdownMenuItem(
+              value: 'ready:${item.versionId}',
+              child: Text(item.title, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        ],
+        onChanged: (value) {
+          if (value == null) return;
+          if (value == 'none') {
+            setState(() {
+              _reportMode = 'none';
+              _reportVersionId = null;
+              _reportTemplateId = null;
+            });
+          } else if (value == 'auto') {
+            setState(() {
+              _reportMode = 'auto';
+              _reportVersionId = null;
+              _reportTemplateId = null;
+            });
+          } else if (value.startsWith('ready:')) {
+            final versionId = value.substring('ready:'.length);
+            final item = widget.reports.firstWhere(
+              (item) => item.versionId == versionId,
+            );
+            setState(() {
+              _reportMode = 'ready';
+              _reportVersionId = item.versionId;
+              _reportTemplateId = item.templateId;
+            });
+          }
+        },
+      );
 
   Future<void> _shareGeneralReportPdf(List<UnifiedTaskRowData> tasks) async {
     try {
@@ -2032,10 +2076,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     Text priorityText(String value, String label) => Text(
           label,
           textAlign: TextAlign.right,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: _priorityColor(value),
             fontSize: widget.flatStyle
-                ? 12 * AppCustomizer.instance.unifiedFontScale
+                ? 11 * AppCustomizer.instance.unifiedFontScale
                 : 13,
             fontWeight: FontWeight.w800,
           ),
@@ -2046,10 +2093,11 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
           ? row.priority
           : 'normal',
       isExpanded: true,
+      iconSize: 18,
       style: TextStyle(
         color: _priorityColor(row.priority),
         fontSize: widget.flatStyle
-            ? 12 * AppCustomizer.instance.unifiedFontScale
+            ? 11 * AppCustomizer.instance.unifiedFontScale
             : 13,
         fontWeight: FontWeight.w800,
       ),
@@ -2079,14 +2127,14 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         style: TextStyle(
           color: widget.flatStyle ? Colors.black : null,
           fontSize: widget.flatStyle
-              ? 12 * AppCustomizer.instance.unifiedFontScale
+              ? 11 * AppCustomizer.instance.unifiedFontScale
               : 12,
         ),
         decoration: InputDecoration(
           labelText: 'التاريخ',
           isDense: true,
           contentPadding: widget.flatStyle
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 7)
               : const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
           suffixIcon: IconButton(
             tooltip: 'اختيار التاريخ',
