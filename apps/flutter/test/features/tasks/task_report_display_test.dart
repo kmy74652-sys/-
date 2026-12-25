@@ -489,4 +489,18 @@ void main() {
       'اختيار أول، اختيار ثان',
     );
   });
+
+  test('matches a choice by its stored value or displayed label', () {
+    final field = {
+      'options': [
+        {'value': 'completed', 'label': 'مكتملة'},
+        'مؤجلة',
+      ],
+    };
+
+    expect(employeeReportChoiceValue(field, 'completed'), 'completed');
+    expect(employeeReportChoiceValue(field, 'مكتملة'), 'completed');
+    expect(employeeReportChoiceValue(field, ' مؤجلة '), 'مؤجلة');
+    expect(employeeReportChoiceValue(field, 'غير موجودة'), isNull);
+  });
 }

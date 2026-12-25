@@ -1158,15 +1158,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ].contains(type) &&
         (v is! num || !v.isFinite || (type == 'integer' && v % 1 != 0)))
       return 'أدخل رقمًا صالحًا في «$label». ${type == 'integer' ? 'يجب أن يكون عددًا صحيحًا.' : ''}';
-    final allowedOptions = employeeReportChoiceOptions(f)
-        .map((option) => option['value'])
-        .toSet();
-    if (type == 'select' && !allowedOptions.contains('$v'))
+    if (type == 'select' && employeeReportChoiceValue(f, v) == null)
       return 'اختر قيمة متاحة في «$label».';
     if (type == 'multiselect' &&
         (v is! List ||
             (f['required'] == true && v.isEmpty) ||
-            v.any((x) => !allowedOptions.contains('$x'))))
+            v.any((x) => employeeReportChoiceValue(f, x) == null)))
       return 'تحقق من الاختيارات في «$label».';
     if ((type == 'boolean' || type == 'checkbox') && v is! bool)
       return 'اختر نعم أو لا في «$label».';
@@ -1210,7 +1207,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ].contains(ct) &&
               parseReportNumberInput(str) == null)
             return 'أدخل رقمًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
-          if (ct == 'select' && !(c['options'] as List).contains(str))
+          if (ct == 'select' &&
+              employeeReportChoiceValue({'options': c['options']}, cell) ==
+                  null)
             return 'اختر خيارًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
           if (ct == 'date' && _parseFlexibleDate(str) == null)
             return 'أدخل تاريخًا صالحًا في «${c['label']}» بالصف ${i + 1}.';
@@ -1382,19 +1381,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }) {
     final type = '${c['type']}',
         label = '${c['label']}${c['required'] == true ? ' *' : ''}';
-    if (type == 'select')
+    if (type == 'select') {
+      final choiceField = {'options': c['options']};
+      final options = employeeReportChoiceOptions(choiceField);
       return DropdownButtonFormField<String>(
-        value:
-            (c['options'] as List).map((e) => '$e').contains(value?.toString())
-            ? value.toString()
-            : null,
+        value: employeeReportChoiceValue(choiceField, value),
         decoration: _taskReportInputDecoration(label),
         style: const TextStyle(fontSize: 14, color: Colors.black),
-        items: (c['options'] as List)
-            .map((e) => DropdownMenuItem(value: '$e', child: Text('$e')))
+        items: options
+            .map(
+              (option) => DropdownMenuItem(
+                value: option['value'],
+                child: Text(option['label']!),
+              ),
+            )
             .toList(),
         onChanged: onChange,
       );
+    }
     if (type == 'boolean')
       return CheckboxListTile(
         tristate: true,
@@ -2386,6 +2390,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
     }
     if (type == 'select' && options.isNotEmpty) {
+      final selectedValue = employeeReportChoiceValue(
+        field,
+        controller?.text,
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2398,7 +2406,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 .map(
                   (option) => ChoiceChip(
                     label: Text(option['label']!),
-                    selected: controller?.text == option['value'],
+                    selected: selectedValue == option['value'],
                     onSelected: _saving
                         ? null
                         : (_) {

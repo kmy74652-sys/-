@@ -456,6 +456,22 @@ List<Map<String, String>> employeeReportChoiceOptions(
   return options;
 }
 
+String? employeeReportChoiceValue(
+  Map<String, dynamic> field,
+  Object? rawValue,
+) {
+  final value = rawValue is Map
+      ? '${rawValue['value'] ?? rawValue['key'] ?? rawValue['code'] ?? rawValue['id'] ?? rawValue['label'] ?? ''}'.trim()
+      : rawValue?.toString().trim() ?? '';
+  if (value.isEmpty) return null;
+  for (final option in employeeReportChoiceOptions(field)) {
+    if (option['value'] == value || option['label'] == value) {
+      return option['value'];
+    }
+  }
+  return null;
+}
+
 String _employeeReportOptionLabel(Map<String, dynamic> field, dynamic value) {
   for (final option in employeeReportChoiceOptions(field)) {
     if (option['value'] == '$value') return option['label']!;
