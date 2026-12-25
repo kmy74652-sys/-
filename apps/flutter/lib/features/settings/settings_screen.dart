@@ -26,6 +26,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _brandBusy = false;
   bool _identityExpanded = false;
   bool _pdfIdentityExpanded = false;
+  bool _autoIssueExpanded = false;
+  bool _autoIssueTimeBusy = false;
+  TimeOfDay _automaticTaskIssueTime = const TimeOfDay(hour: 2, minute: 0);
+  String _organizationTimezone = 'Asia/Aden';
+  String? _autoIssueError;
   bool _createEmployeeExpanded = false;
   bool _employeeAccountsExpanded = false;
   String? _error;
@@ -123,13 +128,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .toList();
       final brand = await _db
           .from('organizations')
-          .select('name,settings')
+          .select('name,settings,timezone')
           .eq('id', _organizationId)
           .maybeSingle();
       var organizationName = '${brand?['name'] ?? ''}'.trim();
       final settings = Map<String, dynamic>.from(
         brand?['settings'] as Map? ?? {},
       );
+      _automaticTaskIssueTime = _parseAutoIssueTime(
+        settings['automatic_task_reissue_time'],
+      );
+      final timezone = '${brand?['timezone'] ?? ''}'.trim();
+      _organizationTimezone = timezone.isEmpty ? 'Asia/Aden' : timezone;
       final branding = Map<String, dynamic>.from(
         settings['branding'] as Map? ?? {},
       );
@@ -724,6 +734,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  TimeOfDay _parseAutoIssueTime(Object? value) {
+    final match = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch(
+      value?.toString() ?? '',
+    );
+    if (match == null) return const TimeOfDay(hour: 2, minute: 0);
+    return TimeOfDay(
+      hour: int.parse(match.group(1)!),
+      minute: int.parse(match.group(2)!),
+    );
+  }
+
+  String _autoIssueTimeValue() =>
+      '${_automaticTaskIssueTime.hour.toString().padLeft(2, '0')}:${_automaticTaskIssueTime.minute.toString().padLeft(2, '0')}';
+
+  String _autoIssueTimeLabel() {
+    final hour = _automaticTaskIssueTime.hourOfPeriod == 0
+        ? 12
+        : _automaticTaskIssueTime.hourOfPeriod;
+    final period = _automaticTaskIssueTime.period == DayPeriod.am ? 'ص' : 'م';
+    return '${hour.toString().padLeft(2, '0')}:${_automaticTaskIssueTime.minute.toString().padLeft(2, '0')} $period';
+  }
+
+  Future<void> _pickAutoIssueTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _automaticTaskIssueTime,
+      helpText: 'وقت الإصدار التلقائي',
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _automaticTaskIssueTime = picked;
+      _autoIssueError = null;
+    });
+  }
+
+  Future<void> _saveAutoIssueTime() async {
+    if (!_owner || _organizationId.isEmpty || _autoIssueTimeBusy) return;
+    setState(() {
+      _autoIssueTimeBusy = true;
+      _autoIssueError = null;
+    });
+    try {
+      await _db.rpc(
+        'save_automatic_task_reissue_time',
+        params: {
+          'p_organization_id': _organizationId,
+          'p_time': _autoIssueTimeValue(),
+        },
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم حفظ وقت الإصدار التلقائي: ${_autoIssueTimeLabel()}.'),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _autoIssueError = userErrorMessage(
+            error,
+            fallback: 'تعذر حفظ وقت الإصدار التلقائي. تحقق من الاتصال والصلاحيات.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _autoIssueTimeBusy = false);
+    }
+  }
+
   Widget _settingsField({
     required TextEditingController controller,
     required String label,
@@ -1175,6 +1258,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ],
                       ),
+                    ),
+                  ),
+                if (_allowed && _owner)
+                  Card(
+                    color: Colors.transparent,
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                      side: BorderSide.none,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _settingsMenuTile(
+                          icon: Icons.schedule_outlined,
+                          label: 'وقت الإصدار التلقائي',
+                          expanded: _autoIssueExpanded,
+                          onTap: () => setState(
+                            () => _autoIssueExpanded = !_autoIssueExpanded,
+                          ),
+                        ),
+                        if (_autoIssueExpanded)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'يُستخدم هذا الوقت لإعادة إصدار المهام المعتمدة ونموذج التقرير المرتبط بها، وكذلك إعادة إصدار المهام المتأخرة. الوقت حسب المنطقة الزمنية للمؤسسة ($_organizationTimezone).',
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: _autoIssueTimeBusy
+                                      ? null
+                                      : _pickAutoIssueTime,
+                                  icon: const Icon(Icons.access_time),
+                                  label: Text(
+                                    'وقت الإصدار: ${_autoIssueTimeLabel()}',
+                                  ),
+                                ),
+                                if (_autoIssueError != null) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _autoIssueError!,
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(color: Colors.red),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                FilledButton.icon(
+                                  onPressed: _autoIssueTimeBusy
+                                      ? null
+                                      : _saveAutoIssueTime,
+                                  icon: const Icon(Icons.save_outlined),
+                                  label: Text(
+                                    _autoIssueTimeBusy
+                                        ? 'جارٍ الحفظ…'
+                                        : 'حفظ وقت الإصدار',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 if (_allowed && (_branchManagementAllowed || _activityAllowed))
