@@ -2133,14 +2133,13 @@ class _EmployeeTaskStatusScreenState
             ),
           ),
           pw.Table(
-            textDirection: pw.TextDirection.rtl,
             columnWidths: const {
-              0: pw.FlexColumnWidth(2.2),
-              1: pw.FlexColumnWidth(1.05),
-              2: pw.FlexColumnWidth(1.25),
-              3: pw.FlexColumnWidth(1),
-              4: pw.FlexColumnWidth(1),
-              5: pw.FlexColumnWidth(.85),
+              0: pw.FlexColumnWidth(.85),
+              1: pw.FlexColumnWidth(1),
+              2: pw.FlexColumnWidth(1),
+              3: pw.FlexColumnWidth(1.25),
+              4: pw.FlexColumnWidth(1.05),
+              5: pw.FlexColumnWidth(2.2),
             },
             border: pw.TableBorder.all(
               color: ReportPdfTheme.officialBorder,
@@ -2185,7 +2184,7 @@ class _EmployeeTaskStatusScreenState
   pw.TableRow _pdfRow(List<String> values, {bool isHeader = false}) => pw.TableRow(
     decoration: isHeader ? pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue) : null,
     children: [
-      for (final value in values)
+      for (final value in values.reversed)
         pw.Padding(
           padding: const pw.EdgeInsets.all(4),
           child: pw.Text(
