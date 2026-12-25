@@ -607,7 +607,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               constraints: const BoxConstraints(maxWidth: 840),
               child: Column(
                 children: [
-                  if (!widget.immersive)
+                  if (!widget.immersive && path == '/')
                     _BrandHeader(
                       unreadCount: _unreadCount,
                       onAccount: () => _confirmSignOut(context),
