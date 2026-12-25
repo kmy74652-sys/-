@@ -1431,8 +1431,47 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         .toList();
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
-    for (var reportIndex = 0; reportIndex < reports.length; reportIndex++) {
-      final report = reports[reportIndex];
+    final arabicFont = await ReportPdfTheme.naskhFont();
+    final reportDates = reports
+        .map((report) => '${report['report_date'] ?? ''}'.trim())
+        .where((date) => date.isNotEmpty)
+        .toList()
+      ..sort();
+    final period = reportDates.isEmpty
+        ? ''
+        : reportDates.first == reportDates.last
+        ? reportDates.first
+        : 'من ${reportDates.first} إلى ${reportDates.last}';
+
+    pw.Widget employeeReportsHeader() => reportTheme.taskScreenHeader(
+      title: 'كشف تقارير الموظف',
+      titleFontSize: 14,
+      titleHorizontalPadding: 12,
+      titleVerticalPadding: 8,
+      showGoldRules: false,
+      blueRuleAtBottom: true,
+      metadata: [
+        ['الموظف', _employeeName],
+        ['التاريخ', period],
+      ],
+      arabicFont: arabicFont,
+    );
+
+    pw.Widget sectionTitle(String title) =>
+        ReportPdfTheme.employeeReportSectionTitle(
+          title,
+          font: arabicFont,
+          textColor: PdfColors.black,
+        );
+
+    pw.Widget answer(String label, pw.Widget value) =>
+        ReportPdfTheme.employeeReportAnswer(
+          label: label,
+          value: value,
+          font: arabicFont,
+        );
+
+    List<pw.Widget> reportWidgets(Map<String, dynamic> report, int index) {
       final rawAnswers = report['answers'];
       final answers = rawAnswers is Map
           ? Map<String, dynamic>.from(rawAnswers)
@@ -1453,119 +1492,141 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
       final reportDate = report['report_date']?.toString() ?? '';
       final submittedAt = _historyTimestamp(report['submitted_at']);
       final title = (report['title']?.toString() ?? '').trim();
-      final displayTitle = row['source'] == 'task_group'
-          ? '${row['title'] ?? 'تقارير المهام'} · تقرير ${reportIndex + 1}'
+      final displayTitle = title.isEmpty
+          ? '${row['title'] ?? 'تقرير الموظف'} · ${index + 1}'
           : title;
       final status = UiLabels.reportStatus(report['status']?.toString() ?? '');
-      document.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(28),
-          build: (_) {
-            final widgets = <pw.Widget>[
-              reportTheme.header(
-                displayTitle.isEmpty ? 'تقرير الموظف' : displayTitle,
-                metadataOverride: [
-                  ['الموظف', _employeeName],
-                  ['الفرع', '${report['branch_name'] ?? ''}'],
-                  ['تاريخ التقرير', reportDate],
-                  ['تاريخ الإرسال', submittedAt],
-                  ['الحالة', status],
-                ],
-              ),
-              reportTheme.sectionHeader('تفاصيل الحقول'),
-            ];
-            for (final field in fields) {
-              final key = '${field['key'] ?? ''}';
-              if (key.isEmpty) continue;
-              final label = '${field['label'] ?? key}'.trim();
-              final value = answers[key];
-              final type = '${field['type'] ?? ''}';
-              if (type == 'table' || _isHistoryTableValue(value)) {
-                widgets.add(
-                  _historyPdfField(label, _historyPdfTable(field, value)),
-                );
-              } else if (type == 'signature' || reportPdfIsSignature(value)) {
-                widgets.add(
-                  _historyPdfField(label, reportPdfSignatureWidget(value)),
-                );
-              } else {
-                widgets.add(
-                  _historyPdfField(
-                    label,
-                    pw.Text(
-                      reportPdfSafeText(_historyPdfValue(value)),
-                      textDirection: pw.TextDirection.rtl,
-                      textAlign: pw.TextAlign.right,
-                      style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
-                    ),
-                  ),
-                );
-              }
-            }
-            if (fields.isEmpty) {
-              widgets.add(
-                _historyPdfField(
-                  'البيانات',
-                  pw.Text(
-                    'لا توجد بيانات مدخلة.',
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
-                  ),
-                ),
-              );
-            }
-            final reviewNote = '${report['review_note'] ?? ''}'.trim();
-            if (reviewNote.isNotEmpty) {
-              widgets.add(reportTheme.sectionHeader('ملاحظة الإدارة'));
-              widgets.add(
-                _historyPdfField(
-                  'الملاحظة',
-                  pw.Text(
-                    reportPdfSafeText(reviewNote),
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfFieldValueFontSize),
-                  ),
-                ),
-              );
-            }
-            return widgets;
-          },
-          footer: (context) => reportTheme.footer(context),
-        ),
-      );
-    }
-    return document.save();
-  }
-
-  pw.Widget _historyPdfField(String label, pw.Widget value) => pw.Container(
-    width: double.infinity,
-    margin: const pw.EdgeInsets.only(bottom: 7),
-    padding: const pw.EdgeInsets.all(8),
-    decoration: pw.BoxDecoration(
-      border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
-      borderRadius: pw.BorderRadius.circular(5),
-    ),
-    child: pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      children: [
-        pw.Text(
-          reportPdfSafeText(label),
-          textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(
-            fontSize: ReportPdfTheme.pdfFieldLabelFontSize,
-            fontWeight: pw.FontWeight.bold,
-            color: ReportPdfTheme.officialNavy,
+      final widgets = <pw.Widget>[
+        sectionTitle(displayTitle),
+        answer(
+          'تاريخ التقرير',
+          pw.Text(
+            reportPdfSafeText(reportDate.isEmpty ? '—' : reportDate),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+              color: PdfColor.fromHex('#253746'),
+            ),
           ),
         ),
-        pw.SizedBox(height: 4),
-        value,
-      ],
-    ),
-  );
+        answer(
+          'تاريخ الإرسال',
+          pw.Text(
+            reportPdfSafeText(submittedAt.isEmpty ? '—' : submittedAt),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+              color: PdfColor.fromHex('#253746'),
+            ),
+          ),
+        ),
+        if ('${report['branch_name'] ?? ''}'.trim().isNotEmpty)
+          answer(
+            'الفرع',
+            pw.Text(
+              reportPdfSafeText('${report['branch_name']}'),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                color: PdfColor.fromHex('#253746'),
+              ),
+            ),
+          ),
+        answer(
+          'الحالة',
+          pw.Text(
+            reportPdfSafeText(status),
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+              color: PdfColor.fromHex('#253746'),
+            ),
+          ),
+        ),
+      ];
+      for (final field in fields) {
+        final key = '${field['key'] ?? ''}';
+        if (key.isEmpty) continue;
+        final label = '${field['label'] ?? key}'.trim();
+        final value = answers[key];
+        final type = '${field['type'] ?? ''}';
+        if (type == 'table' || _isHistoryTableValue(value)) {
+          widgets.add(_historyPdfTable(field, value));
+        } else if (type == 'signature' || reportPdfIsSignature(value)) {
+          widgets.add(answer(label, reportPdfSignatureWidget(value)));
+        } else {
+          widgets.add(
+            answer(
+              label,
+              pw.Text(
+                reportPdfSafeText(_historyPdfValue(value)),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                  color: PdfColor.fromHex('#253746'),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+      if (fields.isEmpty) {
+        widgets.add(
+          pw.Text(
+            'لا توجد بيانات مدخلة.',
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(font: arabicFont, fontSize: 10),
+          ),
+        );
+      }
+      final reviewNote = '${report['review_note'] ?? ''}'.trim();
+      if (reviewNote.isNotEmpty) {
+        widgets.add(sectionTitle('ملاحظة الإدارة'));
+        widgets.add(
+          answer(
+            'الملاحظة',
+            pw.Text(
+              reportPdfSafeText(reviewNote),
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: ReportPdfTheme.pdfFieldValueFontSize,
+                color: PdfColor.fromHex('#253746'),
+              ),
+            ),
+          ),
+        );
+      }
+      widgets.add(pw.SizedBox(height: 6));
+      return widgets;
+    }
+
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (_) => [
+          employeeReportsHeader(),
+          for (var index = 0; index < reports.length; index++)
+            ...reportWidgets(reports[index], index),
+        ],
+        footer: (context) => reportTheme.footer(context),
+      ),
+    );
+    return document.save();
+  }
 
   pw.Widget _historyPdfTable(Map<String, dynamic> field, Object? value) {
     final rows = _historyTableRows(value);
