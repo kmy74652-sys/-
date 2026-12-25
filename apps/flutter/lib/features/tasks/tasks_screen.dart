@@ -15,6 +15,7 @@ import '../../core/offline_queue.dart';
 import '../../core/task_cache.dart';
 import 'task_display_window.dart';
 import '../../shared/task_delay.dart';
+import '../../shared/task_schedule_order.dart';
 import 'task_ledger_grouping.dart';
 import 'task_report_display.dart';
 import '../../shared/app_shell.dart';
@@ -4503,7 +4504,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       r'^صف الجدول:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*$',
       multiLine: true,
     );
-    for (final task in displayedTasks) {
+    for (final task in orderTaskRecordsByDueAt(displayedTasks)) {
       final description = '${task['description'] ?? ''}';
       final matches = rowPattern.allMatches(description).toList();
       if (matches.isEmpty) {

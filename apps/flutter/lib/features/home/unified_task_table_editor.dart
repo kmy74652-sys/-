@@ -310,6 +310,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           Expanded(
                             flex: 3,
                             child: FilledButton.icon(
+                              style: widget.flatStyle &&
+                                      !widget.approvedCycleCustomization
+                                  ? FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                      shape: const StadiumBorder(),
+                                    )
+                                  : null,
                               onPressed: _sending ||
                                       (_sent && widget.onSave == null)
                                   ? null
@@ -343,6 +350,13 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                           Expanded(
                             flex: 2,
                             child: OutlinedButton.icon(
+                              style: widget.flatStyle &&
+                                      !widget.approvedCycleCustomization
+                                  ? OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                      shape: const StadiumBorder(),
+                                    )
+                                  : null,
                               onPressed: _exportPdf,
                               icon: const Icon(Icons.picture_as_pdf_outlined),
                               label: const Text('تصدير PDF'),
@@ -523,6 +537,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         final column = ((la['column'] as num?)?.toInt() ?? 0).compareTo((lb['column'] as num?)?.toInt() ?? 0);
         return column != 0 ? column : fieldOrder[a]!.compareTo(fieldOrder[b]!);
       });
+    if (widget.flatStyle && !widget.approvedCycleCustomization) {
+      const referenceOrder = {
+        'employeeField': 0,
+        'branchField': 1,
+        'roleField': 2,
+        'startDate': 3,
+      };
+      keys.sort((a, b) => referenceOrder[a]!.compareTo(referenceOrder[b]!));
+    }
     final spacing = store.unifiedSpacing.clamp(4.0, 8.0);
     final thirdWidth = (constraints.maxWidth - spacing * 2) / 3;
     return Wrap(
@@ -549,16 +572,20 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
 
   Widget _taskDetailsCard(AppCustomizer store) {
     const title = 'بيانات المهام والموظفين ومواعيد التنفيذ';
+    final referenceFlatStyle =
+        widget.flatStyle && !widget.approvedCycleCustomization;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (store.isUnifiedVisible('employee'))
-          _detailSubsection(
-            'بيانات الموظف والمواعيد',
-            _employeeCard(),
-            actions: _toolbar(),
-            coloredHeader: false,
-          ),
+          referenceFlatStyle
+              ? _employeeCard()
+              : _detailSubsection(
+                  'بيانات الموظف والمواعيد',
+                  _employeeCard(),
+                  actions: _toolbar(),
+                  coloredHeader: false,
+                ),
         if (store.isUnifiedVisible('purpose'))
           Padding(
             padding:
@@ -578,7 +605,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ),
           ),
         if (store.isUnifiedVisible('daily'))
-          _detailSubsection(store.unifiedLabel('daily'), _scheduleRows(_rows)),
+          referenceFlatStyle
+              ? _scheduleRows(_rows)
+              : _detailSubsection(
+                  store.unifiedLabel('daily'),
+                  _scheduleRows(_rows),
+                ),
         if (store.isUnifiedVisible('exception') &&
             (!widget.flatStyle || widget.approvedCycleCustomization))
           _detailSubsection(
@@ -588,6 +620,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       ],
     );
     if (!widget.flatStyle) return _section(title, details);
+    if (referenceFlatStyle) return details;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -692,12 +725,22 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       : null;
 
   Widget _employeeField() => widget.employees.isEmpty
-      ? _input(_employee, 'اسم الموظف فقط')
+      ? _input(
+          _employee,
+          widget.flatStyle && !widget.approvedCycleCustomization
+              ? 'الموظف'
+              : 'اسم الموظف فقط',
+        )
       : DropdownButtonFormField<String>(
           value: widget.employees.any((item) => item.name == _employee.text) ? _employee.text : null,
           isExpanded: true,
           style: _flatInputStyle,
-          decoration: const InputDecoration(labelText: 'اسم الموظف فقط', isDense: true),
+          decoration: InputDecoration(
+            labelText: widget.flatStyle && !widget.approvedCycleCustomization
+                ? 'الموظف'
+                : 'اسم الموظف فقط',
+            isDense: true,
+          ),
           items: widget.employees
               .map((item) => DropdownMenuItem(
                     value: item.name,
@@ -1733,9 +1776,12 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          widget.flatStyle && taskTitle.isNotEmpty
-                              ? taskTitle
-                              : 'المهمة ${i + 1}',
+                          widget.flatStyle &&
+                                  !widget.approvedCycleCustomization
+                              ? 'المهمة ${i + 1}'
+                              : widget.flatStyle && taskTitle.isNotEmpty
+                                  ? taskTitle
+                                  : 'المهمة ${i + 1}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.right,

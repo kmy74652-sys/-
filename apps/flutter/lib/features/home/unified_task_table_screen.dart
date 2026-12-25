@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../shared/user_error_messages.dart';
+import '../../shared/task_schedule_order.dart';
 import '../../shared/task_time_format.dart';
 import '../admin/report_designer_field_types.dart';
 import 'unified_task_report_rpc_params.dart';
@@ -274,10 +275,10 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
         _selectedEmployeeTasks = widget.employeeUserId == null ||
                 widget.employeeUserId!.trim().isEmpty
             ? const []
-            : _existingUnifiedTasks
-                .where((task) =>
-                    _text(task['assigned_to']) == widget.employeeUserId)
-                .toList();
+            : orderTaskRecordsByDueAt(
+                _existingUnifiedTasks.where((task) =>
+                    _text(task['assigned_to']) == widget.employeeUserId),
+              );
         _approvedCycle = approvedCycle;
         _reports = reports;
         _loading = false;
@@ -853,48 +854,52 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE7EEF5),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              'المهام الحالية',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF0B3458),
-                fontSize: 15,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 520) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: mobileRows,
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE7EEF5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'المهام الحالية',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0B3458),
+                    fontSize: 15,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) => constraints.maxWidth < 520
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: mobileRows,
-                    )
-                  : SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: const WidgetStatePropertyAll(
-                          Color(0xFFEAF1EF),
-                        ),
-                        columns: const [
-                          DataColumn(label: Text('إجراء')),
-                          DataColumn(label: Text('المهمة')),
-                          DataColumn(label: Text('وقت التنفيذ')),
-                        ],
-                        rows: rows,
-                      ),
-                    ),
-            ),
-        ],
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  headingRowColor: const WidgetStatePropertyAll(
+                    Color(0xFFEAF1EF),
+                  ),
+                  columns: const [
+                    DataColumn(label: Text('إجراء')),
+                    DataColumn(label: Text('المهمة')),
+                    DataColumn(label: Text('وقت التنفيذ')),
+                  ],
+                  rows: rows,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
