@@ -499,6 +499,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         _priorityFilter = 'all';
       });
 
+  // ignore: unused_element
   Future<void> _openUnifiedEditor(Map<String, dynamic> task) async {
     if (_orgId == null || _busy) return;
     final initial = _unifiedDraftFromTask(task);
@@ -553,6 +554,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
         'عامل تحميل': 'warehouse_worker',
       }[role.trim()] ?? role.trim();
 
+  // ignore: unused_element
   Future<void> _saveTask({Map<String, dynamic>? existing}) async {
     final isUnifiedExisting = existing != null && _isUnifiedTask(existing);
     final title = TextEditingController(
