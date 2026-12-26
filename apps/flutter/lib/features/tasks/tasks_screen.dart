@@ -170,7 +170,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   String _view = 'tasks';
   String _ledgerOrder = 'oldest';
   bool _openingLedgerDetails = false;
-  bool _officialHeaderCollapsed = true;
   bool _officialTasksCollapsed = false;
   String? _organizationId;
   String _currentEmployeeName = '';
@@ -2201,7 +2200,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       _approvedCyclesCard()
                     else if (displayedTasks.isNotEmpty)
                       _officialTableCard(
-                        visibleTasks,
                         displayedTasks: displayedTasks,
                       ),
                     if (_view == 'tasks' &&
@@ -4388,103 +4386,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (mounted) await _load();
   }
 
-  Widget _officialTableCard(
-    List<Map<String, dynamic>> tasks, {
+  Widget _officialTableCard({
     required List<Map<String, dynamic>> displayedTasks,
   }) {
-    // قد يكون أول سجل تقريرًا قديمًا أو صفًا مختصرًا لا يحتوي بيانات الجدول
-    // الموحد، بينما توجد البيانات الكاملة في سجل آخر للموظف نفسه. اختر السجل
-    // الذي يحتوي أكبر عدد من الحقول الإدارية والدوام بدل الاعتماد على الترتيب.
-    int completeness(Map<String, dynamic> task) {
-      final description = '${task['description'] ?? ''}';
-      const labels = [
-        'الجدول الموحد الرسمي:',
-        'المسمى الوظيفي:',
-        'الفرع:',
-        'تاريخ بدء التطبيق:',
-        'الهدف من الوظيفة:',
-        'ساعات الدوام:',
-        'المسؤوليات:',
-        'الصلاحيات:',
-        'التوصيات الإدارية:',
-        'التعليمات:',
-        'مؤشرات الأداء:',
-        'ملاحظات وتعليمات إضافية:',
-      ];
-      return labels.where(description.contains).length * 10 +
-          (description.contains('الفترة الأولى:') ? 3 : 0) +
-          (description.contains('الاستراحة:') ? 2 : 0) +
-          (description.contains('الفترة الثانية:') ? 2 : 0);
-    }
-
-    final orderedSources = [...tasks]
-      ..sort((a, b) => completeness(b).compareTo(completeness(a)));
-    final sourceTask = orderedSources.isEmpty
-        ? <String, dynamic>{}
-        : orderedSources.first;
-    final firstDescription = '${sourceTask['description'] ?? ''}';
-    String value(String label) {
-      final line = firstDescription
-          .split('\n')
-          .firstWhere((item) => item.startsWith('$label:'), orElse: () => '');
-      return line.isEmpty ? '—' : line.substring(label.length + 1).trim();
-    }
-
-    Widget compactField(String label, String fieldValue) => Container(
-      constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      color: const Color(0xFFF8FBFA),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppColors.navy,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            fieldValue.trim().isEmpty ? '—' : fieldValue,
-            textAlign: TextAlign.right,
-            softWrap: true,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ],
-      ),
-    );
-
-    Widget compactGrid(List<(String, String)> fields) {
-      final items = [...fields];
-      if (items.length.isOdd) items.add(('', ''));
-      return Table(
-        textDirection: Directionality.of(context),
-        border: TableBorder.all(color: const Color(0xFFD8E4E0), width: 0.8),
-        columnWidths: const {0: FlexColumnWidth(1), 1: FlexColumnWidth(1)},
-        children: [
-          for (var i = 0; i < items.length; i += 2)
-            TableRow(
-              children: [
-                compactField(items[i].$1, items[i].$2),
-                compactField(items[i + 1].$1, items[i + 1].$2),
-              ],
-            ),
-        ],
-      );
-    }
-
-    final employeeFields = <(String, String)>[
-      ('المسمى الوظيفي', value('المسمى الوظيفي')),
-      ('الفرع', value('الفرع')),
-      ('تاريخ بدء التطبيق', value('تاريخ بدء التطبيق')),
-      ('الهدف من الوظيفة', value('الهدف من الوظيفة')),
-    ];
     String officialCardStatusLabel(Map<String, dynamic> task) {
       final label = _taskStatusDisplayLabel(task);
       return label == 'التقرير بانتظار المراجعة' ? 'مراجعة' : label;
@@ -4548,15 +4452,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     });
     final columnWidths = hasOutputColumn
         ? const {
-            0: FlexColumnWidth(0.9),
-            1: FlexColumnWidth(1.3),
-            2: FlexColumnWidth(1.8),
-            3: FlexColumnWidth(1.1),
+            0: FlexColumnWidth(1.3),
+            1: FlexColumnWidth(1.8),
+            2: FlexColumnWidth(1.6),
+            3: FlexColumnWidth(1.0),
           }
         : const {
-            0: FlexColumnWidth(0.9),
-            1: FlexColumnWidth(2.5),
-            2: FlexColumnWidth(1.1),
+            0: FlexColumnWidth(1.5),
+            1: FlexColumnWidth(2.2),
+            2: FlexColumnWidth(1.0),
           };
 
     return Padding(
@@ -4669,41 +4573,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-            const SizedBox(height: 8),
-            Row(
-              textDirection: Directionality.of(context),
-              children: [
-                const Expanded(
-                  child: Text(
-                    'بيانات الموظف والهدف',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: _officialHeaderCollapsed
-                      ? 'إظهار بيانات الموظف'
-                      : 'إخفاء بيانات الموظف',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(
-                    () => _officialHeaderCollapsed = !_officialHeaderCollapsed,
-                  ),
-                  icon: Icon(
-                    _officialHeaderCollapsed
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 20,
-                  ),
-                ),
-              ],
-            ),
-            if (!_officialHeaderCollapsed) ...[
-              const SizedBox(height: 5),
-              compactGrid(employeeFields),
-            ],
         ],
       ),
     );
