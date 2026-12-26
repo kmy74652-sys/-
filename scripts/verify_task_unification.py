@@ -223,21 +223,13 @@ def main() -> None:
     official_table = tasks_screen.split("Widget _officialTableCard(", 1)[1].split(
         "List<Widget> _taskLedgerSlivers", 1
     )[0]
-    require(
-        official_table,
-        r"final hasOutputColumn = officialRows\.any\([\s\S]{0,180}output != '—'",
-        "current-task output column is enabled only when an output exists",
-    )
-    require(
-        official_table,
-        r"if \(hasOutputColumn\)\s+_officialCell\([\s\S]{0,80}'المخرج'",
-        "current-task output header follows the output-existence condition",
-    )
-    require(
-        official_table,
-        r"if \(hasOutputColumn\)\s+_officialTextCell\([\s\S]{0,80}section: 'المخرج'",
-        "current-task output cells follow the output-existence condition",
-    )
+    if re.search(r"_officialCell\(\s*'المخرج'", official_table):
+        raise AssertionError("current-task table must not display the output column")
+    if re.search(r"section:\s*'المخرج'", official_table):
+        raise AssertionError("current-task table must not display output values")
+    require(official_table, r"_officialCell\(\s*'الوقت'[\s\S]{0,180}center: true", "current-task time header is centered")
+    require(official_table, r"_officialCell\(\s*'المهمة'[\s\S]{0,180}center: true", "current-task title header is centered")
+    require(official_table, r"_officialCell\(\s*'الحالة'[\s\S]{0,180}center: true", "current-task status header is centered")
     if "ساعات الدوام والاستثناء الأسبوعي" in official_table or "compactGrid(workFields)" in official_table:
         raise AssertionError("current-task screen must omit the work-hours section and table")
     if "return Card(" in official_table:
