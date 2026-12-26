@@ -4003,16 +4003,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     String text, {
     bool bold = false,
     Color? background,
+    bool center = false,
     bool singleLine = false,
     int? maxLines,
   }) => Container(
     color: background,
     constraints: const BoxConstraints(minHeight: 48),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-    alignment: Alignment.centerRight,
+    alignment: center ? Alignment.center : Alignment.centerRight,
     child: Text(
       text.trim().isEmpty ? '—' : text,
-      textAlign: TextAlign.right,
+      textAlign: center ? TextAlign.center : TextAlign.right,
       softWrap: !singleLine,
       maxLines: singleLine ? 1 : maxLines,
       overflow: singleLine || maxLines != null
@@ -4516,23 +4517,27 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         'الوقت',
                         bold: true,
                         background: const Color(0xFFEAF1EF),
+                        center: true,
                         singleLine: true,
                       ),
                       _officialCell(
                         'المهمة',
                         bold: true,
                         background: const Color(0xFFEAF1EF),
+                        center: true,
                       ),
                       if (hasOutputColumn)
                         _officialCell(
                           'المخرج',
                           bold: true,
                           background: const Color(0xFFEAF1EF),
+                          center: true,
                         ),
                       _officialCell(
                         'الحالة',
                         bold: true,
                         background: const Color(0xFFEAF1EF),
+                        center: true,
                       ),
                     ],
                   ),
