@@ -319,6 +319,23 @@ void main() {
       ]);
     });
 
+    test('date columns display the date without the stored time', () {
+      expect(
+        formatEmployeeReportTableCellValue(
+          {'key': 'report_date', 'label': 'التاريخ', 'type': 'date'},
+          '2026-12-25T00:00:00',
+        ),
+        '2026/12/25',
+      );
+      expect(
+        formatEmployeeReportTableCellValue(
+          {'key': 'report_date', 'label': 'التاريخ', 'type': 'date'},
+          DateTime(2026, 12, 25),
+        ),
+        '2026/12/25',
+      );
+    });
+
     test('replaces English column labels and technical values', () {
       expect(
         employeeReportTableColumnLabel({

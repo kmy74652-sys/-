@@ -19,6 +19,7 @@ import '../../shared/form_widgets.dart';
 import '../../shared/report_number_input.dart';
 import '../../shared/report_pdf_theme.dart';
 import '../../shared/ui_labels.dart';
+import '../tasks/task_report_display.dart';
 import '../admin/report_designer_field_types.dart';
 import 'independent_signature_capture.dart';
 
@@ -1616,7 +1617,7 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 24),
         build: (_) => [
           employeeReportsHeader(),
           for (var index = 0; index < reports.length; index++)
@@ -1639,16 +1640,17 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         style: const pw.TextStyle(fontSize: ReportPdfTheme.pdfTableSmallFontSize),
       );
     }
+    final tableFontSize = columns.length <= 4 ? 9.5 : 8.2;
     pw.Widget cell(String text, {bool header = false}) => pw.Container(
       width: double.infinity,
-      padding: const pw.EdgeInsets.all(4),
-      alignment: pw.Alignment.centerRight,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      alignment: pw.Alignment.center,
       child: pw.Text(
         reportPdfSafeText(text),
         textDirection: pw.TextDirection.rtl,
-        textAlign: pw.TextAlign.right,
+        textAlign: pw.TextAlign.center,
         style: pw.TextStyle(
-          fontSize: ReportPdfTheme.pdfTableSmallFontSize,
+          fontSize: tableFontSize,
           fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
           color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
         ),
@@ -1675,7 +1677,12 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             pw.TableRow(
               children: [
                 for (final column in columns.reversed)
-                  cell(_historyPdfValue(row[column['key']!])),
+                  cell(
+                    formatEmployeeReportTableCellValue(
+                      column,
+                      row[column['key']!],
+                    ),
+                  ),
               ],
             ),
         ],
@@ -1727,14 +1734,14 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         .toList();
   }
 
-  List<Map<String, String>> _historyTableColumns(
+  List<Map<String, dynamic>> _historyTableColumns(
     Map<String, dynamic>? field,
     List<Map<String, dynamic>> rows,
   ) {
     final config = field?['config'];
     final rawColumns = config is Map ? config['columns'] : null;
     if (rawColumns is List) {
-      final configured = <Map<String, String>>[];
+      final configured = <Map<String, dynamic>>[];
       for (var index = 0; index < rawColumns.length; index++) {
         final raw = rawColumns[index];
         if (raw is String) {
@@ -1742,7 +1749,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
         } else if (raw is Map) {
           final key = '${raw['key'] ?? 'column_${index + 1}'}';
           final label = '${raw['label'] ?? raw['name'] ?? key}';
-          configured.add({'key': key, 'label': label});
+          configured.add({
+            ...Map<String, dynamic>.from(raw),
+            'key': key,
+            'label': label,
+          });
         }
       }
       if (configured.isNotEmpty) return configured;
@@ -1800,8 +1811,8 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
             for (final column in columns)
               DataColumn(
                 label: Text(
-                  column['label']!,
-                  textAlign: TextAlign.right,
+                  column['label']! as String,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.navy,
                     fontSize: 12,
@@ -1819,8 +1830,11 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 150),
                         child: Text(
-                          _historyPdfValue(row[column['key']!]),
-                          textAlign: TextAlign.right,
+                          formatEmployeeReportTableCellValue(
+                            column,
+                            row[column['key']!],
+                          ),
+                          textAlign: TextAlign.center,
                           softWrap: true,
                           style: const TextStyle(fontSize: 12),
                         ),

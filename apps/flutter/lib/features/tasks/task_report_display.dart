@@ -260,6 +260,29 @@ String employeeReportTableColumnLabel(Map<String, dynamic> column, int index) {
   return label.isEmpty ? 'عمود ${index + 1}' : label;
 }
 
+String formatEmployeeReportTableCellValue(
+  Map<String, dynamic> column,
+  dynamic value,
+) {
+  final type = '${column['type'] ?? column['field_type'] ?? ''}'
+      .trim()
+      .toLowerCase();
+  if (type == 'date') {
+    final raw = value is DateTime ? value.toIso8601String() : '$value'.trim();
+    final dateOnly = RegExp(r'^(\d{4})[-/](\d{2})[-/](\d{2})').firstMatch(raw);
+    if (dateOnly != null) {
+      return '${dateOnly.group(1)}/${dateOnly.group(2)}/${dateOnly.group(3)}';
+    }
+    final parsed = DateTime.tryParse(raw)?.toLocal();
+    if (parsed != null) {
+      return '${parsed.year.toString().padLeft(4, '0')}/'
+          '${parsed.month.toString().padLeft(2, '0')}/'
+          '${parsed.day.toString().padLeft(2, '0')}';
+    }
+  }
+  return formatEmployeeReportValue(value);
+}
+
 /// Reads the immutable report-form snapshot and its latest submitted answers.
 /// The server response is untrusted JSON, so every shape/type is checked.
 List<EmployeeReportFormDetail> employeeReportFormsFromDetails(dynamic raw) {

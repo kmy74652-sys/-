@@ -4982,9 +4982,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     ),
   );
 
-  String _employeeReportCellText(dynamic value) {
+  String _employeeReportCellText(
+    dynamic value, {
+    Map<String, dynamic>? column,
+  }) {
     if (value == null) return '—';
-    return formatEmployeeReportValue(value);
+    return column == null
+        ? formatEmployeeReportValue(value)
+        : formatEmployeeReportTableCellValue(column, value);
   }
 
   Widget _employeeReportTable(Map<String, dynamic> field, dynamic value) {
@@ -5021,13 +5026,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             columns: [
               for (var index = 0; index < columns.length; index++)
                 DataColumn(
-                  label: Text(
-                    employeeReportTableColumnLabel(columns[index], index),
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: AppColors.navy,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                  label: Center(
+                    child: Text(
+                      employeeReportTableColumnLabel(columns[index], index),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.navy,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -5040,13 +5047,16 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       DataCell(
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 150),
-                          child: Text(
-                            _employeeReportCellText(
-                              row['${column['key'] ?? ''}'],
+                          child: Center(
+                            child: Text(
+                              _employeeReportCellText(
+                                row['${column['key'] ?? ''}'],
+                                column: column,
+                              ),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                             ),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
                           ),
                         ),
                       ),
@@ -5353,7 +5363,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                     ),
                                   ),
                                   textDirection: pw.TextDirection.rtl,
-                                  textAlign: pw.TextAlign.right,
+                                  textAlign: pw.TextAlign.center,
                                   style: pw.TextStyle(
                                     font: naskhFont,
                                     fontSize: ReportPdfTheme.pdfTableSmallFontSize,
@@ -5377,10 +5387,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                     reportPdfSafeText(
                                       _employeeReportCellText(
                                         row['${columns[columnIndex]['key'] ?? ''}'],
+                                        column: columns[columnIndex],
                                       ),
                                     ),
                                     textDirection: pw.TextDirection.rtl,
-                                    textAlign: pw.TextAlign.right,
+                                    textAlign: pw.TextAlign.center,
                                     style: pw.TextStyle(
                                       font: naskhFont,
                                       fontSize: ReportPdfTheme.pdfTableSmallFontSize,
