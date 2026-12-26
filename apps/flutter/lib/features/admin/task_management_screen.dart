@@ -952,10 +952,27 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _taskInfoRow(
-          Icons.send_outlined,
-          'تاريخ الإرسال $sendNumber',
-          _sentAt(task),
+        Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            Expanded(
+              child: _taskInfoRow(
+                Icons.send_outlined,
+                'تاريخ الإرسال $sendNumber',
+                _sentAt(task),
+              ),
+            ),
+            if (_canManageActions)
+              IconButton(
+                tooltip: 'حذف الإرسال $sendNumber',
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : () => _deleteTask(task),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.red,
+                ),
+              ),
+          ],
         ),
         if (_canReviewActions && _reportStatus(task) == 'مرسل للمراجعة')
           Padding(
@@ -1072,60 +1089,6 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                       ),
                     ),
                   ),
-                  if (_canManageActions)
-                    PopupMenuButton<String>(
-                      tooltip: 'إجراءات الإرسال',
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(
-                        Icons.more_vert,
-                        color: Color(0xFF515664),
-                      ),
-                      onSelected: (value) {
-                        if (_busy) return;
-                        final separator = value.indexOf('|');
-                        if (separator < 0) return;
-                        final action = value.substring(0, separator);
-                        final selectedId = value.substring(separator + 1);
-                        final selectedTask = members.firstWhere(
-                          (member) => _s(member['id']) == selectedId,
-                          orElse: () => task,
-                        );
-                        if (action == 'table') _openUnifiedEditor(selectedTask);
-                        if (action == 'edit') _saveTask(existing: selectedTask);
-                        if (action == 'delete') _deleteTask(selectedTask);
-                      },
-                      itemBuilder: (context) => [
-                        for (var index = 0; index < total; index++) ...[
-                          if (_isUnifiedTask(members[index]))
-                            PopupMenuItem(
-                              value: 'table|${_s(members[index]['id'])}',
-                              child: Text(
-                                total > 1
-                                    ? 'تعديل الجدول · إرسال ${index + 1}'
-                                    : 'تعديل بيانات الجدول',
-                              ),
-                            ),
-                          PopupMenuItem(
-                            value: 'edit|${_s(members[index]['id'])}',
-                            child: Text(
-                              total > 1
-                                  ? 'تعديل الإرسال ${index + 1}'
-                                  : 'تعديل الموعد والأولوية',
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete|${_s(members[index]['id'])}',
-                            child: Text(
-                              total > 1
-                                  ? 'حذف الإرسال ${index + 1}'
-                                  : _isConsolidatedReportTask(members[index])
-                                      ? 'حذف التقرير الموحد'
-                                      : 'حذف المهمة',
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
                 ],
               ),
               if (expanded) ...[
