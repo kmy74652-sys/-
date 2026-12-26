@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
-import 'report_template_filter.dart';
 import 'report_designer_field_types.dart';
 import 'report_field_config_editors.dart';
 import '../../shared/app_shell.dart';
@@ -26,26 +25,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       _dirty = false;
   bool _handlingBackRequest = false;
   String? _error, _notice, _templateId, _versionId, _orgId;
-  String _status = 'draft',
-      _title = '',
-      _description = '',
-      _role = 'admin_followup';
+  String _status = 'draft', _title = '', _description = '';
   List<Map<String, dynamic>> _templates = [], _fields = [], _employees = [];
-  Map<String, Set<String>> _employeeRoles = {};
   final Map<String, TextEditingController> _fieldTextControllers = {};
   final Map<String, FocusNode> _fieldFocusNodes = {};
   int _fieldEditorGeneration = 0;
   int? _selected;
-  String _roleFilter = 'all';
-  bool _roleFilterExpanded = false;
-
-  static const _roles = <String, String>{
-    'owner': 'صاحب المؤسسة',
-    'admin_followup': 'المدير التنفيذي',
-    'accountant': 'المحاسب',
-    'warehouse_keeper': 'أمين المخازن',
-    'warehouse_worker': 'عمال التحميل',
-  };
   static const _types = reportDesignerFieldTypes;
   static const _sections = <String, String>{
     'basic': 'البيانات الأساسية',
@@ -97,7 +82,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       final rows = await _db
           .from('report_form_templates')
           .select(
-            'id,code,title,description,role_code,is_active,created_by,updated_by,created_at,updated_at',
+            'id,code,title,description,is_active,created_by,updated_by,created_at,updated_at',
           )
           .eq('organization_id', org)
           .eq('is_active', true)
@@ -111,39 +96,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           .eq('is_active', true)
           .order('display_name')
           .limit(300);
-      final memberships = _maps(employees);
-      final membershipIds = memberships
-          .map((row) => row['id']?.toString())
-          .whereType<String>()
-          .where((id) => id.isNotEmpty)
-          .toList();
-      final assignments = membershipIds.isEmpty
-          ? <dynamic>[]
-          : await _db
-                .from('role_assignments')
-                .select('membership_id,role_code')
-                .inFilter('membership_id', membershipIds)
-                .limit(1000);
-      final rolesByMembership = <String, Set<String>>{};
-      for (final row in _maps(assignments)) {
-        final membershipId = row['membership_id']?.toString();
-        final role = row['role_code']?.toString();
-        if (membershipId == null || role == null || role.isEmpty) continue;
-        rolesByMembership.putIfAbsent(membershipId, () => <String>{}).add(role);
-      }
-      final rolesByUser = <String, Set<String>>{};
-      for (final row in memberships) {
-        final userId = row['user_id']?.toString();
-        final membershipId = row['id']?.toString();
-        if (userId == null || membershipId == null) continue;
-        rolesByUser[userId] = rolesByMembership[membershipId] ?? <String>{};
-      }
       if (mounted) {
         setState(() {
           _orgId = org;
           _templates = _maps(rows);
-          _employees = memberships;
-          _employeeRoles = rolesByUser;
+          _employees = _maps(employees);
         });
       }
     } catch (e) {
@@ -166,12 +123,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     }
     if (message.contains('invalid_calculated_report_reference')) {
       return 'الحقل المحسوب يشير إلى حقل غير موجود أو غير رقمي. استخدم مفتاح حقل من نوع رقم أو كمية أو مبلغ.';
-    }
-    if (message.contains('employee_report_role_assignment_invalid')) {
-      return 'لا يمكن إتاحة التقرير لهذا الموظف لأن دوره الوظيفي لا يطابق دور القالب. اختر موظفًا من القائمة المطابقة أو اربطه بالدور أولًا.';
-    }
-    if (message.contains('report_template_role_immutable')) {
-      return 'دور القالب ثابت بعد إنشائه. أنشئ نسخة مستقلة إذا أردت استخدام دور مختلف.';
     }
     if (message.contains('report_form_version_requires_approval')) {
       return 'يجب اعتماد إصدار التقرير أولًا قبل إتاحته للموظف.';
@@ -239,7 +190,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         child: AlertDialog(
           title: const Text('حذف قالب التقرير؟'),
           content: Text(
-            'سيُحذف «$title» وإصداراته وحقوله وتقاريره المرسلة وتقارير الموظفين ولقطات المهام المرتبطة به نهائيًا. ستبقى المهام نفسها، لكن لا يمكن استعادة البيانات المحذوفة.',
+            'سيُزال «$title» من مكتبة القوالب، مع الإبقاء على التقارير المرسلة وسجلاتها وحقولها ولقطات المهام دون تغيير.',
             textAlign: TextAlign.right,
           ),
           actions: [
@@ -272,7 +223,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       );
       if (mounted) {
         setState(
-          () => _notice = 'تم حذف القالب وجميع سجلاته المرتبطة نهائيًا.',
+          () => _notice = 'تمت إزالة القالب من المكتبة مع الحفاظ على سجلاته وتقاريره.',
         );
         await _loadTemplates();
       }
@@ -355,7 +306,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
             ? '${template['title']} — نسخة'
             : (template['title']?.toString() ?? '');
         _description = template['description']?.toString() ?? '';
-        _role = template['role_code']?.toString() ?? 'admin_followup';
         _required = version['report_required'] == true;
         _fields = fields;
         _selected = fields.isEmpty ? null : 0;
@@ -379,7 +329,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     _status = 'draft';
     _title = '';
     _description = '';
-    _role = 'admin_followup';
     _required = true;
     _fields = [];
     _selected = null;
@@ -568,7 +517,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           'p_description': _description.trim().isEmpty
               ? null
               : _description.trim(),
-          'p_role_code': _role,
+          // Legacy RPC argument retained for backward compatibility; generic
+          // report templates deliberately have no role assignment.
+          'p_role_code': null,
           'p_fields': payload,
           'p_report_required': _required,
         },
@@ -632,19 +583,9 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       );
       return;
     }
-    final eligibleEmployees = _employees
-        .where(
-          (employee) =>
-              _employeeRoles[employee['user_id']?.toString()]?.contains(
-                _role,
-              ) ==
-              true,
-        )
-        .toList();
-    if (eligibleEmployees.isEmpty) {
+    if (_employees.isEmpty) {
       setState(
-        () => _error =
-            'لا يوجد موظف مرتبط بدور «${_roles[_role] ?? _role}». اربط الموظف بهذا الدور أولًا ثم أعد الإرسال.',
+        () => _error = 'لا يوجد موظفون نشطون في المؤسسة لإتاحة التقرير لهم.',
       );
       return;
     }
@@ -668,7 +609,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                     value: null,
                     child: Text('اختر الموظف'),
                   ),
-                  ...eligibleEmployees.map(
+                  ..._employees.map(
                     (e) => DropdownMenuItem(
                       value: e['user_id']?.toString(),
                       child: Text(
@@ -775,61 +716,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       style: TextStyle(color: error ? Colors.red.shade800 : AppColors.green),
     ),
   );
-  Widget _roleFilterCard() {
-    final selectedRole = _roleFilter == 'all'
-        ? 'كل الأدوار'
-        : (_roles[_roleFilter] ?? 'دور غير محدد');
-    return Card(
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: _roleFilterExpanded,
-        onExpansionChanged: (expanded) =>
-            setState(() => _roleFilterExpanded = expanded),
-        leading: const Icon(Icons.filter_list, color: AppColors.navy),
-        title: const Text(
-          'تصفية حسب الدور',
-          textAlign: TextAlign.right,
-          style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
-        ),
-        subtitle: Text(selectedRole, textAlign: TextAlign.right),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        children: [
-          DropdownButtonFormField<String>(
-            value: _roleFilter,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'الدور الوظيفي',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            items: [
-              const DropdownMenuItem(value: 'all', child: Text('كل الأدوار')),
-              ..._roles.entries.map(
-                (role) => DropdownMenuItem(
-                  value: role.key,
-                  child: Text(role.value, textAlign: TextAlign.right),
-                ),
-              ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _roleFilter = value);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _templateCard(Map<String, dynamic> template) {
     final description = template['description']?.toString().trim() ?? '';
-    final role = template['role_code']?.toString() ?? '';
     return Card(
       color: Colors.white,
       margin: const EdgeInsets.symmetric(vertical: 5),
@@ -865,12 +753,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                   padding: EdgeInsets.zero,
                 ),
               ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'الدور: ${_roles[role] ?? (role.isEmpty ? 'غير محدد' : role)}',
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: AppColors.muted, fontSize: 13),
             ),
             const SizedBox(height: 2),
             Text(
@@ -914,10 +796,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   Widget _library() {
-    final visibleTemplates = filterReportTemplatesByRole(
-      _templates,
-      _roleFilter,
-    );
+    final visibleTemplates = _templates;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -941,7 +820,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        _roleFilterCard(),
         if (_templates.isEmpty)
           const Card(
             color: Colors.white,
@@ -949,17 +827,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               padding: EdgeInsets.all(16),
               child: Text(
                 'لا توجد قوالب نشطة. أنشئ نموذجًا جديدًا للبدء.',
-                textAlign: TextAlign.right,
-              ),
-            ),
-          )
-        else if (visibleTemplates.isEmpty)
-          const Card(
-            color: Colors.white,
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'لا توجد قوالب مرتبطة بهذا الدور.',
                 textAlign: TextAlign.right,
               ),
             ),
@@ -1025,30 +892,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                 controller: _controllerForDescription(),
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: _roles.containsKey(_role) ? _role : 'admin_followup',
-                decoration: const InputDecoration(labelText: 'الدور الوظيفي'),
-                items: _roles.entries
-                    .map(
-                      (e) => DropdownMenuItem(
-                        value: e.key,
-                        child: Text(e.value, textDirection: TextDirection.rtl),
-                      ),
-                    )
-                    .toList(),
-                onChanged: _templateId == null
-                    ? (v) => setState(() {
-                        _role = v ?? _role;
-                        _dirty = true;
-                      })
-                    : null,
-              ),
-              if (_templateId != null)
-                const Text(
-                  'دور القالب ثابت؛ أنشئ نسخة مستقلة لتغييره.',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(color: AppColors.muted),
-                ),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
