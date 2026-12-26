@@ -1502,9 +1502,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         final left = ((constraints.maxWidth - _a4PageWidth * fitScale) / 2)
             .clamp(0.0, double.infinity)
             .toDouble();
-        final top = ((constraints.maxHeight - _a4PageHeight * fitScale) / 2)
-            .clamp(0.0, double.infinity)
-            .toDouble();
+        const top = 0.0;
         Matrix4 fittedTransform() => Matrix4.identity()
           ..translate(left, top)
           ..scale(fitScale);
@@ -1524,45 +1522,38 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         }
         return GestureDetector(
           onDoubleTap: resetView,
-          child: InteractiveViewer(
-            transformationController: _a4TransformationController,
-          constrained: false,
-          alignment: Alignment.topLeft,
-          clipBehavior: Clip.hardEdge,
-          minScale: fitScale,
-          maxScale: 2.5,
-          panEnabled: _a4IsZoomed,
-          boundaryMargin: EdgeInsets.zero,
-          onInteractionUpdate: (_) {
-            final zoomed =
-                _a4TransformationController.value.getMaxScaleOnAxis() >
-                    fitScale + .01;
-            if (zoomed != _a4IsZoomed && mounted) {
-              setState(() => _a4IsZoomed = zoomed);
-            }
-          },
-          onInteractionEnd: (_) {
-            if (_a4TransformationController.value.getMaxScaleOnAxis() <=
-                fitScale + .02) {
-              resetView();
-            }
-          },
-          child: Container(
-            width: _a4PageWidth,
-            height: _a4PageHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: const Color(0xFFD6DDE1)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x18000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
+          child: ColoredBox(
+            color: Colors.white,
+            child: InteractiveViewer(
+              transformationController: _a4TransformationController,
+              constrained: false,
+              alignment: Alignment.topLeft,
+              clipBehavior: Clip.hardEdge,
+              minScale: fitScale,
+              maxScale: 2.5,
+              panEnabled: _a4IsZoomed,
+              boundaryMargin: EdgeInsets.zero,
+              onInteractionUpdate: (_) {
+                final zoomed =
+                    _a4TransformationController.value.getMaxScaleOnAxis() >
+                        fitScale + .01;
+                if (zoomed != _a4IsZoomed && mounted) {
+                  setState(() => _a4IsZoomed = zoomed);
+                }
+              },
+              onInteractionEnd: (_) {
+                if (_a4TransformationController.value.getMaxScaleOnAxis() <=
+                    fitScale + .02) {
+                  resetView();
+                }
+              },
+              child: Container(
+                width: _a4PageWidth,
+                height: _a4PageHeight,
+                color: Colors.white,
+                child: content,
+              ),
             ),
-            child: content,
-          ),
           ),
         );
       },
