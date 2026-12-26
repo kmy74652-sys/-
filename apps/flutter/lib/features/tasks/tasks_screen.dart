@@ -4447,22 +4447,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         }
       }
     }
-    final hasOutputColumn = officialRows.any((row) {
-      final output = '${row['output'] ?? ''}'.trim();
-      return output.isNotEmpty && output != '—';
-    });
-    final columnWidths = hasOutputColumn
-        ? const {
-            0: FlexColumnWidth(1.3),
-            1: FlexColumnWidth(1.8),
-            2: FlexColumnWidth(1.6),
-            3: FlexColumnWidth(1.0),
-          }
-        : const {
-            0: FlexColumnWidth(1.5),
-            1: FlexColumnWidth(2.2),
-            2: FlexColumnWidth(1.0),
-          };
+    const columnWidths = {
+      0: FlexColumnWidth(1.5),
+      1: FlexColumnWidth(2.2),
+      2: FlexColumnWidth(1.0),
+    };
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -4526,13 +4515,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         background: const Color(0xFFEAF1EF),
                         center: true,
                       ),
-                      if (hasOutputColumn)
-                        _officialCell(
-                          'المخرج',
-                          bold: true,
-                          background: const Color(0xFFEAF1EF),
-                          center: true,
-                        ),
                       _officialCell(
                         'الحالة',
                         bold: true,
@@ -4554,13 +4536,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           text: row['title'] ?? '—',
                           row: row,
                         ),
-                        if (hasOutputColumn)
-                          _officialTextCell(
-                            section: 'المخرج',
-                            time: row['time'] ?? '—',
-                            text: row['output'] ?? '—',
-                            row: row,
-                          ),
                         Container(
                           constraints: const BoxConstraints(minHeight: 48),
                           padding: const EdgeInsets.symmetric(
