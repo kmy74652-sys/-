@@ -2276,11 +2276,10 @@ class _EmployeeTaskStatusScreenState
           child: LayoutBuilder(
             builder: (context, constraints) {
               final pageWidth = _a4Width + 24;
-              final pageHeight = _a4Height + 24;
               final fitScale = (constraints.maxWidth / pageWidth).clamp(.2, 1.0).toDouble();
               final viewport = Size(constraints.maxWidth, constraints.maxHeight);
               final left = ((constraints.maxWidth - pageWidth * fitScale) / 2).clamp(0.0, double.infinity).toDouble();
-              final top = ((constraints.maxHeight - pageHeight * fitScale) / 2).clamp(0.0, double.infinity).toDouble();
+              const top = 0.0;
               Matrix4 fittedTransform() => Matrix4.identity()..translate(left, top)..scale(fitScale);
               void resetZoom() {
                 _zoomController.value = fittedTransform();
@@ -2296,62 +2295,60 @@ class _EmployeeTaskStatusScreenState
               }
               return GestureDetector(
                 onDoubleTap: resetZoom,
-                child: InteractiveViewer(
-                  transformationController: _zoomController,
-                  constrained: false,
-                  alignment: Alignment.topLeft,
-                  clipBehavior: Clip.hardEdge,
-                  minScale: fitScale,
-                  maxScale: 2.5,
-                  panEnabled: _isZoomed,
-                  boundaryMargin: EdgeInsets.zero,
-                  onInteractionUpdate: (_) {
-                    final zoomed = _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
-                    if (zoomed != _isZoomed && mounted) setState(() => _isZoomed = zoomed);
-                  },
-                  onInteractionEnd: (_) {
-                    if (_zoomController.value.getMaxScaleOnAxis() <= fitScale + .02) resetZoom();
-                  },
-                  child: Container(
-                    width: _a4Width,
-                    constraints: const BoxConstraints(minHeight: _a4Height),
-                    margin: const EdgeInsets.all(12),
-                    padding: const EdgeInsets.fromLTRB(30, 24, 30, 30),
-                    decoration: BoxDecoration(
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: InteractiveViewer(
+                    transformationController: _zoomController,
+                    constrained: false,
+                    alignment: Alignment.topLeft,
+                    clipBehavior: Clip.hardEdge,
+                    minScale: fitScale,
+                    maxScale: 2.5,
+                    panEnabled: _isZoomed,
+                    boundaryMargin: EdgeInsets.zero,
+                    onInteractionUpdate: (_) {
+                      final zoomed = _zoomController.value.getMaxScaleOnAxis() > fitScale + .01;
+                      if (zoomed != _isZoomed && mounted) setState(() => _isZoomed = zoomed);
+                    },
+                    onInteractionEnd: (_) {
+                      if (_zoomController.value.getMaxScaleOnAxis() <= fitScale + .02) resetZoom();
+                    },
+                    child: Container(
+                      width: _a4Width,
+                      constraints: const BoxConstraints(minHeight: _a4Height),
+                      margin: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(30, 24, 30, 30),
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFD6DDE1)),
-                      boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 4))],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _employeeSummary(summaries),
-                        const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            const Icon(Icons.assignment_outlined, color: AppColors.navy, size: 22),
-                            const SizedBox(width: 7),
-                            const Expanded(
-                              child: Text(
-                                'كشف السجلات',
-                                textAlign: TextAlign.right,
-                                style: TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w900),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _employeeSummary(summaries),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              const Icon(Icons.assignment_outlined, color: AppColors.navy, size: 22),
+                              const SizedBox(width: 7),
+                              const Expanded(
+                                child: Text(
+                                  'كشف السجلات',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w900),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(_periodLabel(summaries), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        if (summaries.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.center),
-                          )
-                        else
-                          _recordsCard(summaries),
-                      ],
+                              const SizedBox(width: 8),
+                              Text(_periodLabel(summaries), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (summaries.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('لا توجد مهام ضمن الفلاتر المحددة.', textAlign: TextAlign.center),
+                            )
+                          else
+                            _recordsCard(summaries),
+                        ],
+                      ),
                     ),
                   ),
                 ),
