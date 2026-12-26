@@ -2095,6 +2095,7 @@ class _EmployeeTaskStatusScreenState
   Future<Uint8List> _buildPdfBytes() async {
     final reportTheme = await ReportPdfTheme.load();
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+    final arabicFont = await ReportPdfTheme.naskhFont();
     final summaries = _summaries();
     final tasks = [
       for (final summary in summaries) ..._orderedTasks(summary),
@@ -2104,11 +2105,20 @@ class _EmployeeTaskStatusScreenState
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.fromLTRB(24, 22, 24, 28),
         build: (pdfContext) => [
-          reportTheme.header(
-            'كشف تحليلات أداء الموظف',
-            employee: employee.name,
-            branch: employee.branchName,
-            period: _periodLabel(summaries),
+          reportTheme.taskScreenHeader(
+            title: 'كشف تحليلات أداء الموظف',
+            metadata: [
+              ['الموظف', employee.name],
+              ['الفرع', employee.branchName],
+              ['التاريخ', _formatDate(DateTime.now().toIso8601String())],
+              ['الفترة', _periodLabel(summaries)],
+            ],
+            arabicFont: arabicFont,
+            titleFontSize: 14,
+            titleHorizontalPadding: 12,
+            titleVerticalPadding: 8,
+            showGoldRules: false,
+            blueRuleAtBottom: true,
           ),
           pw.SizedBox(height: 10),
           pw.Container(
