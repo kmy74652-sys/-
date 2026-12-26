@@ -334,6 +334,18 @@ void main() {
         ),
         '2026/12/25',
       );
+      expect(
+        formatEmployeeReportTableCellValue(
+          {
+            'key': 'report_date',
+            'label': 'التاريخ',
+            'type': 'short_text',
+            'input_type': 'date',
+          },
+          '2026-12-25T00:00:00.000Z',
+        ),
+        '2026/12/25',
+      );
     });
 
     test('replaces English column labels and technical values', () {

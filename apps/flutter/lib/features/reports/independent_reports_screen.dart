@@ -1659,6 +1659,10 @@ class _IndependentReportsScreenState extends State<IndependentReportsScreen> {
     return pw.Directionality(
       textDirection: pw.TextDirection.rtl,
       child: pw.Table(
+        columnWidths: {
+          for (var index = 0; index < columns.length; index++)
+            index: const pw.IntrinsicColumnWidth(),
+        },
         border: pw.TableBorder.all(
           color: ReportPdfTheme.officialBorder,
           width: .5,

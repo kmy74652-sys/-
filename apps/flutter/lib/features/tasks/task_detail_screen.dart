@@ -1691,6 +1691,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
       return key;
     }
+    Map<String, dynamic> columnForKey(String key) {
+      for (final column in configuredColumns) {
+        if ('${column['key'] ?? ''}' == key) return column;
+      }
+      return <String, dynamic>{'key': key, 'type': 'short_text'};
+    }
 
     pw.Widget cell(String value, {bool bold = false}) => pw.Padding(
       padding: const pw.EdgeInsets.all(4),
@@ -1712,6 +1718,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return pw.Directionality(
       textDirection: pw.TextDirection.rtl,
       child: pw.Table(
+        columnWidths: {
+          for (var index = 0; index < actualKeys.length; index++)
+            index: const pw.IntrinsicColumnWidth(),
+        },
         border: pw.TableBorder.all(
           color: ReportPdfTheme.officialBorder,
           width: .5,
@@ -1730,7 +1740,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             pw.TableRow(
               children: [
                 for (final key in actualKeys.reversed)
-                  cell(_pdfValue(row[key])),
+                  cell(
+                    formatEmployeeReportTableCellValue(
+                      columnForKey(key),
+                      row[key],
+                    ),
+                  ),
               ],
             ),
         ],

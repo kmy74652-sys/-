@@ -267,7 +267,8 @@ String formatEmployeeReportTableCellValue(
   final type = '${column['type'] ?? column['field_type'] ?? ''}'
       .trim()
       .toLowerCase();
-  if (type == 'date') {
+  final inputType = '${column['input_type'] ?? ''}'.trim().toLowerCase();
+  if (type == 'date' || inputType == 'date') {
     final raw = value is DateTime ? value.toIso8601String() : '$value'.trim();
     final dateOnly = RegExp(r'^(\d{4})[-/](\d{2})[-/](\d{2})').firstMatch(raw);
     if (dateOnly != null) {
