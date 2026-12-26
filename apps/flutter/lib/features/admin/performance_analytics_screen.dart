@@ -2097,9 +2097,7 @@ class _EmployeeTaskStatusScreenState
     final document = pw.Document(theme: await ReportPdfTheme.pdfTheme());
     final arabicFont = await ReportPdfTheme.naskhFont();
     final summaries = _summaries();
-    final tasks = [
-      for (final summary in summaries) ..._orderedTasks(summary),
-    ];
+    final tasks = _reportTasks(summaries);
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -2241,8 +2239,17 @@ class _EmployeeTaskStatusScreenState
     }
   }
 
-  List<_Task> _orderedTasks(_TaskSummary summary) => summary.tasks.toList()
-    ..sort((a, b) => _dateValue(b.sentAt).compareTo(_dateValue(a.sentAt)));
+  bool _isEmployeeReportTask(_Task task) =>
+      _isTaskApproved(task) || task.isDelayed || task.missedDates.isNotEmpty;
+
+  List<_Task> _reportTasks(List<_TaskSummary> summaries) {
+    final tasks = summaries
+        .expand((summary) => summary.tasks)
+        .where(_isEmployeeReportTask)
+        .toList();
+    tasks.sort((a, b) => _dateValue(a.sentAt).compareTo(_dateValue(b.sentAt)));
+    return tasks;
+  }
 
   DateTime _dateValue(String raw) => DateTime.tryParse(raw)?.toLocal() ?? DateTime(1970);
 
@@ -2266,7 +2273,11 @@ class _EmployeeTaskStatusScreenState
   }
 
   String _periodLabel(List<_TaskSummary> summaries) {
-    final dates = summaries.expand((summary) => summary.tasks).map((task) => _dateValue(task.sentAt)).toList();
+    final dates = summaries
+        .expand((summary) => summary.tasks)
+        .where(_isEmployeeReportTask)
+        .map((task) => _dateValue(task.sentAt))
+        .toList();
     final date = dates.isEmpty ? DateTime.now() : dates.reduce((a, b) => a.isAfter(b) ? a : b);
     const months = [
       'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
@@ -2371,7 +2382,7 @@ class _EmployeeTaskStatusScreenState
   }
 
   Widget _employeeSummary(List<_TaskSummary> summaries) {
-    final tasks = summaries.expand((summary) => summary.tasks).toList();
+    final tasks = _reportTasks(summaries);
     final approved = tasks.where(_isTaskApproved).length;
     final missed = summaries.fold<int>(0, (sum, summary) => sum + summary.missedCount);
     final initials = employee.name.trim().isEmpty ? 'م' : employee.name.trim().characters.first;
@@ -2433,9 +2444,7 @@ class _EmployeeTaskStatusScreenState
   );
 
   Widget _recordsCard(List<_TaskSummary> summaries) {
-    final tasks = [
-      for (final summary in summaries) ..._orderedTasks(summary),
-    ];
+    final tasks = _reportTasks(summaries);
     final approved = tasks.where(_isTaskApproved).length;
     final missed = summaries.fold<int>(
       0,
