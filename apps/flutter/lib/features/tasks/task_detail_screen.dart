@@ -96,15 +96,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     hasSnapshotRows: _forms.isNotEmpty,
   );
 
-  String _priorityLabel(Object? value) =>
-      const {
-        'low': 'منخفضة',
-        'normal': 'عادية',
-        'high': 'عالية',
-        'urgent': 'عاجلة',
-      }['$value'] ??
-      'عادية';
-
   String _localDateTime(Object? value) {
     final parsed = DateTime.tryParse('${value ?? ''}');
     if (parsed == null) return 'غير محدد';
@@ -2718,19 +2709,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _taskOverviewCard() {
     final status = '${_task?['status'] ?? ''}';
     final unifiedRows = _unifiedRows('${_task?['description'] ?? ''}');
-    final outputs = unifiedRows
-        .map((row) => row['output']?.trim() ?? '')
-        .where((output) => output.isNotEmpty && output != '—')
-        .toSet()
-        .join('، ');
     final statusColor = status == 'completed_approved'
         ? AppColors.green
         : status == 'late'
         ? const Color(0xFFC2413A)
         : AppColors.navy;
-    final priorityColor = '${_task?['priority'] ?? ''}' == 'high'
-        ? const Color(0xFFC2413A)
-        : const Color(0xFFB7791F);
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
@@ -2801,40 +2784,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: EdgeInsets.symmetric(vertical: 15),
             child: Divider(height: 1),
           ),
-          if (outputs.isNotEmpty)
-            Text(
-              'المخرج: $outputs',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          if (outputs.isNotEmpty) const SizedBox(height: 4),
-          if (unifiedRows.isNotEmpty) ...[
-            Text(
-              'الوقت: ${unifiedRows.map((row) => row['time']).join('، ')}',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
           Wrap(
             alignment: WrapAlignment.end,
             textDirection: TextDirection.rtl,
-            spacing: 8,
-            runSpacing: 8,
             children: [
-              _detailBadge(
-                icon: Icons.flag_outlined,
-                label: 'الأولوية: ${_priorityLabel(_task?['priority'])}',
-                color: priorityColor,
-              ),
               _detailBadge(
                 icon: Icons.timelapse_outlined,
                 label: 'الحالة: ${_taskStatusLabel(_task?['status'])}',
@@ -3132,8 +3085,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
       textDirection: TextDirection.rtl,
-      spacing: compact ? 0 : 2,
-      runSpacing: 0,
+      spacing: 8,
+      runSpacing: 6,
       children: [
         if (canStart)
           SizedBox(

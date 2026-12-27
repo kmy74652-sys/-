@@ -68,6 +68,23 @@ def main() -> None:
     require(delete_migration, r"public\.admin_delete_task\(", "legacy delete delegation")
 
     require(detail_screen, r"rpc\(\s*['\"]get_visible_task_details['\"]", "details RPC caller")
+    task_overview = detail_screen.split("Widget _taskOverviewCard()", 1)[1].split(
+        "Widget _detailBadge(", 1
+    )[0]
+    require(task_overview, r"_taskTitle\(\)[\s\S]{0,900}الحالة:.*_taskStatusLabel", "task overview retains its title and status")
+    require(task_overview, r"موعد الاستحقاق:[\s\S]{0,250}_localDateTime", "task overview retains the due date")
+    for removed_task_overview_field in ("الأولوية:", "المخرج:", "الوقت:"):
+        if removed_task_overview_field in task_overview:
+            raise AssertionError(
+                "task overview must keep only status and due date besides the task title: "
+                + removed_task_overview_field
+            )
+    task_title_actions = detail_screen.split(
+        "Widget? _taskReportTitleActions(", 1
+    )[1].split("@override", 1)[0]
+    require(task_title_actions, r"spacing: 8,\s*runSpacing: 6", "task title toolbar actions have visible spacing")
+    for preserved_action in ("_status('in_progress')", "_submitSnapshot(", "_saveSnapshotDraft(", "_shareSnapshotPdf("):
+        require(task_title_actions, re.escape(preserved_action), f"task toolbar preserves {preserved_action}")
     require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")
     require(table_screen, r"rpc\(['\"]create_task_with_report_form['\"]", "create RPC caller")
     report_field_types = read(
