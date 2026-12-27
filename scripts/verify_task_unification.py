@@ -73,6 +73,16 @@ def main() -> None:
     )[0]
     require(task_overview, r"_taskTitle\(\)[\s\S]{0,900}الحالة:.*_taskStatusLabel", "task overview retains its title and status")
     require(task_overview, r"موعد الاستحقاق:[\s\S]{0,250}_localDateTime", "task overview retains the due date")
+    require(
+        task_overview,
+        r"Semantics\(\s*label: 'موعد الاستحقاق: \$\{_localDateTime\(dueAt\)\}'[\s\S]{0,350}FittedBox\([\s\S]{0,180}BoxFit\.scaleDown[\s\S]{0,250}Text\(\s*_localDateTime\(dueAt\)",
+        "task overview shows the full due date and time, scaling to fit without a visible long label",
+    )
+    due_display = task_overview.split("Semantics(", 1)[1].split(
+        "if (_isRolledTaskBlocked)", 1
+    )[0]
+    if "TextOverflow.ellipsis" in due_display:
+        raise AssertionError("task due date and time must not be truncated with an ellipsis")
     if "return Container(" in task_overview:
         raise AssertionError("task overview must not have an outer card container")
     require(

@@ -2809,16 +2809,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(
-                            'موعد الاستحقاق: ${_localDateTime(dueAt)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 9,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
+                          child: Semantics(
+                            label: 'موعد الاستحقاق: ${_localDateTime(dueAt)}',
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                _localDateTime(dueAt),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                              ),
                             ),
                           ),
                         ),
