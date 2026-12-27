@@ -219,6 +219,18 @@ def main() -> None:
         raise AssertionError("home task counters must not directly read all task rows")
     require(admin_dashboard, r"rpc\([\s\S]{0,100}list_visible_tasks", "admin dashboard task counts use the canonical server task list")
     require(performance_screen, r"_loadVisibleTasks[\s\S]{0,500}rpc\([\s\S]{0,100}list_visible_tasks", "performance analytics use the canonical server task list")
+    require(
+        performance_screen,
+        r"DateTime\? _toDate = DateTime\.now\(\)",
+        "analytics end-date filter defaults to today",
+    )
+    require(
+        performance_screen,
+        r"_toDate = DateTime\.now\(\)",
+        "clearing analytics filters keeps today's end date",
+    )
+    if "مقارنة الإنجاز وعدم التنفيذ شهريًا" in performance_screen or "_periodComparisonCharts" in performance_screen:
+        raise AssertionError("monthly achievement and non-execution card must be removed")
     analytics_date_filter = performance_screen.split(
         "bool _matchesTaskFilter(", 1
     )[1].split("Future<void> _load()", 1)[0]
