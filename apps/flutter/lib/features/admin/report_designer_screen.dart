@@ -249,7 +249,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       'field_key': 'field_$n',
       'label': '',
       'description': '',
-      'field_type': 'short_text',
+      'field_type': '',
       'is_required': false,
       'repeatable': false,
       'sort_order': i,
@@ -416,7 +416,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
       if (!RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(key))
         return 'مفتاح الحقل «$key» غير صالح.';
       if (!keys.add(key)) return 'مفتاح الحقل «$key» مكرر.';
-      if (!_types.containsKey(type)) return 'نوع الحقل غير مدعوم.';
+      if (!_types.containsKey(type)) return 'اختر نوعًا صالحًا للحقل «$label».';
       final opts = (f['options'] as List? ?? [])
           .map((x) => x.toString())
           .toList();
@@ -432,6 +432,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         final colKeys = <String>{};
         for (final c in cols) {
           final ck = c['key'].toString();
+          if (!reportDesignerTableColumnTypes.containsKey(c['type']?.toString()))
+            return 'اختر نوعًا صالحًا لكل عمود في «$label». ';
           if (c['label'].toString().trim().isEmpty ||
               !RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(ck) ||
               !colKeys.add(ck))
@@ -466,7 +468,10 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   }
 
   List<Map<String, dynamic>> _tableColumns(Map<String, dynamic> field) =>
-      normalizeReportDesignerTableColumns(_obj(field['config'])['columns']);
+      normalizeReportDesignerTableColumns(
+        _obj(field['config'])['columns'],
+        preserveBlankTypes: true,
+      );
 
   Map<String, dynamic> _fieldConfigForSave(Map<String, dynamic> field) {
     final config = _obj(field['config']);
@@ -689,22 +694,51 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     },
     child: Directionality(
       textDirection: Directionality.of(context),
-      child: AppShell(
-        title: 'مصمم التقارير',
-        subtitle: 'مكتبة قوالب النماذج وإصداراتها',
-        onBeforeNavigate: _confirmExit,
-        onBackRequested: _handleBackRequest,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.all(14),
-                children: [
-                  if (_error != null) _messageBox(_error!, true),
-                  if (_notice != null) _messageBox(_notice!, false),
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_editing) _editor() else _library(),
-                ],
-              ),
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          inputDecorationTheme: InputDecorationTheme(
+            isDense: true,
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            labelStyle: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 13,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.navy, width: 1.5),
+            ),
+          ),
+        ),
+        child: AppShell(
+          title: 'مصمم التقارير',
+          subtitle: 'مكتبة قوالب النماذج وإصداراتها',
+          onBeforeNavigate: _confirmExit,
+          onBackRequested: _handleBackRequest,
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    if (_error != null) _messageBox(_error!, true),
+                    if (_notice != null) _messageBox(_notice!, false),
+                    if (_busy) const LinearProgressIndicator(),
+                    if (_editing) _editor() else _library(),
+                  ],
+                ),
+        ),
       ),
     ),
   );
@@ -867,7 +901,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
               textAlign: TextAlign.right,
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 19,
+                fontSize: 20,
                 color: AppColors.navy,
               ),
             ),
@@ -876,8 +910,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         ],
       ),
       Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.border),
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           child: Column(
             children: [
               TextField(
@@ -915,8 +955,14 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
         ),
       ),
       Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.border),
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -928,6 +974,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: AppColors.navy,
+                        fontSize: 16,
                       ),
                     ),
                   ),
@@ -1071,9 +1118,15 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
   Widget _fieldTile(int i) {
     final f = _fields[i], expanded = _selected == i;
     return Card(
+      margin: const EdgeInsets.symmetric(vertical: 5),
       color: expanded ? const Color(0xfff4f7f8) : Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: AppColors.border),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1124,7 +1177,11 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                       '${_safeDesignerLabel(f['label'], i)} · ${_designerTypeLabel(f['field_type'])}',
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: AppColors.navy,
+                      ),
                     ),
                   ),
                 ),
@@ -1139,7 +1196,8 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
                       canonicalReportDesignerFieldType(f['field_type']),
                     )
                     ? canonicalReportDesignerFieldType(f['field_type'])
-                    : 'short_text',
+                    : null,
+                hint: const Text('اختر النوع'),
                 decoration: const InputDecoration(labelText: 'نوع الحقل'),
                 items: _types.entries
                     .map(
@@ -1198,6 +1256,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
 
   String _designerTypeLabel(Object? raw) {
     final type = canonicalReportDesignerFieldType(raw);
+    if (type.isEmpty) return 'اختر نوع الحقل';
     return _types[type] ?? 'نوع غير مدعوم';
   }
 
@@ -1590,6 +1649,7 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
     return ReportTableColumnsEditor(
       key: ValueKey('report-columns-${field['field_key']}'),
       keyPrefix: 'report-columns-${field['field_key']}',
+      blankNewColumnName: true,
       columns: _tableColumns(field),
       onChanged: (updated) => _patchField(i, {
         'config': {...config, 'columns': updated},

@@ -74,12 +74,14 @@ class ReportTableColumnsEditor extends StatelessWidget {
     required this.onChanged,
     required this.keyPrefix,
     this.taskEditorStyle = false,
+    this.blankNewColumnName = false,
   });
 
   final List<Map<String, dynamic>> columns;
   final ValueChanged<List<Map<String, dynamic>>> onChanged;
   final String keyPrefix;
   final bool taskEditorStyle;
+  final bool blankNewColumnName;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +91,18 @@ class ReportTableColumnsEditor extends StatelessWidget {
           .toList();
       next[index] = {...next[index], ...patch};
       onChanged(next);
+    }
+
+    String columnTypeForEditor(Map<String, dynamic> column) {
+      final rawType = column['type'] ?? column['field_type'];
+      if (blankNewColumnName &&
+          (rawType == null || rawType.toString().trim().isEmpty)) {
+        return '';
+      }
+      return canonicalReportDesignerTableColumnType(
+        rawType,
+        inputType: column['input_type'],
+      );
     }
 
     void addColumn() {
@@ -101,8 +115,8 @@ class ReportTableColumnsEditor extends StatelessWidget {
         ...columns,
         {
           'key': 'column_$suffix',
-          'label': taskEditorStyle ? '' : 'عمود $suffix',
-          'type': 'short_text',
+          'label': blankNewColumnName || taskEditorStyle ? '' : 'عمود $suffix',
+          'type': blankNewColumnName ? '' : 'short_text',
           'required': false,
           'options': <String>[],
           'validation': <String, dynamic>{},
@@ -112,10 +126,7 @@ class ReportTableColumnsEditor extends StatelessWidget {
 
     Widget taskColumnCard(int index) {
       final column = columns[index];
-      final type = canonicalReportDesignerTableColumnType(
-        column['type'] ?? column['field_type'],
-        inputType: column['input_type'],
-      );
+      final type = columnTypeForEditor(column);
       final label = '${column['label'] ?? ''}';
       final isGeneratedDefault = RegExp(r'^عمود\s+\d+$').hasMatch(label.trim());
       return Card(
@@ -171,8 +182,9 @@ class ReportTableColumnsEditor extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: type,
+                value: type.isEmpty ? null : type,
                 isExpanded: true,
+                hint: const Text('اختر النوع'),
                 decoration: InputDecoration(
                   labelText: 'نوع العمود',
                   isDense: true,
@@ -262,11 +274,11 @@ class ReportTableColumnsEditor extends StatelessWidget {
                     onChanged: (value) => updateColumn(index, {'label': value}),
                   ),
                   DropdownButtonFormField<String>(
-                    value: canonicalReportDesignerTableColumnType(
-                      columns[index]['type'] ?? columns[index]['field_type'],
-                      inputType: columns[index]['input_type'],
-                    ),
+                    value: columnTypeForEditor(columns[index]).isEmpty
+                        ? null
+                        : columnTypeForEditor(columns[index]),
                     isExpanded: true,
+                    hint: const Text('اختر النوع'),
                     decoration: const InputDecoration(
                       labelText: 'نوع العمود',
                       isDense: true,

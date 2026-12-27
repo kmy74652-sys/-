@@ -93,7 +93,10 @@ Map<String, dynamic> reportDesignerTableColumnForStorage(
   return column;
 }
 
-List<Map<String, dynamic>> normalizeReportDesignerTableColumns(Object? raw) {
+List<Map<String, dynamic>> normalizeReportDesignerTableColumns(
+  Object? raw, {
+  bool preserveBlankTypes = false,
+}) {
   if (raw is! List) return <Map<String, dynamic>>[];
   return raw.asMap().entries.map((entry) {
     final index = entry.key;
@@ -111,10 +114,14 @@ List<Map<String, dynamic>> normalizeReportDesignerTableColumns(Object? raw) {
     final column = value is Map
         ? Map<String, dynamic>.from(value)
         : <String, dynamic>{};
-    final type = canonicalReportDesignerTableColumnType(
-      column['type'] ?? column['field_type'],
-      inputType: column['input_type'],
-    );
+    final rawType = column['type'] ?? column['field_type'];
+    final type = preserveBlankTypes &&
+            (rawType == null || rawType.toString().trim().isEmpty)
+        ? ''
+        : canonicalReportDesignerTableColumnType(
+            rawType,
+            inputType: column['input_type'],
+          );
     return <String, dynamic>{
       ...column,
       'key': (column['key'] ?? 'column_${index + 1}').toString(),
