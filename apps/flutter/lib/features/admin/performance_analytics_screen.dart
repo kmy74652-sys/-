@@ -176,7 +176,10 @@ class _PerformanceAnalyticsScreenState
               .from('task_activity_log')
               .select('task_id,action,created_at,details')
               .inFilter('task_id', batch)
-              .eq('action', 'approved_cycle_task_rolled_over')
+              .inFilter('action', [
+                'approved_cycle_task_rolled_over',
+                'unified_task_rolled_over',
+              ])
               .order('created_at')
               .range(offset, offset + 499);
           final page = _rows(rows);

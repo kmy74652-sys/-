@@ -219,6 +219,11 @@ def main() -> None:
         raise AssertionError("home task counters must not directly read all task rows")
     require(admin_dashboard, r"rpc\([\s\S]{0,100}list_visible_tasks", "admin dashboard task counts use the canonical server task list")
     require(performance_screen, r"_loadVisibleTasks[\s\S]{0,500}rpc\([\s\S]{0,100}list_visible_tasks", "performance analytics use the canonical server task list")
+    require(
+        performance_screen,
+        r"\.inFilter\('action',\s*\[[\s\S]{0,180}'approved_cycle_task_rolled_over'[\s\S]{0,180}'unified_task_rolled_over'",
+        "performance analytics include missed dates for both approved-cycle and unified tasks",
+    )
     require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
     official_table = tasks_screen.split("Widget _officialTableCard(", 1)[1].split(
         "List<Widget> _taskLedgerSlivers", 1
