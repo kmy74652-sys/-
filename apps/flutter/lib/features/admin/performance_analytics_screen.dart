@@ -211,25 +211,28 @@ class _PerformanceAnalyticsScreenState
   String _str(dynamic value, [String fallback = '']) =>
       value == null ? fallback : value.toString();
 
-  bool _matchesTaskFilter(Map<String, dynamic> task) {
+  bool _isDateInSelectedRange(String rawDate) {
+    if (_fromDate == null && _toDate == null) return true;
+    return isTaskDateWithinRange(
+      rawDate,
+      fromDate: _fromDate,
+      toDate: _toDate,
+    );
+  }
+
+  bool _matchesTaskFilter(
+    Map<String, dynamic> task, {
+    Iterable<String> rolloverDates = const <String>[],
+  }) {
     final assignedTo = _str(task['assigned_to']);
     if (_employeeFilter != null && assignedTo != _employeeFilter) return false;
-    final rawDate = _str(task['first_missed_due_at'], _str(task['due_at']));
-    final parsed = DateTime.tryParse(rawDate)?.toLocal();
-    final day = parsed == null
-        ? null
-        : DateTime(parsed.year, parsed.month, parsed.day);
-    final from = _fromDate == null
-        ? null
-        : DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
-    final to = _toDate == null
-        ? null
-        : DateTime(_toDate!.year, _toDate!.month, _toDate!.day);
-    if ((from != null || to != null) && day == null) return false;
-    if (day != null &&
-        ((from != null && day.isBefore(from)) ||
-            (to != null && day.isAfter(to)))) return false;
-    return true;
+    if (_fromDate == null && _toDate == null) return true;
+    final candidateDates = <String>[
+      ...rolloverDates,
+      _str(task['first_missed_due_at']),
+      _str(task['due_at']),
+    ].where((date) => date.isNotEmpty);
+    return candidateDates.any(_isDateInSelectedRange);
   }
 
   Future<void> _load() async {
@@ -329,7 +332,11 @@ class _PerformanceAnalyticsScreenState
             _str(task['status']) == 'cancelled' ||
             (_taskSource == 'unified' &&
                 !unifiedTaskIds.contains(_str(row['task_id']))) ||
-            !_matchesTaskFilter(task)) continue;
+            !_matchesTaskFilter(
+              task,
+              rolloverDates:
+                  rolloverDatesByTask[_str(row['task_id'])] ?? const <String>[],
+            )) continue;
         final employeeId = _str(task['assigned_to'], _str(row['submitted_by']));
         if (employeeId.isNotEmpty) {
           reportCounts[employeeId] = (reportCounts[employeeId] ?? 0) + 1;
@@ -427,7 +434,12 @@ class _PerformanceAnalyticsScreenState
       }
       for (final task in evaluationTasks) {
         final dueDate = DateTime.tryParse(_str(task['due_at']))?.toLocal();
-        if (!_matchesTaskFilter(task)) continue;
+        final taskId = _str(task['id']);
+        final taskRolloverDates = rolloverDatesByTask[taskId]
+            ?? const <String>[];
+        if (!_matchesTaskFilter(task, rolloverDates: taskRolloverDates)) {
+          continue;
+        }
         final employee = byUser[_str(task['assigned_to'])];
         if (employee == null) continue;
         final status = _str(task['status']);
@@ -443,7 +455,6 @@ class _PerformanceAnalyticsScreenState
         employee.required[bucket] = (employee.required[bucket] ?? 0) + 1;
         if (isDone) employee.done[bucket] = (employee.done[bucket] ?? 0) + 1;
         final due = dueDate;
-        final taskId = _str(task['id']);
         final completedAt = DateTime.tryParse(
           _str(
             task['completed_at'],
@@ -462,9 +473,7 @@ class _PerformanceAnalyticsScreenState
         if (isDelayed) employee.delayed++;
         final rolloverCount = taskRolloverCount(task);
         employee.rolloverCount += rolloverCount;
-        final taskRolloverDates = rolloverDatesByTask[taskId]
-            ?? const <String>[];
-        final missedDates = <String>[
+        final rawMissedDates = <String>[
           ...taskRolloverDates,
           if (_str(task['first_missed_due_at']).isNotEmpty)
             _str(task['first_missed_due_at'])
@@ -472,6 +481,10 @@ class _PerformanceAnalyticsScreenState
             _str(task['due_at']),
         ];
         final sentAt = _str(task['assigned_at'], _str(task['created_at']));
+        final missedDates = missedTaskDatesForDispatch(
+          rawMissedDates,
+          sentAt: sentAt,
+        ).where(_isDateInSelectedRange).toList();
         final completedAtText = _str(
           task['completed_at'],
           _str(completedAtByTask[taskId], isDone ? _str(task['updated_at']) : ''),
@@ -483,10 +496,7 @@ class _PerformanceAnalyticsScreenState
           sentAt: sentAt,
           completedAt: completedAtText,
           reportReviewedAt: _str(task['report_reviewed_at']),
-          missedDates: missedTaskDatesForDispatch(
-            missedDates,
-            sentAt: sentAt,
-          ),
+          missedDates: missedDates,
           rolloverCount: rolloverCount,
           isDelayed: isDelayed,
           isDone: isDone,

@@ -27,3 +27,21 @@ List<String> missedTaskDatesForDispatch(
     });
   return dates;
 }
+
+/// Returns whether [rawDate] falls within the selected local calendar range.
+bool isTaskDateWithinRange(
+  String rawDate, {
+  DateTime? fromDate,
+  DateTime? toDate,
+}) {
+  final parsed = DateTime.tryParse(rawDate)?.toLocal();
+  if (parsed == null) return false;
+  final day = DateTime(parsed.year, parsed.month, parsed.day);
+  final from = fromDate == null
+      ? null
+      : DateTime(fromDate.year, fromDate.month, fromDate.day);
+  final to = toDate == null ? null : DateTime(toDate.year, toDate.month, toDate.day);
+  if (from != null && day.isBefore(from)) return false;
+  if (to != null && day.isAfter(to)) return false;
+  return true;
+}

@@ -219,6 +219,24 @@ def main() -> None:
         raise AssertionError("home task counters must not directly read all task rows")
     require(admin_dashboard, r"rpc\([\s\S]{0,100}list_visible_tasks", "admin dashboard task counts use the canonical server task list")
     require(performance_screen, r"_loadVisibleTasks[\s\S]{0,500}rpc\([\s\S]{0,100}list_visible_tasks", "performance analytics use the canonical server task list")
+    analytics_date_filter = performance_screen.split(
+        "bool _matchesTaskFilter(", 1
+    )[1].split("Future<void> _load()", 1)[0]
+    require(
+        analytics_date_filter,
+        r"Iterable<String> rolloverDates[\s\S]{0,500}\.\.\.rolloverDates[\s\S]{0,250}candidateDates\.any\(_isDateInSelectedRange\)",
+        "analytics date filter matches any rollover date in the selected range",
+    )
+    require(
+        performance_screen,
+        r"final taskRolloverDates = rolloverDatesByTask\[taskId\][\s\S]{0,150}_matchesTaskFilter\(task, rolloverDates: taskRolloverDates\)",
+        "analytics load rollover dates before applying the task date filter",
+    )
+    require(
+        performance_screen,
+        r"missedTaskDatesForDispatch\([\s\S]{0,180}\)\.where\(_isDateInSelectedRange\)",
+        "analytics displays only missed dates inside the selected date range",
+    )
     require(
         performance_screen,
         r"\.inFilter\('action',\s*\[[\s\S]{0,180}'approved_cycle_task_rolled_over'[\s\S]{0,180}'unified_task_rolled_over'",

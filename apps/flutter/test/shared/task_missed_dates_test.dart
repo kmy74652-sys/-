@@ -46,4 +46,24 @@ void main() {
       ],
     );
   });
+
+  test('matches a selected day when a later rollover date is in range', () {
+    final selectedDay = DateTime(2026, 12, 26);
+    expect(
+      isTaskDateWithinRange(
+        '2026-12-26T20:00:00Z',
+        fromDate: selectedDay,
+        toDate: selectedDay,
+      ),
+      isTrue,
+    );
+    expect(
+      isTaskDateWithinRange(
+        '2026-12-25T20:00:00Z',
+        fromDate: selectedDay,
+        toDate: selectedDay,
+      ),
+      isFalse,
+    );
+  });
 }
