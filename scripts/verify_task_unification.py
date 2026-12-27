@@ -111,6 +111,45 @@ def main() -> None:
         require(task_title_actions, re.escape(preserved_action), f"task toolbar preserves {preserved_action}")
     require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")
     require(table_screen, r"rpc\(['\"]create_task_with_report_form['\"]", "create RPC caller")
+    report_designer = read(
+        "apps/flutter/lib/features/admin/report_designer_screen.dart"
+    )
+    designer_editor = report_designer.split("Widget _editor()", 1)[1].split(
+        "Widget _preview()", 1
+    )[0]
+    if re.search(r"\b_preview\(\)", designer_editor):
+        raise AssertionError("employee report preview must not be embedded in the designer")
+    require(designer_editor, r"_showFullPreview", "full report preview remains available")
+    require(report_designer, r"معاينة التقرير بشكل كامل", "full preview action remains labeled")
+    require(
+        report_designer,
+        r"message\.contains\('role_code'\)[\s\S]{0,220}message\.contains\('23502'\)",
+        "missing generic-template database migration gets a specific user-facing explanation",
+    )
+    require(report_designer, r"'p_role_code': null", "designer saves templates without a role")
+    require(
+        admin_screen,
+        r"r\['role_code'\] == null \|\|\s*_s\(r\['role_code'\]\) == role",
+        "task management offers generic role-neutral report templates",
+    )
+    require(
+        admin_screen,
+        r"_s\(r\['id'\]\) == reportTemplateId[\s\S]{0,120}r\['role_code'\] == null",
+        "changing task role preserves a selected generic report template",
+    )
+    generic_report_migration = read(
+        "supabase/migrations/20261226134200_generic_report_templates_preserve_history.sql"
+    )
+    require(
+        generic_report_migration,
+        r"ALTER TABLE public\.report_form_templates ALTER COLUMN role_code DROP NOT NULL",
+        "generic report migration allows role-neutral template rows",
+    )
+    require(
+        generic_report_migration,
+        r"UPDATE public\.report_form_templates SET role_code = NULL WHERE role_code IS NOT NULL",
+        "generic report migration removes template-role association",
+    )
     report_field_types = read(
         "apps/flutter/lib/features/admin/report_designer_field_types.dart"
     )

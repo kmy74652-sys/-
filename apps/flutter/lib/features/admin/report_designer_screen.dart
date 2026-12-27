@@ -154,6 +154,12 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           ? 'نوع أحد الأعمدة داخل الجدول غير مدعوم. تحقق من أنواع الأعمدة ثم أعد الحفظ.'
           : 'نوع أحد الأعمدة داخل الجدول «$label» غير مدعوم. تحقق من أنواع الأعمدة ثم أعد الحفظ.';
     }
+    if (message.contains('role_code') &&
+        (message.contains('23502') ||
+            message.contains('not-null constraint') ||
+            message.contains('not null constraint'))) {
+      return 'تعذر حفظ القالب العام لأن قاعدة البيانات لم تُحدّث بعد لدعم القوالب غير المرتبطة بدور. يلزم تطبيق تحديث مصمم التقارير.';
+    }
     if (message.contains('PostgrestException') ||
         message.contains('Bad Request') ||
         message.contains('code:')) {
@@ -991,7 +997,6 @@ class _ReportDesignerScreenState extends State<ReportDesignerScreen> {
           ),
         ),
       ),
-      _preview(),
       OutlinedButton.icon(
         onPressed: _showFullPreview,
         icon: const Icon(Icons.fullscreen_outlined),

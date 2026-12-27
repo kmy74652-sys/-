@@ -669,7 +669,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                   role = v;
                   if (reportTemplateId != null &&
                       !_reportTemplates.any(
-                        (r) => _s(r['id']) == reportTemplateId && _s(r['role_code']) == v,
+                        (r) =>
+                            _s(r['id']) == reportTemplateId &&
+                            (r['role_code'] == null ||
+                                _s(r['role_code']) == v),
                       )) {
                     reportTemplateId = null;
                     reportVersionId = null;
@@ -695,7 +698,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen> {
                     child: Text('بدون تقرير'),
                   ),
                   ..._reportTemplates
-                      .where((r) => _s(r['role_code']) == role)
+                      .where((r) =>
+                          r['role_code'] == null ||
+                          _s(r['role_code']) == role)
                       .map(
                         (r) => DropdownMenuItem(
                           value: _s(r['id']),
