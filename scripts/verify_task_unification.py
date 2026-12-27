@@ -73,6 +73,13 @@ def main() -> None:
     )[0]
     require(task_overview, r"_taskTitle\(\)[\s\S]{0,900}الحالة:.*_taskStatusLabel", "task overview retains its title and status")
     require(task_overview, r"موعد الاستحقاق:[\s\S]{0,250}_localDateTime", "task overview retains the due date")
+    if "return Container(" in task_overview:
+        raise AssertionError("task overview must not have an outer card container")
+    require(
+        task_overview,
+        r"Row\([\s\S]{0,800}_detailBadge\([\s\S]{0,1800}موعد الاستحقاق:",
+        "task status and due date share one responsive row",
+    )
     for removed_task_overview_field in ("الأولوية:", "المخرج:", "الوقت:"):
         if removed_task_overview_field in task_overview:
             raise AssertionError(
@@ -83,6 +90,13 @@ def main() -> None:
         "Widget? _taskReportTitleActions(", 1
     )[1].split("@override", 1)[0]
     require(task_title_actions, r"spacing: 8,\s*runSpacing: 6", "task title toolbar actions have visible spacing")
+    require(
+        task_title_actions,
+        r"if \(hasMultiForm && status == 'approved'\)[\s\S]{0,350}Text\('معتمد'\)[\s\S]{0,500}tooltip: 'تصدير PDF'",
+        "approved report badge appears beside PDF export in the title toolbar",
+    )
+    if "مكتملة ومعتمدة" in detail_screen:
+        raise AssertionError("the separate completed-and-approved badge must be removed")
     for preserved_action in ("_status('in_progress')", "_submitSnapshot(", "_saveSnapshotDraft(", "_shareSnapshotPdf("):
         require(task_title_actions, re.escape(preserved_action), f"task toolbar preserves {preserved_action}")
     require(table_screen, r"rpc\(['\"]list_visible_tasks['\"]", "list RPC caller")

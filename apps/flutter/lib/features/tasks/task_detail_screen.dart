@@ -77,7 +77,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         'submitted': 'بانتظار المراجعة',
         'report_submitted': 'التقرير بانتظار المراجعة',
         'completed': 'مكتملة',
-        'completed_approved': 'مكتملة ومعتمدة',
+        'completed_approved': 'مكتملة',
         'approved': 'معتمدة',
         'late': 'متأخرة',
         'needs_revision': 'تحتاج إلى تعديل',
@@ -2709,26 +2709,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _taskOverviewCard() {
     final status = '${_task?['status'] ?? ''}';
     final unifiedRows = _unifiedRows('${_task?['description'] ?? ''}');
+    final dueAt = _task?['due_at'];
     final statusColor = status == 'completed_approved'
         ? AppColors.green
         : status == 'late'
         ? const Color(0xFFC2413A)
         : AppColors.navy;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFD7E1EC)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D17324D),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2781,54 +2769,66 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ],
           ),
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 15),
+            padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
           ),
-          Wrap(
-            alignment: WrapAlignment.end,
+          Row(
             textDirection: TextDirection.rtl,
             children: [
-              _detailBadge(
-                icon: Icons.timelapse_outlined,
-                label: 'الحالة: ${_taskStatusLabel(_task?['status'])}',
-                color: statusColor,
-              ),
-            ],
-          ),
-          if (_task?['due_at'] != null) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF7FAFD),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE0E8EF)),
-              ),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  const Icon(
-                    Icons.event_outlined,
-                    size: 16,
-                    color: AppColors.navy,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: _detailBadge(
+                    icon: Icons.timelapse_outlined,
+                    label: 'الحالة: ${_taskStatusLabel(_task?['status'])}',
+                    color: statusColor,
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'موعد الاستحقاق: ${_localDateTime(_task!['due_at'])}',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
-                      ),
+                ),
+              ),
+              if (dueAt != null) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7FAFD),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE0E8EF)),
+                    ),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        const Icon(
+                          Icons.event_outlined,
+                          size: 16,
+                          color: AppColors.navy,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'موعد الاستحقاق: ${_localDateTime(dueAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 9,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            ],
+          ),
           if (_isRolledTaskBlocked) ...[
             const SizedBox(height: 6),
             Text(
@@ -3132,6 +3132,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   },
             icon: const Icon(Icons.save_outlined, size: 19),
           ),
+        if (hasMultiForm && status == 'approved')
+          Chip(
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            avatar: const Icon(Icons.verified_outlined, size: 16),
+            label: const Text('معتمد'),
+            labelStyle: TextStyle(
+              fontSize: compact ? 10 : 11,
+              fontWeight: FontWeight.w700,
+            ),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 5),
+          ),
         if (hasMultiForm)
           IconButton.outlined(
             tooltip: 'تصدير PDF',
@@ -3290,7 +3302,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          if (status == 'approved' || status == 'submitted')
+                          if (status == 'submitted' ||
+                              (status == 'approved' && !actionsInTitleBar))
                             Align(
                               alignment: Alignment.centerRight,
                               child: Chip(
@@ -3538,14 +3551,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     const Chip(
                       avatar: Icon(Icons.hourglass_top_outlined, size: 17),
                       label: Text('بانتظار اعتماد الإدارة'),
-                    ),
-                  if ([
-                    'completed_approved',
-                    'approved',
-                  ].contains(_task?['status']))
-                    const Chip(
-                      avatar: Icon(Icons.verified_outlined, size: 17),
-                      label: Text('مكتملة ومعتمدة'),
                     ),
                   if (_canReviewTask &&
                       !_saving &&
