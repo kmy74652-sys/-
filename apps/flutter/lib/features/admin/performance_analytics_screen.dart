@@ -1781,6 +1781,13 @@ class _Task {
   final bool isDelayed, isDone;
 }
 
+class _TaskRecord {
+  const _TaskRecord({required this.task, this.missedDate});
+
+  final _Task task;
+  final String? missedDate;
+}
+
 class _TaskSummary {
   const _TaskSummary({
     required this.tasks,
@@ -2101,6 +2108,7 @@ class _EmployeeTaskStatusScreenState
     final arabicFont = await ReportPdfTheme.naskhFont();
     final summaries = _summaries();
     final tasks = _reportTasks(summaries);
+    final records = _recordRows(tasks);
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -2168,20 +2176,26 @@ class _EmployeeTaskStatusScreenState
                 ],
                 isHeader: true,
               ),
-              for (final task in tasks)
+              for (final record in records)
                 _pdfRow([
-                  task.title,
-                  _taskStatus(task),
-                  _formatDate(task.sentAt),
-                  task.isDone ? _formatShortDate(task.completedAt) : '-',
-                  _isTaskApproved(task)
+                  record.task.title,
+                  _recordStatus(record),
+                  _formatDate(_recordDate(record)),
+                  record.missedDate != null
+                      ? '-'
+                      : record.task.isDone
+                      ? _formatShortDate(record.task.completedAt)
+                      : '-',
+                  record.missedDate == null && _isTaskApproved(record.task)
                       ? _formatShortDate(
-                          task.reportReviewedAt.isNotEmpty
-                              ? task.reportReviewedAt
-                              : task.completedAt,
+                          record.task.reportReviewedAt.isNotEmpty
+                              ? record.task.reportReviewedAt
+                              : record.task.completedAt,
                         )
                       : '-',
-                  _reportCellLabel(task),
+                  record.missedDate == null
+                      ? _reportCellLabel(record.task)
+                      : '-',
                 ]),
             ],
           ),
@@ -2253,6 +2267,41 @@ class _EmployeeTaskStatusScreenState
     tasks.sort((a, b) => _dateValue(a.sentAt).compareTo(_dateValue(b.sentAt)));
     return tasks;
   }
+
+  List<_TaskRecord> _recordRows(List<_Task> tasks) {
+    final rows = <_TaskRecord>[];
+    for (final task in tasks) {
+      if (task.missedDates.isNotEmpty) {
+        for (final missedDate in task.missedDates) {
+          rows.add(_TaskRecord(task: task, missedDate: missedDate));
+        }
+        if (!task.isDone && !_isTaskSubmitted(task) && !_isTaskApproved(task)) {
+          continue;
+        }
+      }
+      rows.add(_TaskRecord(task: task));
+    }
+    rows.sort((a, b) {
+      final dateComparison =
+          _dateValue(_recordDate(a)).compareTo(_dateValue(_recordDate(b)));
+      if (dateComparison != 0) return dateComparison;
+      if (a.missedDate == null && b.missedDate != null) return -1;
+      if (a.missedDate != null && b.missedDate == null) return 1;
+      return a.task.title.compareTo(b.task.title);
+    });
+    return rows;
+  }
+
+  String _recordDate(_TaskRecord record) =>
+      record.missedDate ?? record.task.sentAt;
+
+  String _recordStatus(_TaskRecord record) => record.missedDate != null
+      ? 'لم تُنفذ'
+      : _taskStatus(record.task);
+
+  Color _recordStatusColor(_TaskRecord record) => record.missedDate != null
+      ? const Color(0xFFC74650)
+      : _statusColor(record.task);
 
   DateTime _dateValue(String raw) => DateTime.tryParse(raw)?.toLocal() ?? DateTime(1970);
 
@@ -2386,6 +2435,7 @@ class _EmployeeTaskStatusScreenState
 
   Widget _employeeSummary(List<_TaskSummary> summaries) {
     final tasks = _reportTasks(summaries);
+    final records = _recordRows(tasks);
     final approved = tasks.where(_isTaskApproved).length;
     final missed = summaries.fold<int>(0, (sum, summary) => sum + summary.missedCount);
     final initials = employee.name.trim().isEmpty ? 'م' : employee.name.trim().characters.first;
@@ -2427,7 +2477,7 @@ class _EmployeeTaskStatusScreenState
             spacing: 8,
             runSpacing: 8,
             children: [
-              _summaryChip('السجلات: ${tasks.length}', const Color(0xFFF0F3F7), AppColors.navy, Icons.assignment_outlined),
+              _summaryChip('السجلات: ${records.length}', const Color(0xFFF0F3F7), AppColors.navy, Icons.assignment_outlined),
               _summaryChip('معتمدة: $approved', const Color(0xFFE0F4EB), const Color(0xFF12805C), Icons.check_circle),
               _summaryChip('لم تُنفذ: $missed', const Color(0xFFFFE5E5), const Color(0xFFC43C4C), Icons.warning_rounded),
             ],
@@ -2448,6 +2498,7 @@ class _EmployeeTaskStatusScreenState
 
   Widget _recordsCard(List<_TaskSummary> summaries) {
     final tasks = _reportTasks(summaries);
+    final records = _recordRows(tasks);
     final approved = tasks.where(_isTaskApproved).length;
     final missed = summaries.fold<int>(
       0,
@@ -2496,7 +2547,7 @@ class _EmployeeTaskStatusScreenState
                   ),
                 ),
                 Text(
-                  '${tasks.length} سجل',
+                  '${records.length} سجل',
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 12,
@@ -2508,7 +2559,7 @@ class _EmployeeTaskStatusScreenState
           ),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: _recordsTable(tasks),
+            child: _recordsTable(records),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -2517,7 +2568,7 @@ class _EmployeeTaskStatusScreenState
               border: Border(top: BorderSide(color: Color(0xFFE2E7EB))),
             ),
             child: Text(
-              'إجمالي السجلات: ${tasks.length}  •  معتمدة: $approved  •  لم تُنفذ: $missed  •  نسبة الإنجاز: $completion%',
+              'إجمالي السجلات: ${records.length}  •  معتمدة: $approved  •  لم تُنفذ: $missed  •  نسبة الإنجاز: $completion%',
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: AppColors.muted,
@@ -2538,7 +2589,7 @@ class _EmployeeTaskStatusScreenState
           ? 'عرض'
           : '-';
 
-  Widget _recordsTable(List<_Task> tasks) {
+  Widget _recordsTable(List<_TaskRecord> records) {
     const widths = <int, TableColumnWidth>{
       0: FlexColumnWidth(2.2),
       1: FlexColumnWidth(1.05),
@@ -2568,25 +2619,39 @@ class _EmployeeTaskStatusScreenState
               _tableCell(header, header: true),
           ],
         ),
-        for (final task in tasks)
+        for (final record in records)
           TableRow(
             children: [
-              _tableCell(task.title),
-              _tableCell(_taskStatus(task), statusColor: _statusColor(task)),
-              _tableCell(_formatDate(task.sentAt)),
-              _tableCell(task.isDone ? _formatShortDate(task.completedAt) : '-'),
+              _tableCell(record.task.title),
               _tableCell(
-                _isTaskApproved(task)
+                _recordStatus(record),
+                statusColor: _recordStatusColor(record),
+              ),
+              _tableCell(_formatDate(_recordDate(record))),
+              _tableCell(
+                record.missedDate != null
+                    ? '-'
+                    : record.task.isDone
+                    ? _formatShortDate(record.task.completedAt)
+                    : '-',
+              ),
+              _tableCell(
+                record.missedDate == null && _isTaskApproved(record.task)
                     ? _formatShortDate(
-                        task.reportReviewedAt.isNotEmpty
-                            ? task.reportReviewedAt
-                            : task.completedAt,
+                        record.task.reportReviewedAt.isNotEmpty
+                            ? record.task.reportReviewedAt
+                            : record.task.completedAt,
                       )
                     : '-',
               ),
               _tableCell(
-                _reportCellLabel(task),
-                color: _reportCellLabel(task) == 'عرض' ? AppColors.navy : null,
+                record.missedDate == null
+                    ? _reportCellLabel(record.task)
+                    : '-',
+                color: record.missedDate == null &&
+                        _reportCellLabel(record.task) == 'عرض'
+                    ? AppColors.navy
+                    : null,
               ),
             ],
           ),

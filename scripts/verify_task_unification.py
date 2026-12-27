@@ -224,6 +224,24 @@ def main() -> None:
         r"\.inFilter\('action',\s*\[[\s\S]{0,180}'approved_cycle_task_rolled_over'[\s\S]{0,180}'unified_task_rolled_over'",
         "performance analytics include missed dates for both approved-cycle and unified tasks",
     )
+    require(
+        performance_screen,
+        r"List<_TaskRecord> _recordRows\(List<_Task> tasks\)[\s\S]{0,500}for \(final missedDate in task\.missedDates\)[\s\S]{0,180}missedDate: missedDate",
+        "analytics create a separate record row for every missed date",
+    )
+    pdf_status_detail = performance_screen.split(
+        "Future<Uint8List> _buildPdfBytes", 1
+    )[1].split("pw.TableRow _pdfRow", 1)[0]
+    require(
+        pdf_status_detail,
+        r"final records = _recordRows\(tasks\)[\s\S]{0,6000}for \(final record in records\)[\s\S]{0,400}_recordDate\(record\)",
+        "analytics PDF prints each missed date as its own row",
+    )
+    require(
+        performance_screen,
+        r"Widget _recordsCard\(List<_TaskSummary> summaries\)[\s\S]{0,3000}_recordsTable\(records\)",
+        "analytics screen table renders expanded missed-date record rows",
+    )
     require(tasks_screen, r"'تقارير الموظف: \$name'[\s\S]{0,700}'عدد التقارير المعتمدة: \$approvedCount'", "one employee card collects approved independent reports")
     official_table = tasks_screen.split("Widget _officialTableCard(", 1)[1].split(
         "List<Widget> _taskLedgerSlivers", 1
