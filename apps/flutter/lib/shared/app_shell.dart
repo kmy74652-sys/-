@@ -92,6 +92,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _routeController = widget.routeController;
     _routeController?.onTitleBarActionsChanged = _onTitleBarActionsChanged;
     WidgetsBinding.instance.addObserver(this);
+    EmployeeScreenAccess.instance.addListener(_onScreenAccessChanged);
     AppCustomizer.instance.load();
     _loadNavigationAccess();
     _refreshUnreadCount();
@@ -99,6 +100,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _onTitleBarActionsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onScreenAccessChanged() {
     if (mounted) setState(() {});
   }
 
@@ -144,6 +149,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    EmployeeScreenAccess.instance.removeListener(_onScreenAccessChanged);
     if (_isHostedByShellRoute) {
       if (identical(_routeController?.onBeforeNavigate, widget.onBeforeNavigate)) {
         _routeController?.onBeforeNavigate = null;
@@ -231,8 +237,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _ShellTab('/', AppCustomizer.instance.label('home'), Icons.home_outlined),
         if (EmployeeScreenAccess.instance.canOpen(EmployeeScreenAccessKeys.tasks))
           _ShellTab('/tasks', AppCustomizer.instance.label('tasks'), Icons.task_alt_outlined),
-        if (_permissions.contains('tasks.manage'))
-          const _ShellTab('/admin/unified-tasks', 'إنشاء المهام', Icons.table_chart_outlined)
+        if (EmployeeScreenAccess.instance
+                .canOpen(EmployeeScreenAccessKeys.taskCreation) &&
+            (_permissions.contains('tasks.manage') ||
+                (!_permissions.contains('employees.manage') &&
+                    EmployeeScreenAccess.instance.hasExplicitSetting(
+                      EmployeeScreenAccessKeys.taskCreation,
+                    ))))
+          const _ShellTab(
+            '/admin/unified-tasks',
+            'إنشاء المهام',
+            Icons.table_chart_outlined,
+          )
         else if (_permissions.contains('employees.manage'))
           const _ShellTab('/settings', 'الإعدادات', Icons.settings_outlined),
       ];

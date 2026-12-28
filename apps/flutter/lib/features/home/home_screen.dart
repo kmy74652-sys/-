@@ -282,7 +282,10 @@ class _HomeScreenState extends State<HomeScreen> {
       final branch = _defaultBranch(profile);
       final name = (profile['fullName'] ?? profile['full_name'] ?? '')
           .toString();
-      await EmployeeScreenAccess.instance.loadFromProfile(profile);
+      await EmployeeScreenAccess.instance.loadFromProfile(
+        profile,
+        force: true,
+      );
       if (ticket != _request || !mounted) return;
       setState(() {
         _name = name;
@@ -869,7 +872,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   bool _moduleVisible(_Module item) {
-    if (!_allowed(item.key)) return false;
     final accessKey = switch (item.key) {
       'taskManagement' => EmployeeScreenAccessKeys.taskManagement,
       'reports' => _manageTasks
@@ -882,8 +884,13 @@ class _HomeScreenState extends State<HomeScreen> {
       'campaignCalculator' => EmployeeScreenAccessKeys.campaignCalculator,
       _ => null,
     };
-    if (accessKey != null &&
-        !EmployeeScreenAccess.instance.canOpen(accessKey)) {
+    if (accessKey != null) {
+      final screenAccess = EmployeeScreenAccess.instance;
+      if (!screenAccess.canOpen(accessKey)) return false;
+      if (!screenAccess.hasExplicitSetting(accessKey) && !_allowed(item.key)) {
+        return false;
+      }
+    } else if (!_allowed(item.key)) {
       return false;
     }
     return AppCustomizer.instance.isVisible(item.labelKey);

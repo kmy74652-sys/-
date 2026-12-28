@@ -79,7 +79,17 @@ def main() -> None:
     require(settings, r"لهذا الموظف فقط[\s\S]{0,200}لا يغيّر صلاحيات البيانات أو الإجراءات", "UI-only explanation")
     require(settings, r"saveEmployee\(", "per-employee settings save")
     require(shell, r"EmployeeScreenAccessKeys\.tasks", "conditional task navigation tab")
+    require(shell, r"EmployeeScreenAccessKeys\.taskCreation", "conditional task-creation navigation tab")
+    require(shell, r"hasExplicitSetting\(\s*EmployeeScreenAccessKeys\.taskCreation", "screen-only override for task-creation navigation")
+    require(shell, r"addListener\(_onScreenAccessChanged\)", "navigation refreshes when screen settings change")
+    require(service, r"bool hasExplicitSetting\(String key\)", "explicit employee screen setting detection")
     require(home, r"EmployeeScreenAccessKeys\.tasks", "home cards respect task screen availability")
+    require(home, r"loadFromProfile\(\s*profile,\s*force: true", "home reloads latest employee screen settings")
+    require(
+        home,
+        r"hasExplicitSetting\(accessKey\)[\s\S]{0,100}!_allowed\(item\.key\)",
+        "explicit employee screen toggle can control module visibility while role permissions remain separate",
+    )
     require(tasks, r"canOpenTaskSection\(view\)", "task section selection guard")
     require(tasks, r"canOpenTaskSection\(\s*'report_log'", "report log section visibility")
     require(tasks, r"canOpenTaskSection\(\s*'approved_cycles'", "approved tasks section visibility")

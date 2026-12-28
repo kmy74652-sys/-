@@ -525,7 +525,7 @@ def main() -> None:
     require(home_screen, r"_Module\(\s*'taskManagement',\s*'إدارة المهام'[\s\S]{0,180}'/admin/tasks'", "task management entry is on the home screen")
     require(home_screen, r"case 'taskManagement':\s*return _manageTasks", "home task management entry requires task-management permission")
     require(home_screen, r"if \(item\.key == 'taskManagement'\) return '/admin/tasks\?status=all'", "home task management entry opens the task list")
-    require(app_shell, r"_ShellTab\('/admin/unified-tasks', 'إنشاء المهام'", "bottom navigation names the task creation screen")
+    require(app_shell, r"_ShellTab\(\s*'/admin/unified-tasks',\s*'إنشاء المهام'", "bottom navigation names the task creation screen")
     require(admin_screen, r"List<Map<String, dynamic>> get _visibleTasks => _tasks\.where", "single task list includes general and unified tasks")
     require(admin_screen, r"List<Map<String, dynamic>> get _managedTasks => _tasks", "task summary consumes server-filtered task records directly")
     require(admin_screen, r"_consolidatedTaskIds\.contains\(_s\(task\['id'\]\)\)", "task editor recognizes linked unified collection members")

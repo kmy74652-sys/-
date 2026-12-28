@@ -134,6 +134,13 @@ class EmployeeScreenAccess extends ChangeNotifier {
     return _screenAccess[key] != false;
   }
 
+  bool hasExplicitSetting(String key) {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    return userId != null &&
+        _loadedUserId == userId &&
+        _screenAccess.containsKey(key);
+  }
+
   bool canOpenTaskSection(String view) {
     if (!canOpen(EmployeeScreenAccessKeys.tasks)) return false;
     final key = switch (view) {
