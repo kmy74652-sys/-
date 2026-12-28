@@ -7,7 +7,6 @@ String shellTitleForUri(Uri uri) {
   if (path == '/attachments') return 'مكتبة المرفقات';
   if (path == '/settings') return 'إعدادات التطبيق والحساب';
   if (path.startsWith('/reports')) return 'التقارير';
-  if (path == '/hr') return 'الموارد البشرية';
   if (path == '/admin/performance') return 'تحليلات أداء الموظفين والفروع';
   if (path == '/admin/report-designer') return 'مصمم التقارير';
   if (path == '/admin') {

@@ -275,7 +275,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         return null;
       case '/reports':
       case '/reports/independent':
-      case '/hr':
         return '/';
       case '/admin/tasks':
       case '/admin/unified-task-management':

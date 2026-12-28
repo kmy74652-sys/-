@@ -15,7 +15,6 @@ class EmployeeScreenAccessKeys {
   static const independentReports = 'screen.independent_reports';
   static const performance = 'screen.performance';
   static const reportDesigner = 'screen.report_designer';
-  static const hr = 'screen.hr';
   static const attachments = 'screen.attachments';
   static const campaignCalculator = 'screen.campaign_calculator';
   static const agreements = 'screen.agreements';
@@ -96,7 +95,6 @@ const employeeScreenAccessOptions = <EmployeeScreenAccessOption>[
     EmployeeScreenAccessKeys.reportDesigner,
     'مصمم التقارير',
   ),
-  EmployeeScreenAccessOption(EmployeeScreenAccessKeys.hr, 'الموارد البشرية'),
   EmployeeScreenAccessOption(
     EmployeeScreenAccessKeys.attachments,
     'مكتبة المرفقات',

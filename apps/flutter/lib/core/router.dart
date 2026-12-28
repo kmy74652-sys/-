@@ -18,7 +18,6 @@ import '../features/admin/admin_screen.dart';
 import '../features/admin/performance_analytics_screen.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/reports/independent_reports_screen.dart';
-import '../features/hr/hr_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/agreements/agreements_screen.dart';
 import '../shared/app_shell.dart';
@@ -327,16 +326,6 @@ void initializeRouter() {
                 child: IndependentReportsScreen(
                   initialTab: state.uri.queryParameters['tab'] == 'history' ? 1 : 0,
                 ),
-              ),
-            ),
-          ),
-          GoRoute(
-            path: '/hr',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: EmployeeScreenAccessGate(
-                accessKey: EmployeeScreenAccessKeys.hr,
-                child: const HrScreen(),
               ),
             ),
           ),

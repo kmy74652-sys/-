@@ -65,16 +65,9 @@ class _HomeScreenState extends State<HomeScreen> {
       '/admin/report-designer',
     ),
     _Module(
-      'hr',
-      'الموارد البشرية',
-      'اتفاقيات الموظفين وبيانات الموارد البشرية',
-      Icons.badge_outlined,
-      '/hr',
-    ),
-    _Module(
       'agreements',
-      'الاتفاقية',
-      'عرض اتفاقيات الموظفين والرد عليها',
+      'اتفاقيات الموظفين',
+      'العقود والاتفاقيات والردود',
       Icons.assignment_turned_in_outlined,
       '/agreement',
     ),
@@ -172,9 +165,6 @@ class _HomeScreenState extends State<HomeScreen> {
         return _manageTasks && _permissions.contains('report_forms.manage');
       case 'agreements':
         return true;
-      case 'hr':
-        return _employeeManager &&
-            _permissions.contains('employee_hr.read_all');
       case 'permissions':
       case 'settings':
         return _employeeManager;
@@ -887,7 +877,6 @@ class _HomeScreenState extends State<HomeScreen> {
           : EmployeeScreenAccessKeys.independentReports,
       'performance' => EmployeeScreenAccessKeys.performance,
       'report-designer' => EmployeeScreenAccessKeys.reportDesigner,
-      'hr' => EmployeeScreenAccessKeys.hr,
       'agreements' => EmployeeScreenAccessKeys.agreements,
       'attachments' => EmployeeScreenAccessKeys.attachments,
       'campaignCalculator' => EmployeeScreenAccessKeys.campaignCalculator,

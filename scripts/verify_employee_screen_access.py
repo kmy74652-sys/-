@@ -39,7 +39,6 @@ def main() -> None:
         "screen.independent_reports",
         "screen.performance",
         "screen.report_designer",
-        "screen.hr",
         "screen.attachments",
         "screen.campaign_calculator",
         "screen.agreements",
@@ -68,7 +67,6 @@ def main() -> None:
         "independentReports",
         "performance",
         "reportDesigner",
-        "hr",
         "attachments",
         "campaignCalculator",
         "agreements",
@@ -86,14 +84,21 @@ def main() -> None:
     require(home, r"EmployeeScreenAccessKeys\.tasks", "home cards respect task screen availability")
     require(
         home,
-        r"_Module\(\s*'agreements',\s*'الاتفاقية'[\s\S]{0,260}'/agreement',\s*\)",
-        "agreement card is present on the home screen",
+        r"_Module\(\s*'agreements',\s*'اتفاقيات الموظفين'[\s\S]{0,260}'/agreement',\s*\)",
+        "well-labeled agreement card is present on the home screen",
     )
     require(
         home,
         r"'agreements'\s*=>\s*EmployeeScreenAccessKeys\.agreements",
         "agreement card follows employee screen availability",
     )
+    if re.search(r"'/hr'|EmployeeScreenAccessKeys\.hr|'hr',\s*'الموارد البشرية'", home):
+        raise AssertionError("HR screen card must be removed from home")
+    if re.search(r"/hr|HrScreen|features/hr/hr_screen\.dart", router):
+        raise AssertionError("HR screen route must be removed from Flutter router")
+    agreements = read("apps/flutter/lib/features/agreements/agreements_screen.dart")
+    if re.search(r"/hr|فتح الموارد البشرية|الموارد البشرية", agreements):
+        raise AssertionError("Agreement screen must not link to removed HR feature")
     require(home, r"loadFromProfile\(\s*profile,\s*force: true", "home reloads latest employee screen settings")
     require(
         home,

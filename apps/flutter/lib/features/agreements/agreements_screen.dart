@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
@@ -310,8 +309,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: AppShell(
-      title: 'اتفاقية العمل والموارد البشرية',
-      subtitle: 'الاتفاقيات والعقود والدوام والرواتب',
+      title: 'اتفاقيات الموظفين',
+      subtitle: 'العقود والاتفاقيات والردود',
       child: RefreshIndicator(
         onRefresh: _load,
         child: _busy
@@ -345,19 +344,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                             ),
                           ),
                           const Text(
-                            'تعرض النسخة الحالية وبنودها وحالتها. تُسجّل استجابة الموظف واعتمادات الإدارة في قاعدة البيانات.',
+                            'عرض الاتفاقية وبنودها وحالتها، مع تسجيل رد الموظف واعتماد الإدارة.',
                           ),
-                          const SizedBox(height: 12),
-                          if (_has('employee_hr.read_all') ||
-                              _has('employee_hr.manage'))
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: OutlinedButton.icon(
-                                onPressed: () => context.push('/hr'),
-                                icon: const Icon(Icons.badge_outlined),
-                                label: const Text('فتح الموارد البشرية'),
-                              ),
-                            ),
                         ],
                       ),
                     ),
