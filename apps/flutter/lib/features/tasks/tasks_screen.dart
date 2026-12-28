@@ -952,6 +952,18 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return '$active|$issuedRank|$approvedAt|${cycle['id'] ?? ''}';
   }
 
+  bool _canShowEmployeeTaskSection(String view) {
+    final accessKey = switch (view) {
+      'report_log' => EmployeeScreenAccessKeys.reportLog,
+      'approved_cycles' => EmployeeScreenAccessKeys.approvedCycles,
+      _ => null,
+    };
+    if (accessKey == null) return false;
+    final access = EmployeeScreenAccess.instance;
+    return access.canOpenTaskSection(view) &&
+        (_canFilterEmployees || access.hasExplicitSetting(accessKey));
+  }
+
   void _selectSection(String view, {bool loadCycles = true}) {
     if (!EmployeeScreenAccess.instance.canOpenTaskSection(view)) return;
     if (_view == view) return;
@@ -1954,18 +1966,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           'ledger',
                         ))
                           _sectionTab(value: 'ledger', label: 'سجل المهام'),
-                        if (_canFilterEmployees &&
-                            EmployeeScreenAccess.instance.canOpenTaskSection(
-                              'report_log',
-                            ))
+                        if (_canShowEmployeeTaskSection('report_log'))
                           _sectionTab(
                             value: 'report_log',
                             label: 'سجل التقارير',
                           ),
-                        if (_canFilterEmployees &&
-                            EmployeeScreenAccess.instance.canOpenTaskSection(
-                              'approved_cycles',
-                            ))
+                        if (_canShowEmployeeTaskSection('approved_cycles'))
                           _sectionTab(
                             value: 'approved_cycles',
                             label: 'المهام المعتمدة',

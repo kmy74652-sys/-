@@ -91,8 +91,23 @@ def main() -> None:
         "explicit employee screen toggle can control module visibility while role permissions remain separate",
     )
     require(tasks, r"canOpenTaskSection\(view\)", "task section selection guard")
-    require(tasks, r"canOpenTaskSection\(\s*'report_log'", "report log section visibility")
-    require(tasks, r"canOpenTaskSection\(\s*'approved_cycles'", "approved tasks section visibility")
+    require(
+        tasks,
+        r"bool _canShowEmployeeTaskSection\(String view\)[\s\S]{0,300}"
+        r"canOpenTaskSection\(view\)[\s\S]{0,150}"
+        r"\(_canFilterEmployees \|\| access\.hasExplicitSetting\(accessKey\)\)",
+        "explicit section access is separate from cross-employee data permission",
+    )
+    require(
+        tasks,
+        r"if \(_canShowEmployeeTaskSection\('report_log'\)\)",
+        "report log tab honors explicit employee screen availability",
+    )
+    require(
+        tasks,
+        r"if \(_canShowEmployeeTaskSection\('approved_cycles'\)\)",
+        "approved tasks tab honors explicit employee screen availability",
+    )
 
     print("Employee screen access contracts passed.")
 
