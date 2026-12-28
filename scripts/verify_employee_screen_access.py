@@ -84,6 +84,16 @@ def main() -> None:
     require(shell, r"addListener\(_onScreenAccessChanged\)", "navigation refreshes when screen settings change")
     require(service, r"bool hasExplicitSetting\(String key\)", "explicit employee screen setting detection")
     require(home, r"EmployeeScreenAccessKeys\.tasks", "home cards respect task screen availability")
+    require(
+        home,
+        r"_Module\(\s*'agreements',\s*'الاتفاقية'[\s\S]{0,260}'/agreement',\s*\)",
+        "agreement card is present on the home screen",
+    )
+    require(
+        home,
+        r"'agreements'\s*=>\s*EmployeeScreenAccessKeys\.agreements",
+        "agreement card follows employee screen availability",
+    )
     require(home, r"loadFromProfile\(\s*profile,\s*force: true", "home reloads latest employee screen settings")
     require(
         home,

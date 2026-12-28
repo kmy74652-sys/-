@@ -72,6 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
       '/hr',
     ),
     _Module(
+      'agreements',
+      'الاتفاقية',
+      'عرض اتفاقيات الموظفين والرد عليها',
+      Icons.assignment_turned_in_outlined,
+      '/agreement',
+    ),
+    _Module(
       'settings',
       'إعدادات التطبيق والحساب',
       'إعدادات الحساب والتطبيق',
@@ -807,6 +814,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Text(
                       item.key == 'taskManagement' ||
+                              item.key == 'agreements' ||
                               item.key == 'campaignCalculator'
                           ? item.title
                           : AppCustomizer.instance.label(item.labelKey),
@@ -880,6 +888,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'performance' => EmployeeScreenAccessKeys.performance,
       'report-designer' => EmployeeScreenAccessKeys.reportDesigner,
       'hr' => EmployeeScreenAccessKeys.hr,
+      'agreements' => EmployeeScreenAccessKeys.agreements,
       'attachments' => EmployeeScreenAccessKeys.attachments,
       'campaignCalculator' => EmployeeScreenAccessKeys.campaignCalculator,
       _ => null,
