@@ -20,6 +20,7 @@ import 'task_ledger_grouping.dart';
 import 'task_report_display.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/offline_banner.dart';
+import '../../shared/employee_screen_access.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
@@ -952,6 +953,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   }
 
   void _selectSection(String view, {bool loadCycles = true}) {
+    if (!EmployeeScreenAccess.instance.canOpenTaskSection(view)) return;
     if (_view == view) return;
     setState(() {
       _view = view;
@@ -1635,6 +1637,19 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 ),
               ],
             )
+          : !EmployeeScreenAccess.instance.canOpenTaskSection(_view)
+          ? ListView(
+              padding: const EdgeInsets.all(24),
+              children: const [
+                SizedBox(height: 80),
+                Icon(Icons.visibility_off_outlined, size: 44),
+                SizedBox(height: 12),
+                Text(
+                  'أوقفت الإدارة الوصول إلى هذا القسم من شاشة المهام.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            )
           : Builder(
               builder: (context) {
                 final visibleTasks = _filteredTasks;
@@ -1931,14 +1946,26 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                     child: Row(
                       textDirection: TextDirection.rtl,
                       children: [
-                        _sectionTab(value: 'tasks', label: 'المهام الحالية'),
-                        _sectionTab(value: 'ledger', label: 'سجل المهام'),
-                        if (_canFilterEmployees)
+                        if (EmployeeScreenAccess.instance.canOpenTaskSection(
+                          'tasks',
+                        ))
+                          _sectionTab(value: 'tasks', label: 'المهام الحالية'),
+                        if (EmployeeScreenAccess.instance.canOpenTaskSection(
+                          'ledger',
+                        ))
+                          _sectionTab(value: 'ledger', label: 'سجل المهام'),
+                        if (_canFilterEmployees &&
+                            EmployeeScreenAccess.instance.canOpenTaskSection(
+                              'report_log',
+                            ))
                           _sectionTab(
                             value: 'report_log',
                             label: 'سجل التقارير',
                           ),
-                        if (_canFilterEmployees)
+                        if (_canFilterEmployees &&
+                            EmployeeScreenAccess.instance.canOpenTaskSection(
+                              'approved_cycles',
+                            ))
                           _sectionTab(
                             value: 'approved_cycles',
                             label: 'المهام المعتمدة',

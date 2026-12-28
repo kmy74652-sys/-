@@ -11,6 +11,7 @@ import '../../shared/user_error_messages.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/organization_branding.dart';
 import '../../shared/ui_labels.dart';
+import '../../shared/employee_screen_access.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -33,6 +34,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _autoIssueError;
   bool _createEmployeeExpanded = false;
   bool _employeeAccountsExpanded = false;
+  bool _screenAccessExpanded = false;
+  bool _screenAccessLoading = false;
+  bool _screenAccessSaving = false;
+  String? _screenAccessEmployeeId;
+  String? _screenAccessError;
+  String? _screenAccessSaved;
+  Map<String, bool> _employeeScreenAccess = {};
   String? _error;
   String _organizationId = '';
   String? _logoUrl;
@@ -837,6 +845,236 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
 
+  List<Map<String, dynamic>> get _screenAccessTargets => _people.where((person) {
+    final role = '${person['roleCode'] ?? ''}';
+    return person['status'] == 'active' &&
+        person['hasAuthAccount'] == true &&
+        role != 'owner' &&
+        role != 'admin_followup';
+  }).toList();
+
+  Future<void> _selectScreenAccessEmployee(String? membershipId) async {
+    setState(() {
+      _screenAccessEmployeeId = membershipId;
+      _employeeScreenAccess = {};
+      _screenAccessError = null;
+      _screenAccessSaved = null;
+      _screenAccessLoading = membershipId != null;
+    });
+    if (membershipId == null) return;
+    try {
+      final access = await EmployeeScreenAccess.instance.loadEmployee(
+        organizationId: _organizationId,
+        membershipId: membershipId,
+      );
+      if (mounted && _screenAccessEmployeeId == membershipId) {
+        setState(() {
+          _employeeScreenAccess = access;
+          _screenAccessLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && _screenAccessEmployeeId == membershipId) {
+        setState(() {
+          _screenAccessLoading = false;
+          _screenAccessError = 'تعذر تحميل إعدادات الشاشات لهذا الموظف.';
+        });
+      }
+    }
+  }
+
+  Future<void> _saveEmployeeScreenAccess() async {
+    final membershipId = _screenAccessEmployeeId;
+    if (membershipId == null || _screenAccessSaving) return;
+    setState(() {
+      _screenAccessSaving = true;
+      _screenAccessError = null;
+      _screenAccessSaved = null;
+    });
+    try {
+      await EmployeeScreenAccess.instance.saveEmployee(
+        organizationId: _organizationId,
+        membershipId: membershipId,
+        access: _employeeScreenAccess,
+      );
+      if (mounted && _screenAccessEmployeeId == membershipId) {
+        setState(() => _screenAccessSaved = 'تم حفظ إتاحة الشاشات للموظف.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _screenAccessError = 'تعذر حفظ إعدادات الشاشات.');
+      }
+    } finally {
+      if (mounted) setState(() => _screenAccessSaving = false);
+    }
+  }
+
+  Widget _employeeScreenAccessSection() {
+    final targets = _screenAccessTargets;
+    final selectedIsValid = targets.any(
+      (person) => '${person['id']}' == _screenAccessEmployeeId,
+    );
+    return Card(
+      color: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+        side: BorderSide.none,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _settingsMenuTile(
+            icon: Icons.screen_lock_portrait_outlined,
+            label: 'صلاحيات الشاشات للموظفين',
+            expanded: _screenAccessExpanded,
+            onTap: () => setState(
+              () => _screenAccessExpanded = !_screenAccessExpanded,
+            ),
+          ),
+          if (_screenAccessExpanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'تحكم في ظهور الشاشات وأقسام المهام لهذا الموظف فقط. هذا الإعداد لا يغيّر صلاحيات البيانات أو الإجراءات.',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: AppColors.muted, height: 1.5),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: selectedIsValid ? _screenAccessEmployeeId : null,
+                    decoration: const InputDecoration(
+                      labelText: 'اختر الموظف',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                    ),
+                    items: targets
+                        .map(
+                          (person) => DropdownMenuItem<String>(
+                            value: '${person['id']}',
+                            child: Text(
+                              '${person['fullName'] ?? 'موظف'} — ${person['employeeNo'] ?? '—'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _screenAccessLoading || _screenAccessSaving
+                        ? null
+                        : _selectScreenAccessEmployee,
+                  ),
+                  if (targets.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'لا يوجد موظفون نشطون مرتبطون بحساب دخول لإدارة شاشاتهم.',
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  if (_screenAccessLoading) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (selectedIsValid && !_screenAccessLoading) ...[
+                    const SizedBox(height: 10),
+                    for (var index = 0;
+                        index < employeeScreenAccessOptions.length;
+                        index++) ...[
+                      if (index == 0 ||
+                          employeeScreenAccessOptions[index].group !=
+                              employeeScreenAccessOptions[index - 1].group)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 2),
+                          child: Text(
+                            employeeScreenAccessOptions[index].group,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: employeeScreenAccessOptions[index].indented
+                              ? 18
+                              : 0,
+                        ),
+                        child: SwitchListTile.adaptive(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            employeeScreenAccessOptions[index].label,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: employeeScreenAccessOptions[index].indented
+                                  ? AppColors.muted
+                                  : AppColors.navy,
+                            ),
+                          ),
+                          value: _employeeScreenAccess[
+                                  employeeScreenAccessOptions[index].key] !=
+                              false,
+                          onChanged: _screenAccessSaving
+                              ? null
+                              : (enabled) => setState(() {
+                                  _employeeScreenAccess[
+                                          employeeScreenAccessOptions[index]
+                                              .key] =
+                                      enabled;
+                                  _screenAccessSaved = null;
+                                }),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: _screenAccessSaving
+                          ? null
+                          : _saveEmployeeScreenAccess,
+                      icon: _screenAccessSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(
+                        _screenAccessSaving ? 'جارٍ الحفظ…' : 'حفظ الإعدادات',
+                      ),
+                    ),
+                  ],
+                  if (_screenAccessError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _screenAccessError!,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ],
+                  if (_screenAccessSaved != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _screenAccessSaved!,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(color: AppColors.green),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _employeeAccountsSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -1349,6 +1587,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                       ],
                   ),
+                if (_allowed) _employeeScreenAccessSection(),
                 if (_allowed)
                   Card(
                     color: Colors.transparent,

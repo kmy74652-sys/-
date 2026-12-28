@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/offline_banner.dart';
+import '../../shared/employee_screen_access.dart';
 import '../../shared/task_delay.dart';
 import '../../shared/user_error_messages.dart';
 
@@ -281,6 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final branch = _defaultBranch(profile);
       final name = (profile['fullName'] ?? profile['full_name'] ?? '')
           .toString();
+      await EmployeeScreenAccess.instance.loadFromProfile(profile);
       if (ticket != _request || !mounted) return;
       setState(() {
         _name = name;
@@ -602,14 +604,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: EdgeInsets.only(bottom: 8),
                 child: LinearProgressIndicator(),
               ),
-            _metricGrid(),
-            const SizedBox(height: 12),
-            _moduleGrid(_homeModules.where(_moduleVisible).toList()),
-            const SizedBox(height: 8),
-            for (final card in AppCustomizer.instance.customCards) ...[
-              const SizedBox(height: 10),
-              _customCard(card),
-            ],
+            AnimatedBuilder(
+              animation: EmployeeScreenAccess.instance,
+              builder: (context, _) => Column(
+                children: [
+                  _metricGrid(),
+                  const SizedBox(height: 12),
+                  _moduleGrid(_homeModules.where(_moduleVisible).toList()),
+                  const SizedBox(height: 8),
+                  for (final card in AppCustomizer.instance.customCards) ...[
+                    const SizedBox(height: 10),
+                    _customCard(card),
+                  ],
+                ],
+              ),
+            ),
           ],
         ],
       ),
@@ -838,11 +847,45 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   bool _metricVisible(_Metric item) {
-    return AppCustomizer.instance.isVisible(item.labelKey);
+    if (!AppCustomizer.instance.isVisible(item.labelKey)) return false;
+    if (item.key == 'reports_pending') {
+      final canReviewReports = _permissions.contains('reports.read_all') ||
+          _permissions.contains('tasks.review') ||
+          _permissions.contains('report_submissions.review') ||
+          _permissions.contains('report_submissions.approve');
+      return EmployeeScreenAccess.instance.canOpen(
+        canReviewReports
+            ? EmployeeScreenAccessKeys.reports
+            : EmployeeScreenAccessKeys.independentReports,
+      );
+    }
+    return EmployeeScreenAccess.instance.canOpen(EmployeeScreenAccessKeys.tasks) &&
+        (EmployeeScreenAccess.instance.canOpen(
+              EmployeeScreenAccessKeys.currentTasks,
+            ) ||
+            EmployeeScreenAccess.instance.canOpen(
+              EmployeeScreenAccessKeys.taskLedger,
+            ));
   }
 
   bool _moduleVisible(_Module item) {
     if (!_allowed(item.key)) return false;
+    final accessKey = switch (item.key) {
+      'taskManagement' => EmployeeScreenAccessKeys.taskManagement,
+      'reports' => _manageTasks
+          ? EmployeeScreenAccessKeys.reports
+          : EmployeeScreenAccessKeys.independentReports,
+      'performance' => EmployeeScreenAccessKeys.performance,
+      'report-designer' => EmployeeScreenAccessKeys.reportDesigner,
+      'hr' => EmployeeScreenAccessKeys.hr,
+      'attachments' => EmployeeScreenAccessKeys.attachments,
+      'campaignCalculator' => EmployeeScreenAccessKeys.campaignCalculator,
+      _ => null,
+    };
+    if (accessKey != null &&
+        !EmployeeScreenAccess.instance.canOpen(accessKey)) {
+      return false;
+    }
     return AppCustomizer.instance.isVisible(item.labelKey);
   }
 

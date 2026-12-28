@@ -22,6 +22,7 @@ import '../features/hr/hr_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/agreements/agreements_screen.dart';
 import '../shared/app_shell.dart';
+import '../shared/employee_screen_access.dart';
 import 'shell_title.dart';
 
 class _AuthRefreshNotifier extends ChangeNotifier {
@@ -146,17 +147,27 @@ void initializeRouter() {
             path: '/campaign-calculator',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const CampaignCalculatorScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.campaignCalculator,
+                child: const CampaignCalculatorScreen(),
+              ),
             ),
           ),
           GoRoute(
             path: '/tasks',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: TasksScreen(
-                initialStatus: state.uri.queryParameters['status'],
-                initialView: state.uri.queryParameters['tab'],
-                showAllEmployees: state.uri.queryParameters['scope'] == 'all',
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.tasks,
+                child: AnimatedBuilder(
+                  animation: EmployeeScreenAccess.instance,
+                  builder: (context, _) => TasksScreen(
+                    initialStatus: state.uri.queryParameters['status'],
+                    initialView: state.uri.queryParameters['tab'],
+                    showAllEmployees:
+                        state.uri.queryParameters['scope'] == 'all',
+                  ),
+                ),
               ),
             ),
           ),
@@ -167,15 +178,18 @@ void initializeRouter() {
               // شاشة الجدول الموحد تفحص صلاحية tasks.manage ضمن تحميلها
               // وتعرض رسالة الخطأ المناسبة؛ لا نكرر RPC هنا حتى لا تظهر
               // طبقة تحميل ثانية بين الرئيسية وشاشة إنشاء المهام.
-              child: UnifiedTaskTableScreen(
-                employeeUserId: state.uri.queryParameters['employee'],
-                approvedCycleId: state.uri.queryParameters['cycle'],
-                approvedCycleCustomization:
-                    state.uri.queryParameters['customize'] == 'true',
-                initialReportMode:
-                    state.uri.queryParameters['reportMode'] == 'general'
-                        ? 'general'
-                        : 'auto',
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.taskCreation,
+                child: UnifiedTaskTableScreen(
+                  employeeUserId: state.uri.queryParameters['employee'],
+                  approvedCycleId: state.uri.queryParameters['cycle'],
+                  approvedCycleCustomization:
+                      state.uri.queryParameters['customize'] == 'true',
+                  initialReportMode:
+                      state.uri.queryParameters['reportMode'] == 'general'
+                          ? 'general'
+                          : 'auto',
+                ),
               ),
             ),
           ),
@@ -183,14 +197,25 @@ void initializeRouter() {
             path: '/tasks/:taskId',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: TaskDetailScreen(taskId: state.pathParameters['taskId']!),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.tasks,
+                child: EmployeeScreenAccessGate(
+                  accessKey: EmployeeScreenAccessKeys.taskDetails,
+                  child: TaskDetailScreen(
+                    taskId: state.pathParameters['taskId']!,
+                  ),
+                ),
+              ),
             ),
           ),
           GoRoute(
             path: '/attachments',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: EmployeeAttachmentLibraryScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.attachments,
+                child: EmployeeAttachmentLibraryScreen(),
+              ),
             ),
           ),
           GoRoute(
@@ -206,8 +231,11 @@ void initializeRouter() {
             },
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: AdminScreen(
-                initialSection: state.uri.queryParameters['section'],
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.administration,
+                child: AdminScreen(
+                  initialSection: state.uri.queryParameters['section'],
+                ),
               ),
             ),
           ),
@@ -215,11 +243,14 @@ void initializeRouter() {
             path: '/admin/tasks',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: _PermissionGate(
-                permissions: {'tasks.manage'},
-                child: TaskManagementScreen(
-                  initialTaskFilter: state.uri.queryParameters['status'] ?? 'all',
-                  initialEmployeeId: state.uri.queryParameters['employee'],
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.taskManagement,
+                child: _PermissionGate(
+                  permissions: {'tasks.manage'},
+                  child: TaskManagementScreen(
+                    initialTaskFilter: state.uri.queryParameters['status'] ?? 'all',
+                    initialEmployeeId: state.uri.queryParameters['employee'],
+                  ),
                 ),
               ),
             ),
@@ -240,9 +271,12 @@ void initializeRouter() {
             path: '/admin/report-designer',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const _PermissionGate(
-                permissions: {'tasks.manage'},
-                child: ReportDesignerScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.reportDesigner,
+                child: const _PermissionGate(
+                  permissions: {'tasks.manage'},
+                  child: ReportDesignerScreen(),
+                ),
               ),
             ),
           ),
@@ -250,9 +284,12 @@ void initializeRouter() {
             path: '/admin/performance',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const _PermissionGate(
-                permissions: {'tasks.review', 'reports.read_all'},
-                child: PerformanceAnalyticsScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.performance,
+                child: const _PermissionGate(
+                  permissions: {'tasks.review', 'reports.read_all'},
+                  child: PerformanceAnalyticsScreen(),
+                ),
               ),
             ),
           ),
@@ -260,16 +297,19 @@ void initializeRouter() {
             path: '/reports',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: _PermissionGate(
-                permissions: {
-                  'reports.read_all',
-                  'tasks.review',
-                  'tasks.manage',
-                  'report_submissions.review',
-                  'report_submissions.approve',
-                },
-                child: ReportsScreen(
-                  initialFilter: state.uri.queryParameters['status'],
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.reports,
+                child: _PermissionGate(
+                  permissions: {
+                    'reports.read_all',
+                    'tasks.review',
+                    'tasks.manage',
+                    'report_submissions.review',
+                    'report_submissions.approve',
+                  },
+                  child: ReportsScreen(
+                    initialFilter: state.uri.queryParameters['status'],
+                  ),
                 ),
               ),
             ),
@@ -282,8 +322,11 @@ void initializeRouter() {
             path: '/reports/independent',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: IndependentReportsScreen(
-                initialTab: state.uri.queryParameters['tab'] == 'history' ? 1 : 0,
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.independentReports,
+                child: IndependentReportsScreen(
+                  initialTab: state.uri.queryParameters['tab'] == 'history' ? 1 : 0,
+                ),
               ),
             ),
           ),
@@ -291,7 +334,10 @@ void initializeRouter() {
             path: '/hr',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const HrScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.hr,
+                child: const HrScreen(),
+              ),
             ),
           ),
           GoRoute(
@@ -305,7 +351,10 @@ void initializeRouter() {
             path: '/agreement',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const AgreementsScreen(),
+              child: EmployeeScreenAccessGate(
+                accessKey: EmployeeScreenAccessKeys.agreements,
+                child: const AgreementsScreen(),
+              ),
             ),
           ),
         ],

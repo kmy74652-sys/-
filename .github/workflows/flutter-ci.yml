@@ -18,12 +18,14 @@ on:
     paths:
       - 'apps/flutter/**'
       - 'scripts/verify_task_unification.py'
+      - 'scripts/verify_employee_screen_access.py'
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [main, master, develop]
     paths:
       - 'apps/flutter/**'
       - 'scripts/verify_task_unification.py'
+      - 'scripts/verify_employee_screen_access.py'
       - '.github/workflows/flutter-ci.yml'
   # التشغيل اليدوي مفيد لترحيلات Supabase التي لا تغيّر ملفات Flutter.
 
@@ -71,6 +73,9 @@ jobs:
 
       - name: Verify unified task contracts
         run: python3 ../../scripts/verify_task_unification.py
+
+      - name: Verify employee screen access contracts
+        run: python3 ../../scripts/verify_employee_screen_access.py
 
       - name: Check Dart formatting
         # لا تفشل المهمة بسبب فروق تنسيق تاريخية بين إصدارات formatter؛

@@ -11,6 +11,7 @@ import '../core/theme.dart';
 import 'app_customizer.dart';
 import 'form_widgets.dart';
 import 'organization_branding.dart';
+import 'employee_screen_access.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -116,11 +117,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadNavigationAccess() async {
+  Future<void> _loadNavigationAccess({bool force = false}) async {
     try {
       final raw = await Supabase.instance.client.rpc('mobile_my_profile');
       final employee = raw is Map ? raw['employee'] : null;
       if (employee is Map) {
+        await EmployeeScreenAccess.instance.loadFromProfile(
+          Map<String, dynamic>.from(employee),
+          force: force,
+        );
         final permissions = employee['permissions'];
         if (mounted) {
           setState(() {
@@ -196,7 +201,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshUnreadCount();
+    if (state == AppLifecycleState.resumed) {
+      _loadNavigationAccess(force: true);
+      _refreshUnreadCount();
+    }
   }
 
   Future<void> _refreshUnreadCount() async {
@@ -221,7 +229,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   List<_ShellTab> _tabs() => [
         _ShellTab('/', AppCustomizer.instance.label('home'), Icons.home_outlined),
-        _ShellTab('/tasks', AppCustomizer.instance.label('tasks'), Icons.task_alt_outlined),
+        if (EmployeeScreenAccess.instance.canOpen(EmployeeScreenAccessKeys.tasks))
+          _ShellTab('/tasks', AppCustomizer.instance.label('tasks'), Icons.task_alt_outlined),
         if (_permissions.contains('tasks.manage'))
           const _ShellTab('/admin/unified-tasks', 'إنشاء المهام', Icons.table_chart_outlined)
         else if (_permissions.contains('employees.manage'))
@@ -229,7 +238,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ];
 
   int _selectedIndex(String path) {
-    if (path == '/tasks' || path.startsWith('/tasks/')) return 1;
+    if (path == '/tasks' || path.startsWith('/tasks/')) {
+      final index = _tabs().indexWhere((tab) => tab.route == '/tasks');
+      return index < 0 ? 0 : index;
+    }
     if (path == '/settings' || path.startsWith('/settings/') ||
         path == '/admin/unified-tasks') return _tabs().length - 1;
     if (path == '/' || path.isEmpty) return 0;

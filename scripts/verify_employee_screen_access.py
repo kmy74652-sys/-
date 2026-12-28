@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Contract checks for per-employee, UI-only screen availability settings."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def require(text: str, pattern: str, label: str) -> None:
+    if not re.search(pattern, text, re.MULTILINE):
+        raise AssertionError(f"missing {label}: {pattern}")
+
+
+def main() -> None:
+    service = read("apps/flutter/lib/shared/employee_screen_access.dart")
+    settings = read("apps/flutter/lib/features/settings/settings_screen.dart")
+    router = read("apps/flutter/lib/core/router.dart")
+    shell = read("apps/flutter/lib/shared/app_shell.dart")
+    home = read("apps/flutter/lib/features/home/home_screen.dart")
+    tasks = read("apps/flutter/lib/features/tasks/tasks_screen.dart")
+    migration = read(
+        "supabase/migrations/20261228130500_employee_screen_access_settings.sql"
+    )
+
+    keys = {
+        "screen.tasks",
+        "tasks.current",
+        "tasks.ledger",
+        "tasks.report_log",
+        "tasks.approved_cycles",
+        "tasks.details",
+        "screen.task_management",
+        "screen.task_creation",
+        "screen.reports",
+        "screen.independent_reports",
+        "screen.performance",
+        "screen.report_designer",
+        "screen.hr",
+        "screen.attachments",
+        "screen.campaign_calculator",
+        "screen.agreements",
+        "screen.administration",
+    }
+    for key in keys:
+        require(service, re.escape(f"'{key}'"), f"Flutter access key {key}")
+        require(migration, re.escape(f"'{key}'"), f"database access key {key}")
+
+    require(migration, r"create table if not exists public\.employee_screen_access", "employee-scoped policy table")
+    require(migration, r"alter table public\.employee_screen_access enable row level security", "RLS on policy storage")
+    require(migration, r"create or replace function public\.get_employee_screen_access", "read RPC")
+    require(migration, r"create or replace function public\.set_employee_screen_access", "management write RPC")
+    require(migration, r"has_org_permission\(p_organization_id, 'employees\.manage'", "server-side management authorization")
+    require(migration, r"m\.id = p_membership_id[\s\S]{0,160}m\.organization_id = p_organization_id", "organization-scoped membership validation")
+    for forbidden_write in (r"insert\s+into\s+public\.tasks", r"update\s+public\.tasks", r"delete\s+from\s+public\.tasks", r"insert\s+into\s+public\.role_assignments", r"delete\s+from\s+public\.role_assignments"):
+        if re.search(forbidden_write, migration, re.IGNORECASE):
+            raise AssertionError(f"screen access migration must not change data permissions: {forbidden_write}")
+
+    for key in (
+        "tasks",
+        "taskDetails",
+        "taskManagement",
+        "taskCreation",
+        "reports",
+        "independentReports",
+        "performance",
+        "reportDesigner",
+        "hr",
+        "attachments",
+        "campaignCalculator",
+        "agreements",
+        "administration",
+    ):
+        require(router, rf"EmployeeScreenAccessKeys\.{key}", f"route gate for {key}")
+    require(settings, r"صلاحيات الشاشات للموظفين", "settings entry point")
+    require(settings, r"لهذا الموظف فقط[\s\S]{0,200}لا يغيّر صلاحيات البيانات أو الإجراءات", "UI-only explanation")
+    require(settings, r"saveEmployee\(", "per-employee settings save")
+    require(shell, r"EmployeeScreenAccessKeys\.tasks", "conditional task navigation tab")
+    require(home, r"EmployeeScreenAccessKeys\.tasks", "home cards respect task screen availability")
+    require(tasks, r"canOpenTaskSection\(view\)", "task section selection guard")
+    require(tasks, r"canOpenTaskSection\(\s*'report_log'", "report log section visibility")
+    require(tasks, r"canOpenTaskSection\(\s*'approved_cycles'", "approved tasks section visibility")
+
+    print("Employee screen access contracts passed.")
+
+
+if __name__ == "__main__":
+    main()
