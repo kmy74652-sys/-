@@ -305,6 +305,54 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     return null;
   }
 
+  String _newAgreementNumber() {
+    final now = DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return 'AGR-${now.year}${two(now.month)}${two(now.day)}-'
+        '${two(now.hour)}${two(now.minute)}${two(now.second)}'
+        '${now.millisecond.toString().padLeft(3, '0')}'
+        '${now.microsecond.toString().padLeft(3, '0')}';
+  }
+
+  void _toggleCreateForm() {
+    setState(() {
+      _showCreate = !_showCreate;
+      if (_showCreate) {
+        _no.text = _newAgreementNumber();
+        _from.text = DateTime.now().toIso8601String().substring(0, 10);
+        _to.clear();
+      }
+    });
+  }
+
+  Future<void> _pickDate(
+    TextEditingController controller, {
+    DateTime? earliest,
+  }) async {
+    final parsed = DateTime.tryParse(controller.text);
+    final today = DateTime.now();
+    final initial =
+        earliest != null && parsed != null && parsed.isBefore(earliest)
+        ? earliest
+        : parsed ??
+              (earliest != null && today.isBefore(earliest) ? earliest : today);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: earliest ?? DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'اختر التاريخ',
+      cancelText: 'إلغاء',
+      confirmText: 'تأكيد',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      controller.text =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-'
+          '${picked.day.toString().padLeft(2, '0')}';
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
@@ -323,39 +371,11 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             : ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
-                  Card(
-                    color: const Color(0xffe8f0f8),
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'مستندات العمل',
-                            style: TextStyle(color: Colors.blueGrey),
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'اتفاقيات الموظفين',
-                            style: TextStyle(
-                              fontSize: 23,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.navy,
-                            ),
-                          ),
-                          const Text(
-                            'عرض الاتفاقية وبنودها وحالتها، مع تسجيل رد الموظف واعتماد الإدارة.',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   if (_error != null) _message(_error!, Colors.red),
                   if (_notice != null) _message(_notice!, Colors.green),
                   if (_has('employee_agreements.manage'))
                     OutlinedButton(
-                      onPressed: () =>
-                          setState(() => _showCreate = !_showCreate),
+                      onPressed: _toggleCreateForm,
                       child: Text(
                         _showCreate
                             ? 'إغلاق إنشاء اتفاقية'
@@ -402,33 +422,58 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               'مسودة اتفاقية جديدة',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-            DropdownButtonFormField<String>(
-              value: _membershipId,
-              decoration: const InputDecoration(labelText: 'الموظف'),
-              items: _members
-                  .map(
-                    (m) => DropdownMenuItem(
-                      value: m['id'].toString(),
-                      child: Text(
-                        '${m['display_name']}${m['employee_no'] == null ? '' : ' · ${m['employee_no']}'}',
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (v) => setState(() => _membershipId = v),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: DropdownButtonFormField<String>(
+                    value: _membershipId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'الموظف'),
+                    items: _members
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m['id'].toString(),
+                            child: Text(
+                              '${m['display_name']}${m['employee_no'] == null ? '' : ' · ${m['employee_no']}'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setState(() => _membershipId = v),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: _field(_no, 'رقم الاتفاقية', required: true),
+                ),
+              ],
             ),
-            _field(_no, 'رقم الاتفاقية', required: true),
             _field(_title, 'عنوان الاتفاقية', required: true),
-            _field(
-              _from,
-              'تاريخ السريان (YYYY-MM-DD)',
-              required: true,
-              validator: (v) => _dateFieldValidator(v),
-            ),
-            _field(
-              _to,
-              'تاريخ النهاية (اختياري)',
-              validator: (v) => _dateFieldValidator(v, after: _from.text),
+            Row(
+              children: [
+                Expanded(
+                  child: _dateField(
+                    _from,
+                    'تاريخ السريان',
+                    required: true,
+                    validator: (v) => _dateFieldValidator(v),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _dateField(
+                    _to,
+                    'تاريخ النهاية (اختياري)',
+                    validator: (v) =>
+                        _dateFieldValidator(v, after: _from.text),
+                    earliest: DateTime.tryParse(_from.text),
+                  ),
+                ),
+              ],
             ),
             _field(
               _duties,
@@ -472,6 +517,52 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           validator ??
           (s) => required && (s == null || s.trim().length < minLength)
               ? 'أدخل بيانات صحيحة'
+              : null,
+    ),
+  );
+
+  Widget _dateField(
+    TextEditingController controller,
+    String label, {
+    bool required = false,
+    DateTime? earliest,
+    String? Function(String?)? validator,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: TextFormField(
+      controller: controller,
+      readOnly: true,
+      textAlign: TextAlign.right,
+      onTap: () => _pickDate(
+        controller,
+        earliest: earliest,
+      ),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!required && controller.text.isNotEmpty)
+              IconButton(
+                tooltip: 'مسح التاريخ',
+                onPressed: () => setState(controller.clear),
+                icon: const Icon(Icons.close),
+              ),
+            IconButton(
+              tooltip: 'اختيار التاريخ',
+              onPressed: () => _pickDate(
+                controller,
+                earliest: earliest,
+              ),
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
+          ],
+        ),
+      ),
+      validator: validator ??
+          (value) => required && (value == null || value.trim().isEmpty)
+              ? 'أدخل التاريخ'
               : null,
     ),
   );
