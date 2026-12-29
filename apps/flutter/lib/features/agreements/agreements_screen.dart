@@ -4,6 +4,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/app_shell.dart';
 import '../../core/theme.dart';
 
+const _defaultAgreementTerms = '''● المدة: يسري العمل بهذه الاتفاقية اعتباراً من تاريخ السريان الموضح أعلاه وينتهي بحلول نهاية السريان المحددة، ما لم يتم الاتفاق خطياً بين الطرفين على التجديد.
+● أوقات الدوام: يلتزم الطرف الثاني بالحضور والانصراف وفقاً لجداول ومواعيد العمل الرسمية المقررة والمعتمدة من قِبل الإدارة.
+● المقابل المالي (الراتب): يستحق الطرف الثاني لقاء عمله راتباً/مقابلاً مالياً قدره (....................)، يُصرف بانتظام في نهاية كل (شهر / أسبوع / مهمة).
+● السرية وأمن المعلومات: يتعهد الموظف بالحفاظ التام على سرية البيانات والمعلومات الخاصة بالعمل والعملاء، ويحظر إفشاؤها لأي طرف ثالث طوال مدة الاتفاقية وبعد انتهائها.
+● العهد والأدوات: يتحمل الموظف المسؤولية المباشرة عن سلامة جميع العهد والأدوات المستلمة، ويلتزم بإعادتها بحالة سليمة فور انتهاء فترة عمله.
+● الإنهاء المسبق: يحق لأي من الطرفين إنهاء هذه الاتفاقية قبل انقضاء أجلها، شريطة إخطار الطرف الآخر خطياً بمدة كافية لا تقل عن (7 إلى 15 يوماً) أو بحسب ما يتم الاتفاق عليه.
+● اللوائح الداخلية: يخضع الطرف الثاني لكافة اللوائح والسياسات التنظيمية والتعليمات الداخلية المطبقة في منشأة الطرف الأول.''';
+
 class AgreementsScreen extends StatefulWidget {
   const AgreementsScreen({super.key});
   @override
@@ -27,7 +35,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     text: DateTime.now().toIso8601String().substring(0, 10),
   );
   final _to = TextEditingController();
-  final _terms = TextEditingController();
+  final _terms = TextEditingController(text: _defaultAgreementTerms);
   final _duties = TextEditingController();
   String? _membershipId;
   bool _showCreate = false;
@@ -193,6 +201,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         .split('\n')
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
+        .map((s) => s.replaceFirst(RegExp(r'^[●•]\s*'), ''))
         .toList();
     final responsibilities = _duties.text
         .split('\n')
@@ -222,7 +231,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           },
         );
         _no.clear();
-        _terms.clear();
+        _terms.text = _defaultAgreementTerms;
         _duties.clear();
         if (mounted) setState(() => _showCreate = false);
       },
@@ -532,10 +541,10 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             ),
             _field(
               _terms,
-              'بنود الاتفاقية، كل بند في سطر',
+              'بنود وشروط الاتفاقية',
               required: true,
               minLength: 10,
-              maxLines: 5,
+              maxLines: 18,
             ),
             FilledButton(
               onPressed: _saving ? null : _create,
@@ -667,7 +676,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 ),
               ),
               const Text(
-                'بنود الاتفاقية',
+                'بنود وشروط الاتفاقية',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               if (clauses.isEmpty)
