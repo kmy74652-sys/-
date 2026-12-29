@@ -187,9 +187,10 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     );
     if (selected == null || !mounted) return;
     final hour12 = selected.hourOfPeriod == 0 ? 12 : selected.hourOfPeriod;
+    final hour = hour12.toString().padLeft(2, '0');
     final minute = selected.minute.toString().padLeft(2, '0');
     setState(() {
-      controller.text = '$hour12:$minute ${selected.period == DayPeriod.am ? 'ص' : 'م'}';
+      controller.text = '$hour:$minute ${selected.period == DayPeriod.am ? 'ص' : 'م'}';
     });
   }
 
@@ -217,13 +218,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(text)
         ? null
         : 'أدخل بريدًا إلكترونيًا صحيحًا';
-  }
-
-  String? _timeValidator(String? value) {
-    final text = value?.trim() ?? '';
-    return RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(text)
-        ? null
-        : 'استخدم صيغة 24 ساعة مثل 08:30';
   }
 
   Widget _extraField(
