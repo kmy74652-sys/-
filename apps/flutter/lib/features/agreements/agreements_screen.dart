@@ -154,18 +154,43 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     _ => cycle,
   };
 
-  String _workScheduleText() {
-    final parts = <String>[
-      if (_workingDays.text.trim().isNotEmpty)
-        'الأيام: ${_workingDays.text.trim()}',
-      if (_attendanceTime.text.trim().isNotEmpty)
-        'الحضور: ${_attendanceTime.text.trim()}',
-      if (_breakTime.text.trim().isNotEmpty)
-        'الراحة: ${_breakTime.text.trim()}',
-      if (_departureTime.text.trim().isNotEmpty)
-        'الانصراف: ${_departureTime.text.trim()}',
-    ];
-    return parts.join('، ');
+  String? _timeValidator(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return 'أدخل الوقت';
+    return RegExp(r'^(0?[1-9]|1[0-2]):[0-5][0-9]\s*(ص|م)$').hasMatch(text)
+        ? null
+        : 'استخدم صيغة 12 ساعة مثل 08:30 ص أو 04:15 م';
+  }
+
+  Future<void> _pickWorkTime(TextEditingController controller) async {
+    final match = RegExp(r'^(0?[1-9]|1[0-2]):([0-5][0-9])\s*(ص|م)$')
+        .firstMatch(controller.text.trim());
+    final pickedHour = match == null ? null : int.parse(match.group(1)!);
+    final pickedMinute = match == null ? null : int.parse(match.group(2)!);
+    final isPm = match?.group(3) == 'م';
+    final initialTime = match == null
+        ? TimeOfDay.now()
+        : TimeOfDay(
+            hour: (pickedHour! % 12) + (isPm ? 12 : 0),
+            minute: pickedMinute!,
+          );
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      helpText: 'اختر وقت الدوام',
+      cancelText: 'إلغاء',
+      confirmText: 'تأكيد',
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final hour12 = selected.hourOfPeriod == 0 ? 12 : selected.hourOfPeriod;
+    final minute = selected.minute.toString().padLeft(2, '0');
+    setState(() {
+      controller.text = '$hour12:$minute ${selected.period == DayPeriod.am ? 'ص' : 'م'}';
+    });
   }
 
   String? _numberValidator(
@@ -1183,7 +1208,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .45),
                 children: [
                   pw.TableRow(
-                    decoration: const pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
+                    decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
                     children: headers.map((text) => cell(text, header: true)).toList(),
                   ),
                   ...rows.map((row) => pw.TableRow(
@@ -1651,11 +1676,37 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             Expanded(child: _extraField('overtime_rate', 'أجر الإضافي (%)', number: true, minimum: 0)),
           ]),
           Row(children: [
-            Expanded(child: _extraField('work_start_time', 'وقت البداية', required: true, validator: _timeValidator, keyboardType: TextInputType.datetime)),
+            Expanded(child: _field(
+              _extra['work_start_time']!,
+              'وقت البداية (12 ساعة، ص/م)',
+              required: true,
+              readOnly: true,
+              textAlign: TextAlign.center,
+              onTap: () => _pickWorkTime(_extra['work_start_time']!),
+              suffixIcon: IconButton(
+                tooltip: 'اختيار وقت البداية',
+                onPressed: () => _pickWorkTime(_extra['work_start_time']!),
+                icon: const Icon(Icons.access_time),
+              ),
+              validator: _timeValidator,
+            )),
             const SizedBox(width: 8),
-            Expanded(child: _extraField('work_end_time', 'وقت النهاية', required: true, validator: _timeValidator, keyboardType: TextInputType.datetime)),
+            Expanded(child: _field(
+              _extra['work_end_time']!,
+              'وقت النهاية (12 ساعة، ص/م)',
+              required: true,
+              readOnly: true,
+              textAlign: TextAlign.center,
+              onTap: () => _pickWorkTime(_extra['work_end_time']!),
+              suffixIcon: IconButton(
+                tooltip: 'اختيار وقت النهاية',
+                onPressed: () => _pickWorkTime(_extra['work_end_time']!),
+                icon: const Icon(Icons.access_time),
+              ),
+              validator: _timeValidator,
+            )),
           ]),
-          _field(_breakTime, 'وقت الراحة (اختياري، مثال 12:00–13:00)'),
+          _field(_breakTime, 'وقت الراحة (اختياري، مثال 12:00 ص–01:00 م)'),
           _restDayPicker(),
           Row(children: [
             Expanded(child: _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0))),
@@ -1747,6 +1798,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     bool readOnly = false,
     TextAlign textAlign = TextAlign.right,
     TextInputType? keyboardType,
+    VoidCallback? onTap,
+    Widget? suffixIcon,
     String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1754,6 +1807,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       controller: c,
       maxLines: maxLines,
       readOnly: readOnly,
+      onTap: onTap,
       textAlign: textAlign,
       keyboardType: keyboardType,
       style: const TextStyle(fontSize: 14),
@@ -1763,34 +1817,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         labelStyle: const TextStyle(fontSize: 12),
         border: const OutlineInputBorder(),
+        suffixIcon: suffixIcon,
       ),
       validator:
           validator ??
           (s) => required && (s == null || s.trim().length < minLength)
               ? 'أدخل بيانات صحيحة'
               : null,
-    ),
-  );
-
-  Widget _compactField(
-    TextEditingController controller,
-    String label,
-    String hint,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: TextFormField(
-      controller: controller,
-      textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 11),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
-        labelStyle: const TextStyle(fontSize: 10),
-        hintStyle: const TextStyle(fontSize: 9),
-        border: const OutlineInputBorder(),
-      ),
     ),
   );
 
