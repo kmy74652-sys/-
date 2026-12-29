@@ -422,7 +422,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       pw.Widget responsibilityLine(int index, String text) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 2),
         child: pw.Row(
-          textDirection: pw.TextDirection.rtl,
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Container(
@@ -511,7 +510,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
               pw.SizedBox(height: 4),
               pw.Row(
-                textDirection: pw.TextDirection.rtl,
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
@@ -563,7 +561,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 borderRadius: pw.BorderRadius.circular(4),
               ),
               child: pw.Row(
-                textDirection: pw.TextDirection.rtl,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   signatureBlock('الطرف الثاني: الموظف', employeeName),
