@@ -4,13 +4,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/app_shell.dart';
 import '../../core/theme.dart';
 
-const _defaultAgreementTerms = '''● المدة: يسري العمل بهذه الاتفاقية اعتباراً من تاريخ السريان الموضح أعلاه وينتهي بحلول نهاية السريان المحددة، ما لم يتم الاتفاق خطياً بين الطرفين على التجديد.
-● أوقات الدوام: يلتزم الطرف الثاني بالحضور والانصراف وفقاً لجداول ومواعيد العمل الرسمية المقررة والمعتمدة من قِبل الإدارة.
-● المقابل المالي (الراتب): يستحق الطرف الثاني لقاء عمله راتباً/مقابلاً مالياً قدره (....................)، يُصرف بانتظام في نهاية كل (شهر / أسبوع / مهمة).
-● السرية وأمن المعلومات: يتعهد الموظف بالحفاظ التام على سرية البيانات والمعلومات الخاصة بالعمل والعملاء، ويحظر إفشاؤها لأي طرف ثالث طوال مدة الاتفاقية وبعد انتهائها.
-● العهد والأدوات: يتحمل الموظف المسؤولية المباشرة عن سلامة جميع العهد والأدوات المستلمة، ويلتزم بإعادتها بحالة سليمة فور انتهاء فترة عمله.
-● الإنهاء المسبق: يحق لأي من الطرفين إنهاء هذه الاتفاقية قبل انقضاء أجلها، شريطة إخطار الطرف الآخر خطياً بمدة كافية لا تقل عن (7 إلى 15 يوماً) أو بحسب ما يتم الاتفاق عليه.
-● اللوائح الداخلية: يخضع الطرف الثاني لكافة اللوائح والسياسات التنظيمية والتعليمات الداخلية المطبقة في منشأة الطرف الأول.''';
+const _defaultWorkingHours =
+    'يلتزم الطرف الثاني بالحضور والانصراف وفقاً لجداول ومواعيد العمل الرسمية المقررة والمعتمدة من قِبل الإدارة.';
+const _defaultDuration =
+    'يسري العمل بهذه الاتفاقية اعتباراً من تاريخ السريان الموضح أعلاه وينتهي بحلول نهاية السريان المحددة، ما لم يتم الاتفاق خطياً بين الطرفين على التجديد.';
+const _defaultConfidentiality =
+    'يتعهد الموظف بالحفاظ التام على سرية البيانات والمعلومات الخاصة بالعمل والعملاء، ويحظر إفشاؤها لأي طرف ثالث طوال مدة الاتفاقية وبعد انتهائها.';
+const _defaultCustody =
+    'يتحمل الموظف المسؤولية المباشرة عن سلامة جميع العهد والأدوات المستلمة، ويلتزم بإعادتها بحالة سليمة فور انتهاء فترة عمله.';
+const _defaultTerminationNotice =
+    'يحق لأي من الطرفين إنهاء هذه الاتفاقية قبل انقضاء أجلها، شريطة إخطار الطرف الآخر خطياً بمدة كافية لا تقل عن (7 إلى 15 يوماً) أو بحسب ما يتم الاتفاق عليه.';
+const _defaultInternalRegulations =
+    'يخضع الطرف الثاني لكافة اللوائح والسياسات التنظيمية والتعليمات الداخلية المطبقة في منشأة الطرف الأول.';
 
 class AgreementsScreen extends StatefulWidget {
   const AgreementsScreen({super.key});
@@ -35,8 +40,20 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     text: DateTime.now().toIso8601String().substring(0, 10),
   );
   final _to = TextEditingController();
-  final _terms = TextEditingController(text: _defaultAgreementTerms);
   final _duties = TextEditingController();
+  final _duration = TextEditingController(text: _defaultDuration);
+  final _salaryAmount = TextEditingController();
+  final _currency = TextEditingController();
+  final _paymentCycle = TextEditingController();
+  final _workingHours = TextEditingController(text: _defaultWorkingHours);
+  final _confidentiality = TextEditingController(text: _defaultConfidentiality);
+  final _custody = TextEditingController(text: _defaultCustody);
+  final _terminationNotice = TextEditingController(
+    text: _defaultTerminationNotice,
+  );
+  final _internalRegulations = TextEditingController(
+    text: _defaultInternalRegulations,
+  );
   String? _membershipId;
   bool _showCreate = false;
   bool _loadingAgreementNumber = false;
@@ -197,12 +214,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         _membershipId == null ||
         _profile == null)
       return;
-    final clauses = _terms.text
-        .split('\n')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .map((s) => s.replaceFirst(RegExp(r'^[●•]\s*'), ''))
-        .toList();
     final responsibilities = _duties.text
         .split('\n')
         .map((s) => s.trim())
@@ -223,16 +234,35 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             'p_agreement_no': _no.text.trim(),
             'p_title': _title.text.trim(),
             'p_terms': {
-              'clauses': clauses,
+              'clauses': <String>[],
               'responsibilities': responsibilities,
+              'agreement_details': {
+                'duration': _duration.text.trim(),
+                'salary_amount': _salaryAmount.text.trim(),
+                'currency': _currency.text.trim(),
+                'payment_cycle': _paymentCycle.text.trim(),
+                'working_hours': _workingHours.text.trim(),
+                'confidentiality': _confidentiality.text.trim(),
+                'custody': _custody.text.trim(),
+                'termination_notice': _terminationNotice.text.trim(),
+                'internal_regulations': _internalRegulations.text.trim(),
+              },
             },
             'p_effective_from': _from.text.trim(),
             'p_effective_to': _to.text.trim().isEmpty ? null : _to.text.trim(),
           },
         );
         _no.clear();
-        _terms.text = _defaultAgreementTerms;
         _duties.clear();
+        _duration.text = _defaultDuration;
+        _salaryAmount.clear();
+        _currency.clear();
+        _paymentCycle.clear();
+        _workingHours.text = _defaultWorkingHours;
+        _confidentiality.text = _defaultConfidentiality;
+        _custody.text = _defaultCustody;
+        _terminationNotice.text = _defaultTerminationNotice;
+        _internalRegulations.text = _defaultInternalRegulations;
         if (mounted) setState(() => _showCreate = false);
       },
     );
@@ -539,13 +569,28 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               'المهام والمسؤوليات، كل مسؤولية في سطر',
               maxLines: 4,
             ),
-            _field(
-              _terms,
-              'بنود وشروط الاتفاقية',
-              required: true,
-              minLength: 10,
-              maxLines: 18,
+            _field(_duration, 'مدة الاتفاقية والتجديد', maxLines: 3),
+            Row(
+              children: [
+                Expanded(
+                  child: _field(
+                    _salaryAmount,
+                    'مبلغ الراتب',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: _field(_currency, 'العملة')),
+              ],
             ),
+            _field(_paymentCycle, 'دورية الصرف (شهر / أسبوع / مهمة)'),
+            _field(_workingHours, 'أوقات الدوام', maxLines: 3),
+            _field(_custody, 'العهد والأدوات', maxLines: 3),
+            _field(_confidentiality, 'السرية وأمن المعلومات', maxLines: 3),
+            _field(_terminationNotice, 'الإنهاء المسبق ومدة الإخطار', maxLines: 3),
+            _field(_internalRegulations, 'اللوائح الداخلية', maxLines: 3),
             FilledButton(
               onPressed: _saving ? null : _create,
               child: const Text('حفظ كمسودة'),
@@ -562,6 +607,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     int maxLines = 1,
     bool readOnly = false,
     TextAlign textAlign = TextAlign.right,
+    TextInputType? keyboardType,
     String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -570,6 +616,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       maxLines: maxLines,
       readOnly: readOnly,
       textAlign: textAlign,
+      keyboardType: keyboardType,
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
@@ -639,6 +686,27 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               .map((e) => e.toString())
               .toList()
         : <String>[];
+    final agreementDetails = terms['agreement_details'] is Map
+        ? Map<String, dynamic>.from(terms['agreement_details'])
+        : <String, dynamic>{};
+    const agreementDetailLabels = {
+      'duration': 'مدة الاتفاقية',
+      'salary_amount': 'مبلغ الراتب',
+      'currency': 'العملة',
+      'payment_cycle': 'دورية الصرف',
+      'working_hours': 'أوقات الدوام',
+      'confidentiality': 'السرية وأمن المعلومات',
+      'custody': 'العهد والأدوات',
+      'termination_notice': 'مدة الإخطار بالإنهاء المسبق',
+      'internal_regulations': 'اللوائح الداخلية',
+    };
+    final visibleAgreementDetails = agreementDetailLabels.entries
+        .where(
+          (entry) =>
+              agreementDetails[entry.key]?.toString().trim().isNotEmpty ??
+              false,
+        )
+        .toList();
     final note = _notes.putIfAbsent(id, TextEditingController.new);
     return Card(
       child: Padding(
@@ -675,19 +743,31 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                   textAlign: TextAlign.right,
                 ),
               ),
-              const Text(
-                'بنود وشروط الاتفاقية',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              if (clauses.isEmpty)
-                const Text('لا توجد بنود معروضة.')
-              else
+              if (visibleAgreementDetails.isNotEmpty) ...[
+                const Text(
+                  'بيانات وشروط العمل',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                ...visibleAgreementDetails.map(
+                  (entry) => Text(
+                    '${entry.value}: ${agreementDetails[entry.key]}',
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+              ],
+              if (clauses.isNotEmpty) ...[
+                const Text(
+                  'بنود وشروط الاتفاقية',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
                 ...clauses.asMap().entries.map(
                   (e) => Text(
                     '${e.key + 1}. ${e.value}',
                     textAlign: TextAlign.right,
                   ),
                 ),
+              ] else if (visibleAgreementDetails.isEmpty)
+                const Text('لا توجد بنود معروضة.'),
             ],
             if (approval != null)
               Column(
@@ -824,8 +904,16 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     _title.dispose();
     _from.dispose();
     _to.dispose();
-    _terms.dispose();
     _duties.dispose();
+    _duration.dispose();
+    _salaryAmount.dispose();
+    _currency.dispose();
+    _paymentCycle.dispose();
+    _workingHours.dispose();
+    _confidentiality.dispose();
+    _custody.dispose();
+    _terminationNotice.dispose();
+    _internalRegulations.dispose();
     super.dispose();
   }
 }
