@@ -34,11 +34,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   final _duties = TextEditingController();
   final _duration = TextEditingController();
   final _salaryAmount = TextEditingController();
-  final _currency = TextEditingController();
-  final _paymentCycle = TextEditingController();
-  final _workingHours = TextEditingController();
+  String _currencyCode = 'YER';
+  String _paymentCycle = 'monthly';
+  final _workingDays = TextEditingController();
+  final _attendanceTime = TextEditingController();
+  final _breakTime = TextEditingController();
+  final _departureTime = TextEditingController();
   final _custody = TextEditingController();
   final _terminationNotice = TextEditingController();
+  final _allowances = TextEditingController();
+  final _bonuses = TextEditingController();
+  final _annualLeave = TextEditingController();
+  final _seasonalTerms = TextEditingController();
+  final _additionalConditions = TextEditingController();
   String? _membershipId;
   bool _loadingAgreementNumber = false;
   bool _printingAgreement = false;
@@ -47,6 +55,41 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       ((_profile?['permissions'] as List?) ?? []).contains(permission);
   String? _value(Map map, String camel, String snake) =>
       (map[camel] ?? map[snake])?.toString();
+
+  String _currencyName(String code) => switch (code.trim().toUpperCase()) {
+    'YER' || 'ر.ي' || 'ريال يمني' => 'ريال يمني',
+    'SAR' || 'ر.س' || 'ريال سعودي' => 'ريال سعودي',
+    'USD' || '\$' || 'دولار' || 'دولار أمريكي' => 'دولار أمريكي',
+    _ => code,
+  };
+
+  String _currencyShort(String code) => switch (code.trim().toUpperCase()) {
+    'YER' || 'ر.ي' || 'ريال يمني' => 'ر.ي',
+    'SAR' || 'ر.س' || 'ريال سعودي' => 'ر.س',
+    'USD' || '\$' || 'دولار' || 'دولار أمريكي' => 'USD',
+    _ => code,
+  };
+
+  String _paymentCycleName(String cycle) => switch (cycle.trim()) {
+    'monthly' || 'شهري' || 'شهر' => 'شهرياً',
+    'weekly' || 'أسبوعي' || 'أسبوع' => 'أسبوعياً',
+    'per_task' || 'مهمة' || 'لكل مهمة' => 'عن كل مهمة',
+    _ => cycle,
+  };
+
+  String _workScheduleText() {
+    final parts = <String>[
+      if (_workingDays.text.trim().isNotEmpty)
+        'الأيام: ${_workingDays.text.trim()}',
+      if (_attendanceTime.text.trim().isNotEmpty)
+        'الحضور: ${_attendanceTime.text.trim()}',
+      if (_breakTime.text.trim().isNotEmpty)
+        'الراحة: ${_breakTime.text.trim()}',
+      if (_departureTime.text.trim().isNotEmpty)
+        'الانصراف: ${_departureTime.text.trim()}',
+    ];
+    return parts.join('، ');
+  }
 
   @override
   void initState() {
@@ -229,11 +272,20 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               'agreement_details': {
                 'duration': _duration.text.trim(),
                 'salary_amount': _salaryAmount.text.trim(),
-                'currency': _currency.text.trim(),
-                'payment_cycle': _paymentCycle.text.trim(),
-                'working_hours': _workingHours.text.trim(),
+                'currency': _currencyCode,
+                'payment_cycle': _paymentCycle,
+                'working_hours': _workScheduleText(),
+                'working_days': _workingDays.text.trim(),
+                'attendance_time': _attendanceTime.text.trim(),
+                'break_time': _breakTime.text.trim(),
+                'departure_time': _departureTime.text.trim(),
                 'custody': _custody.text.trim(),
                 'termination_notice': _terminationNotice.text.trim(),
+                'allowances': _allowances.text.trim(),
+                'bonuses': _bonuses.text.trim(),
+                'annual_leave': _annualLeave.text.trim(),
+                'seasonal_terms': _seasonalTerms.text.trim(),
+                'additional_conditions': _additionalConditions.text.trim(),
               },
             },
             'p_effective_from': _from.text.trim(),
@@ -244,11 +296,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         _duties.clear();
         _duration.clear();
         _salaryAmount.clear();
-        _currency.clear();
-        _paymentCycle.clear();
-        _workingHours.clear();
+        _currencyCode = 'YER';
+        _paymentCycle = 'monthly';
+        _workingDays.clear();
+        _attendanceTime.clear();
+        _breakTime.clear();
+        _departureTime.clear();
         _custody.clear();
         _terminationNotice.clear();
+        _allowances.clear();
+        _bonuses.clear();
+        _annualLeave.clear();
+        _seasonalTerms.clear();
+        _additionalConditions.clear();
         _from.text = DateTime.now().toIso8601String().substring(0, 10);
         _to.clear();
       },
@@ -351,6 +411,21 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         final value = details[key]?.toString().trim() ?? '';
         return value.isEmpty ? fallback : value;
       }
+      final scheduleParts = <String>[
+        for (final entry in [
+          ('working_days', 'الأيام'),
+          ('attendance_time', 'الحضور'),
+          ('break_time', 'الراحة'),
+          ('departure_time', 'الانصراف'),
+        ])
+          if (detail(entry.$1, '').isNotEmpty)
+            '${entry.$2}: ${detail(entry.$1, '')}',
+      ];
+      final workSchedule = scheduleParts.isEmpty
+          ? detail('working_hours', 'وفق جدول العمل المعتمد')
+          : scheduleParts.join('، ');
+      final currency = _currencyName(detail('currency'));
+      final paymentCycle = _paymentCycleName(detail('payment_cycle'));
       var employeeName = _profile == null
           ? ''
           : _value(_profile!, 'displayName', 'display_name') ?? '';
@@ -541,18 +616,20 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             paragraph(
               'تسري الاتفاقية اعتباراً من ${ltr(effectiveFrom)}${effectiveTo == null ? '' : ' وحتى ${ltr(effectiveTo)}'}، والمدة المتفق عليها: ${detail('duration', 'غير محددة')}. ولا تجدد إلا بموافقة الطرفين وفق الإجراءات المعتمدة.',
             ),
-            section('ثالثاً: أوقات الدوام',
-                'يلتزم الطرف الثاني بأوقات الدوام التالية: ${detail('working_hours', 'وفق جدول العمل المعتمد')}، وبالحضور والانصراف وفق الجداول والتعليمات الرسمية المعتمدة من الإدارة.'),
-            section('رابعاً: الأجر وطريقة الصرف',
-                'يستحق الطرف الثاني أجراً قدره ${ltr(detail('salary_amount'))} ${detail('currency')}، ويصرف على أساس ${detail('payment_cycle')}، مع مراعاة الأنظمة والتعليمات النافذة.'),
-            section('خامساً: السرية وأمن المعلومات',
+            section('ثالثاً: أيام وأوقات العمل',
+                'أيام وأوقات العمل المتفق عليها: $workSchedule. ويلتزم الطرف الثاني بالحضور والانصراف وفق الجدول والتعليمات الرسمية المعتمدة من الإدارة.'),
+            section('رابعاً: الأجر والبدلات والمكافآت',
+                'يستحق الطرف الثاني أجراً أساسياً قدره ${ltr(detail('salary_amount'))} $currency، ويصرف $paymentCycle. البدلات والمزايا: ${detail('allowances', 'لا توجد بدلات محددة')}. المكافآت والحوافز: ${detail('bonuses', 'وفق سياسة المنشأة إن وجدت')}.'),
+            section('خامساً: الإجازة السنوية والمواسم',
+                'الإجازة السنوية واستحقاقها: ${detail('annual_leave', 'وفق الأنظمة والسياسات المعتمدة')}. أحكام العمل في المواسم والعطل: ${detail('seasonal_terms', 'وفق جدول العمل والأنظمة المعتمدة')}.'),
+            section('سادساً: السرية وأمن المعلومات',
                 'يتعهد الطرف الثاني بالمحافظة على سرية معلومات المنشأة والعملاء والبيانات التي يطلع عليها بحكم عمله، وعدم إفشائها أو استخدامها لغير أغراض العمل أثناء سريان الاتفاقية وبعد انتهائها.'),
-            section('سادساً: العهد والأدوات',
+            section('سابعاً: العهد والأدوات',
                 'العهد والأدوات المسلّمة للطرف الثاني: ${detail('custody', 'لا توجد عهد مسلّمة')}. ويلتزم بالمحافظة عليها وإعادتها عند الطلب أو عند انتهاء العلاقة، مع مراعاة الاستهلاك المعتاد.'),
-            section('سابعاً: الإنهاء والإخطار',
+            section('ثامناً: الإنهاء والإخطار',
                 'يجوز لأي من الطرفين إنهاء الاتفاقية وفق الأنظمة والإجراءات المعمول بها، مع إخطار الطرف الآخر قبل مدة ${detail('termination_notice', 'وفق الأنظمة المعمول بها')}، ما لم تقتضِ الأنظمة خلاف ذلك.'),
-            section('ثامناً: اللوائح والأحكام العامة',
-                'يخضع الطرف الثاني للوائح والسياسات والتعليمات الداخلية المعتمدة لدى الطرف الأول. وتعد بيانات هذه الاتفاقية ومرفقاتها جزءاً مكملاً لها، ويُرجع في كل ما لم يرد فيه نص إلى الأنظمة النافذة.'),
+            section('تاسعاً: الشروط الإضافية والأحكام العامة',
+                '${detail('additional_conditions', 'يخضع الطرف الثاني للوائح والسياسات والتعليمات الداخلية المعتمدة لدى الطرف الأول.')}. وتعد بيانات هذه الاتفاقية ومرفقاتها جزءاً مكملاً لها، ويُرجع في كل ما لم يرد فيه نص إلى الأنظمة النافذة.'),
             pw.SizedBox(height: 8),
             pw.Container(
               padding: const pw.EdgeInsets.all(8),
@@ -797,29 +874,81 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             ),
             _field(
               _duties,
-              'المهام والمسؤوليات، كل مسؤولية في سطر',
-              maxLines: 4,
+              'المهام والمسؤوليات (كل مهمة في سطر)',
+              maxLines: 3,
             ),
-            _field(_duration, 'مدة الاتفاقية والتجديد', maxLines: 3),
+            _field(_duration, 'المدة والتجديد', maxLines: 2),
             Row(
               children: [
-                Expanded(
+                Expanded(flex: 2,
                   child: _field(
                     _salaryAmount,
-                    'مبلغ الراتب',
+                    'الراتب',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(child: _field(_currency, 'العملة')),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _currencyCode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'العملة',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 11),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'YER', child: Text('ر.ي')),
+                      DropdownMenuItem(value: 'SAR', child: Text('ر.س')),
+                      DropdownMenuItem(value: 'USD', child: Text('USD')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _currencyCode = value);
+                    },
+                  ),
+                ),
               ],
             ),
-            _field(_paymentCycle, 'دورية الصرف (شهر / أسبوع / مهمة)'),
-            _field(_workingHours, 'أوقات الدوام', maxLines: 2),
+            DropdownButtonFormField<String>(
+              value: _paymentCycle,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'الصرف',
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'monthly', child: Text('شهري')),
+                DropdownMenuItem(value: 'weekly', child: Text('أسبوعي')),
+                DropdownMenuItem(value: 'per_task', child: Text('للمهمة')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _paymentCycle = value);
+              },
+            ),
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Expanded(child: _compactField(_workingDays, 'الأيام', 'أحد-خميس')),
+                const SizedBox(width: 5),
+                Expanded(child: _compactField(_attendanceTime, 'حضور', '08:00')),
+                const SizedBox(width: 5),
+                Expanded(child: _compactField(_breakTime, 'راحة', '12:00')),
+                const SizedBox(width: 5),
+                Expanded(child: _compactField(_departureTime, 'انصراف', '16:00')),
+              ],
+            ),
+            _field(_allowances, 'البدلات والمزايا', maxLines: 2),
+            _field(_bonuses, 'المكافآت والحوافز', maxLines: 2),
+            _field(_annualLeave, 'الإجازة السنوية', maxLines: 2),
+            _field(_seasonalTerms, 'العمل في المواسم والعطل', maxLines: 2),
             _field(_custody, 'العهد والأدوات المسلّمة', maxLines: 2),
-            _field(_terminationNotice, 'مدة الإخطار بالإنهاء المسبق'),
+            _field(_terminationNotice, 'الإخطار بالإنهاء'),
+            _field(_additionalConditions, 'شروط إضافية متفق عليها', maxLines: 2),
             FilledButton(
               onPressed: _saving || _loadingAgreementNumber ? null : _create,
               child: const Text('حفظ كمسودة'),
@@ -839,15 +968,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     TextInputType? keyboardType,
     String? Function(String?)? validator,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
+    padding: const EdgeInsets.symmetric(vertical: 3),
     child: TextFormField(
       controller: c,
       maxLines: maxLines,
       readOnly: readOnly,
       textAlign: textAlign,
       keyboardType: keyboardType,
+      style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        labelStyle: const TextStyle(fontSize: 12),
         border: const OutlineInputBorder(),
       ),
       validator:
@@ -858,6 +991,28 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     ),
   );
 
+  Widget _compactField(
+    TextEditingController controller,
+    String label,
+    String hint,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: TextFormField(
+      controller: controller,
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 11),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+        labelStyle: const TextStyle(fontSize: 10),
+        hintStyle: const TextStyle(fontSize: 9),
+        border: const OutlineInputBorder(),
+      ),
+    ),
+  );
+
   Widget _dateField(
     TextEditingController controller,
     String label, {
@@ -865,7 +1020,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     DateTime? earliest,
     String? Function(String?)? validator,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
+    padding: const EdgeInsets.symmetric(vertical: 3),
     child: TextFormField(
       controller: controller,
       readOnly: true,
@@ -877,6 +1032,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       ),
       decoration: InputDecoration(
         labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
         border: const OutlineInputBorder(),
         labelStyle: const TextStyle(fontSize: 12),
         suffixIcon: IconButton(
@@ -924,16 +1081,37 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       'currency': 'العملة',
       'payment_cycle': 'دورية الصرف',
       'working_hours': 'أوقات الدوام',
+      'working_days': 'أيام العمل',
+      'attendance_time': 'وقت الحضور',
+      'break_time': 'وقت الراحة',
+      'departure_time': 'وقت الانصراف',
       'custody': 'العهد والأدوات',
       'termination_notice': 'مدة الإخطار بالإنهاء المسبق',
+      'allowances': 'البدلات والمزايا',
+      'bonuses': 'المكافآت والحوافز',
+      'annual_leave': 'الإجازة السنوية',
+      'seasonal_terms': 'العمل في المواسم والعطل',
+      'additional_conditions': 'الشروط الإضافية',
     };
+    final hasStructuredSchedule = const [
+      'working_days',
+      'attendance_time',
+      'break_time',
+      'departure_time',
+    ].any((key) => agreementDetails[key]?.toString().trim().isNotEmpty ?? false);
     final visibleAgreementDetails = agreementDetailLabels.entries
         .where(
           (entry) =>
-              agreementDetails[entry.key]?.toString().trim().isNotEmpty ??
-              false,
+              !(entry.key == 'working_hours' && hasStructuredSchedule) &&
+              (agreementDetails[entry.key]?.toString().trim().isNotEmpty ??
+                  false),
         )
         .toList();
+    String displayAgreementDetail(String key, Object? value) => switch (key) {
+      'currency' => _currencyShort(value?.toString() ?? ''),
+      'payment_cycle' => _paymentCycleName(value?.toString() ?? ''),
+      _ => value?.toString() ?? '',
+    };
     final note = _notes.putIfAbsent(id, TextEditingController.new);
     return Card(
       child: Padding(
@@ -983,7 +1161,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 ),
                 ...visibleAgreementDetails.map(
                   (entry) => Text(
-                    '${entry.value}: ${agreementDetails[entry.key]}',
+                  '${entry.value}: ${displayAgreementDetail(entry.key, agreementDetails[entry.key])}',
                     textAlign: TextAlign.right,
                   ),
                 ),
@@ -1140,11 +1318,17 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     _duties.dispose();
     _duration.dispose();
     _salaryAmount.dispose();
-    _currency.dispose();
-    _paymentCycle.dispose();
-    _workingHours.dispose();
+    _workingDays.dispose();
+    _attendanceTime.dispose();
+    _breakTime.dispose();
+    _departureTime.dispose();
     _custody.dispose();
     _terminationNotice.dispose();
+    _allowances.dispose();
+    _bonuses.dispose();
+    _annualLeave.dispose();
+    _seasonalTerms.dispose();
+    _additionalConditions.dispose();
     super.dispose();
   }
 }
