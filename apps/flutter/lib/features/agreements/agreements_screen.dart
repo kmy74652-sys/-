@@ -40,7 +40,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   final _custody = TextEditingController();
   final _terminationNotice = TextEditingController();
   String? _membershipId;
-  bool _showCreate = false;
   bool _loadingAgreementNumber = false;
   bool _printingAgreement = false;
 
@@ -163,6 +162,11 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               : members.first['id'].toString();
         }
       });
+      if ((p['permissions'] as List? ?? []).contains(
+        'employee_agreements.manage',
+      )) {
+        _prepareAgreementNumber();
+      }
     } catch (e) {
       if (mounted)
         setState(
@@ -245,7 +249,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         _workingHours.clear();
         _custody.clear();
         _terminationNotice.clear();
-        if (mounted) setState(() => _showCreate = false);
+        _from.text = DateTime.now().toIso8601String().substring(0, 10);
+        _to.clear();
       },
     );
   }
@@ -476,11 +481,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     return next.toString();
   }
 
-  Future<void> _toggleCreateForm() async {
-    if (_showCreate) {
-      setState(() => _showCreate = false);
-      return;
-    }
+  Future<void> _prepareAgreementNumber() async {
     if (_loadingAgreementNumber || _profile == null) return;
     setState(() {
       _loadingAgreementNumber = true;
@@ -489,12 +490,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     try {
       final number = await _nextAgreementNumber();
       if (!mounted) return;
-      setState(() {
-        _no.text = number;
-        _from.text = DateTime.now().toIso8601String().substring(0, 10);
-        _to.clear();
-        _showCreate = true;
-      });
+      setState(() => _no.text = number);
     } catch (_) {
       if (mounted) {
         setState(
@@ -543,31 +539,18 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       child: RefreshIndicator(
         onRefresh: _load,
         child: _busy
-            ? ListView(
-                children: [
-                  SizedBox(height: 220),
-                  Center(child: CircularProgressIndicator()),
-                ],
-              )
-            : ListView(
+              ? ListView(
+                  children: [
+                    SizedBox(height: 220),
+                    Center(child: CircularProgressIndicator()),
+                  ],
+                )
+              : ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
                   if (_error != null) _message(_error!, Colors.red),
                   if (_notice != null) _message(_notice!, Colors.green),
                   if (_has('employee_agreements.manage'))
-                    OutlinedButton(
-                      onPressed: _loadingAgreementNumber
-                          ? null
-                          : _toggleCreateForm,
-                      child: Text(
-                        _loadingAgreementNumber
-                            ? 'جارٍ تجهيز رقم الاتفاقية...'
-                            : _showCreate
-                            ? 'إغلاق إنشاء اتفاقية'
-                            : '+ إنشاء اتفاقية عمل',
-                      ),
-                    ),
-                  if (_showCreate && _has('employee_agreements.manage'))
                     _createForm(),
                   if (_rows.where((e) => e['status'] != 'superseded').isEmpty)
                     const Card(
@@ -602,11 +585,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         key: _formKey,
         child: Column(
           children: [
-            const Text(
-              'مسودة اتفاقية جديدة',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(

@@ -131,7 +131,8 @@ void initializeRouter() {
           final controller = AppShellRouteController();
           return AppShell(
             title: shellTitleForUri(state.uri),
-            resizeToAvoidBottomInset: state.uri.path.startsWith('/tasks/'),
+            resizeToAvoidBottomInset: state.uri.path.startsWith('/tasks/') ||
+                state.uri.path == '/agreement',
             routeController: controller,
             child: AppShellRouteScope(controller: controller, child: child),
           );
