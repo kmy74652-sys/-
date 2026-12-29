@@ -351,7 +351,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         final value = details[key]?.toString().trim() ?? '';
         return value.isEmpty ? fallback : value;
       }
-
       var employeeName = _profile == null
           ? ''
           : _value(_profile!, 'displayName', 'display_name') ?? '';
@@ -365,83 +364,221 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       final rawResponsibilities = terms['responsibilities'] ??
           version['responsibilities'];
       final responsibilities = rawResponsibilities is List
-          ? rawResponsibilities.map((item) => item.toString().trim()).where((item) => item.isNotEmpty).toList()
+          ? rawResponsibilities
+                .map((item) => item.toString().trim())
+                .where((item) => item.isNotEmpty)
+                .toList()
           : <String>[];
       final arabicFont = await ReportPdfTheme.naskhFont();
       final theme = await ReportPdfTheme.load();
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final agreementNo = agreement['agreement_no']?.toString() ?? '';
+      final agreementTitle =
+          version['title']?.toString() ??
+          agreement['title']?.toString() ??
+          'اتفاقية عمل';
+      final effectiveFrom = _pdfDate(agreement['effective_from']);
+      final effectiveTo = agreement['effective_to'] == null
+          ? null
+          : _pdfDate(agreement['effective_to']);
+      String ltr(String value) => '\u2066$value\u2069';
 
       pw.Widget paragraph(String text) => pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 7),
+        padding: const pw.EdgeInsets.only(bottom: 3),
         child: pw.Text(
           text,
           textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.justify,
-          style: pw.TextStyle(font: arabicFont, fontSize: 11, lineSpacing: 3),
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(font: arabicFont, fontSize: 9.5, lineSpacing: 1.5),
+        ),
+      );
+      pw.Widget sectionTitle(String title) => pw.Container(
+        alignment: pw.Alignment.centerRight,
+        margin: const pw.EdgeInsets.only(top: 4, bottom: 3),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: pw.BoxDecoration(
+          color: ReportPdfTheme.officialLightBlue,
+          borderRadius: pw.BorderRadius.circular(3),
+          border: pw.Border(
+            right: pw.BorderSide(color: ReportPdfTheme.officialNavy, width: 2),
+          ),
+        ),
+        child: pw.Text(
+          title,
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          style: pw.TextStyle(
+            font: arabicFont,
+            fontSize: 10,
+            fontWeight: pw.FontWeight.bold,
+            color: ReportPdfTheme.officialNavy,
+          ),
         ),
       );
       pw.Widget section(String title, String body) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 6, bottom: 4),
-            child: pw.Text(
-              title,
-              textDirection: pw.TextDirection.rtl,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(font: arabicFont, fontSize: 12, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
-            ),
-          ),
-          paragraph(body),
-        ],
+        children: [sectionTitle(title), paragraph(body)],
       );
-
-      pdf.addPage(pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        textDirection: pw.TextDirection.rtl,
-        theme: pw.ThemeData.withFont(base: arabicFont),
-        margin: const pw.EdgeInsets.fromLTRB(34, 30, 34, 35),
-        header: (_) => theme.employeeReportsHeader(
-          title: 'اتفاقية عمل',
-          arabicFont: arabicFont,
-          metadata: [
-            ['رقم الاتفاقية', agreement['agreement_no']?.toString() ?? ''],
-            ['الموظف', employeeName],
-            ['تاريخ الطباعة', _date(DateTime.now().toIso8601String())],
+      pw.Widget responsibilityLine(int index, String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
+        child: pw.Row(
+          textDirection: pw.TextDirection.rtl,
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Container(
+              width: 15,
+              alignment: pw.Alignment.topRight,
+              child: pw.Text(
+                '${index + 1}.',
+                textDirection: pw.TextDirection.ltr,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontSize: 9.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: ReportPdfTheme.officialNavy,
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 4),
+            pw.Expanded(
+              child: pw.Text(
+                text,
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: arabicFont, fontSize: 9.5, lineSpacing: 1.3),
+              ),
+            ),
           ],
         ),
-        footer: theme.footer,
-        build: (_) => [
-          pw.Center(child: pw.Text('اتفاقية عمل', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontSize: 17, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy))),
-          pw.SizedBox(height: 12),
-          paragraph('أُبرمت هذه الاتفاقية بين إدارة المنشأة بصفتها الطرف الأول، والموظف ${employeeName.isEmpty ? 'الموضح اسمه في بيانات الاتفاقية' : employeeName} بصفته الطرف الثاني، للعمل وفق الشروط الآتية:'),
-          section('أولاً: المسمى والمهام', 'عنوان الاتفاقية/الوظيفة: ${version['title'] ?? agreement['title'] ?? 'اتفاقية عمل'}. ويلتزم الطرف الثاني بأداء المهام التالية: ${responsibilities.isEmpty ? 'المهام التي تكلفه بها الإدارة ضمن طبيعة عمله.' : responsibilities.asMap().entries.map((entry) => '${entry.key + 1}. ${entry.value}').join('، ')}'),
-          section('ثانياً: مدة الاتفاقية', 'تسري هذه الاتفاقية اعتباراً من ${_date(agreement['effective_from'])}${agreement['effective_to'] == null ? '' : ' وحتى ${_date(agreement['effective_to'])}'}، ومدة الاتفاقية: ${detail('duration')}. ولا تجدد إلا بموافقة الطرفين وفق الإجراءات المعتمدة.'),
-          section('ثالثاً: أوقات الدوام', 'يلتزم الطرف الثاني بأوقات الدوام التالية: ${detail('working_hours')}، وبالحضور والانصراف وفق الجداول والتعليمات الرسمية المعتمدة من الإدارة.'),
-          section('رابعاً: الأجر وطريقة الصرف', 'يستحق الطرف الثاني أجراً قدره ${detail('salary_amount')} ${detail('currency')}، ويصرف على أساس ${detail('payment_cycle')}، مع مراعاة الأنظمة والتعليمات النافذة.'),
-          section('خامساً: السرية وأمن المعلومات', 'يتعهد الطرف الثاني بالمحافظة على سرية معلومات المنشأة والعملاء والبيانات التي يطلع عليها بحكم عمله، وعدم إفشائها أو استخدامها لغير أغراض العمل أثناء سريان الاتفاقية وبعد انتهائها.'),
-          section('سادساً: العهد والأدوات', 'تسلّم الطرف الثاني العهد والأدوات التالية أو ما يثبت تسلمه لها: ${detail('custody')}، ويلتزم بالمحافظة عليها وإعادتها عند الطلب أو عند انتهاء العلاقة، مع مراعاة الاستهلاك المعتاد.'),
-          section('سابعاً: الإنهاء والإخطار', 'يجوز لأي من الطرفين إنهاء الاتفاقية وفق الأنظمة والإجراءات المعمول بها، مع إخطار الطرف الآخر قبل مدة ${detail('termination_notice')}، ما لم تقتضِ الأنظمة خلاف ذلك.'),
-          section('ثامناً: اللوائح والأحكام العامة', 'يخضع الطرف الثاني للوائح والسياسات والتعليمات الداخلية المعتمدة لدى الطرف الأول. وتعد بيانات هذه الاتفاقية ومرفقاتها جزءاً مكملاً لها، ويُرجع في كل ما لم يرد فيه نص إلى الأنظمة النافذة.'),
-          pw.SizedBox(height: 14),
-          pw.Table(
-            border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .7),
-            columnWidths: const {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)},
-            children: [
-              pw.TableRow(children: [
-                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الطرف الأول: الإدارة', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontWeight: pw.FontWeight.bold))),
-                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الطرف الثاني: $employeeName', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontWeight: pw.FontWeight.bold))),
-              ]),
-              pw.TableRow(children: [
-                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الاسم والتوقيع: ____________________', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont))),
-                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الاسم والتوقيع: ____________________', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont))),
-              ]),
+      );
+      pw.Widget signatureBlock(String party, String name) => pw.Expanded(
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text(
+              party,
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(
+                font: arabicFont,
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: ReportPdfTheme.officialNavy,
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Text(
+              name,
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(font: arabicFont, fontSize: 9.5),
+            ),
+            pw.SizedBox(height: 18),
+            pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
+            pw.SizedBox(height: 3),
+            pw.Text(
+              'التوقيع والتاريخ',
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(font: arabicFont, fontSize: 8.5),
+            ),
+          ],
+        ),
+      );
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          textDirection: pw.TextDirection.rtl,
+          margin: const pw.EdgeInsets.fromLTRB(30, 24, 30, 30),
+          header: (_) => theme.taskScreenHeader(
+            title: 'اتفاقية عمل',
+            titleFontSize: 13,
+            titleHorizontalPadding: 11,
+            titleVerticalPadding: 7,
+            showGoldRules: false,
+            blueRuleAtBottom: true,
+            arabicFont: arabicFont,
+            metadata: [
+              ['الموظف', employeeName],
+              ['رقم الاتفاقية', ltr(agreementNo)],
+              ['تاريخ الطباعة', ltr(_pdfDate(DateTime.now().toIso8601String()))],
             ],
           ),
-        ],
-      ));
+          footer: (context) => pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
+              pw.SizedBox(height: 4),
+              pw.Row(
+                textDirection: pw.TextDirection.rtl,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'اتفاقية رقم ${ltr(agreementNo)}',
+                    textDirection: pw.TextDirection.rtl,
+                    style: pw.TextStyle(font: arabicFont, fontSize: 8),
+                  ),
+                  pw.Text(
+                    'صفحة ${_arabicDigits(context.pageNumber.toString())} من ${_arabicDigits(context.pagesCount.toString())}',
+                    textDirection: pw.TextDirection.rtl,
+                    style: pw.TextStyle(font: arabicFont, fontSize: 8),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          build: (_) => [
+            paragraph(
+              'أُبرمت هذه الاتفاقية بين إدارة المنشأة بصفتها الطرف الأول، والموظف ${employeeName.isEmpty ? 'الموضح اسمه في بيانات الاتفاقية' : employeeName} بصفته الطرف الثاني، للعمل وفق الشروط الآتية:',
+            ),
+            sectionTitle('أولاً: المسمى الوظيفي والمهام'),
+            paragraph('المسمى الوظيفي: $agreementTitle.'),
+            if (responsibilities.isEmpty)
+              paragraph('ينفذ الطرف الثاني المهام التي تكلفه بها الإدارة ضمن طبيعة عمله.')
+            else
+              for (var index = 0; index < responsibilities.length; index++)
+                responsibilityLine(index, responsibilities[index]),
+            sectionTitle('ثانياً: مدة الاتفاقية'),
+            paragraph(
+              'تسري الاتفاقية اعتباراً من ${ltr(effectiveFrom)}${effectiveTo == null ? '' : ' وحتى ${ltr(effectiveTo)}'}، والمدة المتفق عليها: ${detail('duration', 'غير محددة')}. ولا تجدد إلا بموافقة الطرفين وفق الإجراءات المعتمدة.',
+            ),
+            section('ثالثاً: أوقات الدوام',
+                'يلتزم الطرف الثاني بأوقات الدوام التالية: ${detail('working_hours', 'وفق جدول العمل المعتمد')}، وبالحضور والانصراف وفق الجداول والتعليمات الرسمية المعتمدة من الإدارة.'),
+            section('رابعاً: الأجر وطريقة الصرف',
+                'يستحق الطرف الثاني أجراً قدره ${ltr(detail('salary_amount'))} ${detail('currency')}، ويصرف على أساس ${detail('payment_cycle')}، مع مراعاة الأنظمة والتعليمات النافذة.'),
+            section('خامساً: السرية وأمن المعلومات',
+                'يتعهد الطرف الثاني بالمحافظة على سرية معلومات المنشأة والعملاء والبيانات التي يطلع عليها بحكم عمله، وعدم إفشائها أو استخدامها لغير أغراض العمل أثناء سريان الاتفاقية وبعد انتهائها.'),
+            section('سادساً: العهد والأدوات',
+                'العهد والأدوات المسلّمة للطرف الثاني: ${detail('custody', 'لا توجد عهد مسلّمة')}. ويلتزم بالمحافظة عليها وإعادتها عند الطلب أو عند انتهاء العلاقة، مع مراعاة الاستهلاك المعتاد.'),
+            section('سابعاً: الإنهاء والإخطار',
+                'يجوز لأي من الطرفين إنهاء الاتفاقية وفق الأنظمة والإجراءات المعمول بها، مع إخطار الطرف الآخر قبل مدة ${detail('termination_notice', 'وفق الأنظمة المعمول بها')}، ما لم تقتضِ الأنظمة خلاف ذلك.'),
+            section('ثامناً: اللوائح والأحكام العامة',
+                'يخضع الطرف الثاني للوائح والسياسات والتعليمات الداخلية المعتمدة لدى الطرف الأول. وتعد بيانات هذه الاتفاقية ومرفقاتها جزءاً مكملاً لها، ويُرجع في كل ما لم يرد فيه نص إلى الأنظمة النافذة.'),
+            pw.SizedBox(height: 8),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .7),
+                borderRadius: pw.BorderRadius.circular(4),
+              ),
+              child: pw.Row(
+                textDirection: pw.TextDirection.rtl,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  signatureBlock('الطرف الثاني: الموظف', employeeName),
+                  pw.SizedBox(width: 18),
+                  pw.Container(width: .7, height: 63, color: ReportPdfTheme.officialBorder),
+                  pw.SizedBox(width: 18),
+                  signatureBlock('الطرف الأول: الإدارة', 'ممثل المنشأة'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
       await Printing.layoutPdf(
-        name: 'agreement-${agreement['agreement_no'] ?? agreement['id']}.pdf',
+        name: 'agreement-${agreementNo.isEmpty ? agreement['id'] : agreementNo}.pdf',
         onLayout: (_) async => pdf.save(),
       );
     } catch (_) {
@@ -450,6 +587,23 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       if (mounted) setState(() => _printingAgreement = false);
     }
   }
+
+  String _pdfDate(Object? value) {
+    if (value == null) return 'غير محدد';
+    try {
+      final date = DateTime.parse(value.toString());
+      return '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return value.toString();
+    }
+  }
+
+  String _arabicDigits(String value) => value.replaceAllMapped(
+    RegExp(r'[0-9]'),
+    (match) => '٠١٢٣٤٥٦٧٨٩'[int.parse(match.group(0)!)],
+  );
 
   Future<String> _nextAgreementNumber() async {
     final organizationId = _value(
