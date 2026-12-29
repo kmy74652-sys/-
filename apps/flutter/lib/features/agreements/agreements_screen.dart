@@ -614,6 +614,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                     _no,
                     'الرقم',
                     required: true,
+                    minLength: 1,
                     readOnly: true,
                     textAlign: TextAlign.center,
                   ),
@@ -669,7 +670,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             _field(_custody, 'العهد والأدوات المسلّمة', maxLines: 2),
             _field(_terminationNotice, 'مدة الإخطار بالإنهاء المسبق'),
             FilledButton(
-              onPressed: _saving ? null : _create,
+              onPressed: _saving || _loadingAgreementNumber ? null : _create,
               child: const Text('حفظ كمسودة'),
             ),
           ],
