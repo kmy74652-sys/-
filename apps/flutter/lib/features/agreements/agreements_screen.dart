@@ -31,6 +31,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   final _duties = TextEditingController();
   String? _membershipId;
   bool _showCreate = false;
+  bool _loadingAgreementNumber = false;
 
   bool _has(String permission) =>
       ((_profile?['permissions'] as List?) ?? []).contains(permission);
@@ -305,24 +306,64 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     return null;
   }
 
-  String _newAgreementNumber() {
-    final now = DateTime.now();
-    String two(int value) => value.toString().padLeft(2, '0');
-    return 'AGR-${now.year}${two(now.month)}${two(now.day)}-'
-        '${two(now.hour)}${two(now.minute)}${two(now.second)}'
-        '${now.millisecond.toString().padLeft(3, '0')}'
-        '${now.microsecond.toString().padLeft(3, '0')}';
+  Future<String> _nextAgreementNumber() async {
+    final organizationId = _value(
+      _profile!,
+      'institutionId',
+      'institution_id',
+    );
+    final used = <int>{};
+    const pageSize = 500;
+    var offset = 0;
+    while (true) {
+      final page = await _db
+          .from('employee_agreements')
+          .select('agreement_no')
+          .eq('organization_id', organizationId!)
+          .order('agreement_no')
+          .range(offset, offset + pageSize - 1);
+      for (final row in page) {
+        final value = int.tryParse(row['agreement_no']?.toString() ?? '');
+        if (value != null && value > 0) used.add(value);
+      }
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+    var next = 1;
+    while (used.contains(next)) {
+      next++;
+    }
+    return next.toString();
   }
 
-  void _toggleCreateForm() {
+  Future<void> _toggleCreateForm() async {
+    if (_showCreate) {
+      setState(() => _showCreate = false);
+      return;
+    }
+    if (_loadingAgreementNumber || _profile == null) return;
     setState(() {
-      _showCreate = !_showCreate;
-      if (_showCreate) {
-        _no.text = _newAgreementNumber();
+      _loadingAgreementNumber = true;
+      _error = null;
+    });
+    try {
+      final number = await _nextAgreementNumber();
+      if (!mounted) return;
+      setState(() {
+        _no.text = number;
         _from.text = DateTime.now().toIso8601String().substring(0, 10);
         _to.clear();
+        _showCreate = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'تعذر إنشاء رقم الاتفاقية تلقائيًا. حاول مرة أخرى.',
+        );
       }
-    });
+    } finally {
+      if (mounted) setState(() => _loadingAgreementNumber = false);
+    }
   }
 
   Future<void> _pickDate(
@@ -375,9 +416,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                   if (_notice != null) _message(_notice!, Colors.green),
                   if (_has('employee_agreements.manage'))
                     OutlinedButton(
-                      onPressed: _toggleCreateForm,
+                      onPressed: _loadingAgreementNumber
+                          ? null
+                          : _toggleCreateForm,
                       child: Text(
-                        _showCreate
+                        _loadingAgreementNumber
+                            ? 'جارٍ تجهيز رقم الاتفاقية...'
+                            : _showCreate
                             ? 'إغلاق إنشاء اتفاقية'
                             : '+ إنشاء اتفاقية عمل',
                       ),
@@ -411,10 +456,9 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       style: TextStyle(color: color),
     ),
   );
-  Widget _createForm() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Form(
+  Widget _createForm() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Form(
         key: _formKey,
         child: Column(
           children: [
@@ -448,7 +492,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 2,
-                  child: _field(_no, 'رقم الاتفاقية', required: true),
+                  child: _field(
+                    _no,
+                    'الرقم',
+                    required: true,
+                    readOnly: true,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ],
             ),
@@ -467,7 +517,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 Expanded(
                   child: _dateField(
                     _to,
-                    'تاريخ النهاية (اختياري)',
+                    'تاريخ نهاية السريان',
                     validator: (v) =>
                         _dateFieldValidator(v, after: _from.text),
                     earliest: DateTime.tryParse(_from.text),
@@ -493,7 +543,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             ),
           ],
         ),
-      ),
     ),
   );
   Widget _field(
@@ -502,13 +551,16 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     bool required = false,
     int minLength = 2,
     int maxLines = 1,
+    bool readOnly = false,
+    TextAlign textAlign = TextAlign.right,
     String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: TextFormField(
       controller: c,
       maxLines: maxLines,
-      textAlign: TextAlign.right,
+      readOnly: readOnly,
+      textAlign: textAlign,
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
@@ -532,7 +584,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     child: TextFormField(
       controller: controller,
       readOnly: true,
-      textAlign: TextAlign.right,
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 14),
       onTap: () => _pickDate(
         controller,
         earliest: earliest,
@@ -540,24 +593,14 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!required && controller.text.isNotEmpty)
-              IconButton(
-                tooltip: 'مسح التاريخ',
-                onPressed: () => setState(controller.clear),
-                icon: const Icon(Icons.close),
-              ),
-            IconButton(
-              tooltip: 'اختيار التاريخ',
-              onPressed: () => _pickDate(
-                controller,
-                earliest: earliest,
-              ),
-              icon: const Icon(Icons.calendar_month_outlined),
-            ),
-          ],
+        labelStyle: const TextStyle(fontSize: 12),
+        suffixIcon: IconButton(
+          tooltip: 'اختيار التاريخ',
+          onPressed: () => _pickDate(
+            controller,
+            earliest: earliest,
+          ),
+          icon: const Icon(Icons.calendar_month_outlined),
         ),
       ),
       validator: validator ??
