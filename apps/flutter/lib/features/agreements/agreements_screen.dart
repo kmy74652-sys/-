@@ -1,21 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
 import '../../core/theme.dart';
-
-const _defaultWorkingHours =
-    'يلتزم الطرف الثاني بالحضور والانصراف وفقاً لجداول ومواعيد العمل الرسمية المقررة والمعتمدة من قِبل الإدارة.';
-const _defaultDuration =
-    'يسري العمل بهذه الاتفاقية اعتباراً من تاريخ السريان الموضح أعلاه وينتهي بحلول نهاية السريان المحددة، ما لم يتم الاتفاق خطياً بين الطرفين على التجديد.';
-const _defaultConfidentiality =
-    'يتعهد الموظف بالحفاظ التام على سرية البيانات والمعلومات الخاصة بالعمل والعملاء، ويحظر إفشاؤها لأي طرف ثالث طوال مدة الاتفاقية وبعد انتهائها.';
-const _defaultCustody =
-    'يتحمل الموظف المسؤولية المباشرة عن سلامة جميع العهد والأدوات المستلمة، ويلتزم بإعادتها بحالة سليمة فور انتهاء فترة عمله.';
-const _defaultTerminationNotice =
-    'يحق لأي من الطرفين إنهاء هذه الاتفاقية قبل انقضاء أجلها، شريطة إخطار الطرف الآخر خطياً بمدة كافية لا تقل عن (7 إلى 15 يوماً) أو بحسب ما يتم الاتفاق عليه.';
-const _defaultInternalRegulations =
-    'يخضع الطرف الثاني لكافة اللوائح والسياسات التنظيمية والتعليمات الداخلية المطبقة في منشأة الطرف الأول.';
+import '../../shared/report_pdf_theme.dart';
 
 class AgreementsScreen extends StatefulWidget {
   const AgreementsScreen({super.key});
@@ -41,22 +32,17 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   );
   final _to = TextEditingController();
   final _duties = TextEditingController();
-  final _duration = TextEditingController(text: _defaultDuration);
+  final _duration = TextEditingController();
   final _salaryAmount = TextEditingController();
   final _currency = TextEditingController();
   final _paymentCycle = TextEditingController();
-  final _workingHours = TextEditingController(text: _defaultWorkingHours);
-  final _confidentiality = TextEditingController(text: _defaultConfidentiality);
-  final _custody = TextEditingController(text: _defaultCustody);
-  final _terminationNotice = TextEditingController(
-    text: _defaultTerminationNotice,
-  );
-  final _internalRegulations = TextEditingController(
-    text: _defaultInternalRegulations,
-  );
+  final _workingHours = TextEditingController();
+  final _custody = TextEditingController();
+  final _terminationNotice = TextEditingController();
   String? _membershipId;
   bool _showCreate = false;
   bool _loadingAgreementNumber = false;
+  bool _printingAgreement = false;
 
   bool _has(String permission) =>
       ((_profile?['permissions'] as List?) ?? []).contains(permission);
@@ -242,10 +228,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 'currency': _currency.text.trim(),
                 'payment_cycle': _paymentCycle.text.trim(),
                 'working_hours': _workingHours.text.trim(),
-                'confidentiality': _confidentiality.text.trim(),
                 'custody': _custody.text.trim(),
                 'termination_notice': _terminationNotice.text.trim(),
-                'internal_regulations': _internalRegulations.text.trim(),
               },
             },
             'p_effective_from': _from.text.trim(),
@@ -254,15 +238,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         );
         _no.clear();
         _duties.clear();
-        _duration.text = _defaultDuration;
+        _duration.clear();
         _salaryAmount.clear();
         _currency.clear();
         _paymentCycle.clear();
-        _workingHours.text = _defaultWorkingHours;
-        _confidentiality.text = _defaultConfidentiality;
-        _custody.text = _defaultCustody;
-        _terminationNotice.text = _defaultTerminationNotice;
-        _internalRegulations.text = _defaultInternalRegulations;
+        _workingHours.clear();
+        _custody.clear();
+        _terminationNotice.clear();
         if (mounted) setState(() => _showCreate = false);
       },
     );
@@ -343,6 +325,125 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       return 'لا يمكن أن يسبق تاريخ النهاية تاريخ البداية';
     }
     return null;
+  }
+
+  Future<void> _printAgreement(Map<String, dynamic> agreement) async {
+    if (_printingAgreement) return;
+    setState(() => _printingAgreement = true);
+    try {
+      final version = agreement['version'] is Map
+          ? Map<String, dynamic>.from(agreement['version'])
+          : <String, dynamic>{};
+      final rawTerms = version['terms'];
+      final terms = rawTerms is Map
+          ? Map<String, dynamic>.from(rawTerms)
+          : <String, dynamic>{};
+      final rawDetails = terms['agreement_details'];
+      final details = rawDetails is Map
+          ? Map<String, dynamic>.from(rawDetails)
+          : <String, dynamic>{};
+      String detail(String key, [String fallback = 'غير محدد']) {
+        final value = details[key]?.toString().trim() ?? '';
+        return value.isEmpty ? fallback : value;
+      }
+
+      var employeeName = _profile == null
+          ? ''
+          : _value(_profile!, 'displayName', 'display_name') ?? '';
+      final memberId = agreement['membership_id']?.toString();
+      for (final member in _members) {
+        if (member['id']?.toString() == memberId) {
+          employeeName = member['display_name']?.toString() ?? employeeName;
+          break;
+        }
+      }
+      final rawResponsibilities = terms['responsibilities'] ??
+          version['responsibilities'];
+      final responsibilities = rawResponsibilities is List
+          ? rawResponsibilities.map((item) => item.toString().trim()).where((item) => item.isNotEmpty).toList()
+          : <String>[];
+      final arabicFont = await ReportPdfTheme.naskhFont();
+      final theme = await ReportPdfTheme.load();
+      final pdf = pw.Document();
+
+      pw.Widget paragraph(String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 7),
+        child: pw.Text(
+          text,
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.justify,
+          style: pw.TextStyle(font: arabicFont, fontSize: 11, lineSpacing: 3),
+        ),
+      );
+      pw.Widget section(String title, String body) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 6, bottom: 4),
+            child: pw.Text(
+              title,
+              textDirection: pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right,
+              style: pw.TextStyle(font: arabicFont, fontSize: 12, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
+            ),
+          ),
+          paragraph(body),
+        ],
+      );
+
+      pdf.addPage(pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: arabicFont),
+        margin: const pw.EdgeInsets.fromLTRB(34, 30, 34, 35),
+        header: (_) => theme.employeeReportsHeader(
+          title: 'اتفاقية عمل',
+          arabicFont: arabicFont,
+          metadata: [
+            ['رقم الاتفاقية', agreement['agreement_no']?.toString() ?? ''],
+            ['الموظف', employeeName],
+            ['تاريخ الطباعة', _date(DateTime.now().toIso8601String())],
+          ],
+        ),
+        footer: theme.footer,
+        build: (_) => [
+          pw.Center(child: pw.Text('اتفاقية عمل', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontSize: 17, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy))),
+          pw.SizedBox(height: 12),
+          paragraph('أُبرمت هذه الاتفاقية بين إدارة المنشأة بصفتها الطرف الأول، والموظف ${employeeName.isEmpty ? 'الموضح اسمه في بيانات الاتفاقية' : employeeName} بصفته الطرف الثاني، للعمل وفق الشروط الآتية:'),
+          section('أولاً: المسمى والمهام', 'عنوان الاتفاقية/الوظيفة: ${version['title'] ?? agreement['title'] ?? 'اتفاقية عمل'}. ويلتزم الطرف الثاني بأداء المهام التالية: ${responsibilities.isEmpty ? 'المهام التي تكلفه بها الإدارة ضمن طبيعة عمله.' : responsibilities.asMap().entries.map((entry) => '${entry.key + 1}. ${entry.value}').join('، ')}'),
+          section('ثانياً: مدة الاتفاقية', 'تسري هذه الاتفاقية اعتباراً من ${_date(agreement['effective_from'])}${agreement['effective_to'] == null ? '' : ' وحتى ${_date(agreement['effective_to'])}'}، ومدة الاتفاقية: ${detail('duration')}. ولا تجدد إلا بموافقة الطرفين وفق الإجراءات المعتمدة.'),
+          section('ثالثاً: أوقات الدوام', 'يلتزم الطرف الثاني بأوقات الدوام التالية: ${detail('working_hours')}، وبالحضور والانصراف وفق الجداول والتعليمات الرسمية المعتمدة من الإدارة.'),
+          section('رابعاً: الأجر وطريقة الصرف', 'يستحق الطرف الثاني أجراً قدره ${detail('salary_amount')} ${detail('currency')}، ويصرف على أساس ${detail('payment_cycle')}، مع مراعاة الأنظمة والتعليمات النافذة.'),
+          section('خامساً: السرية وأمن المعلومات', 'يتعهد الطرف الثاني بالمحافظة على سرية معلومات المنشأة والعملاء والبيانات التي يطلع عليها بحكم عمله، وعدم إفشائها أو استخدامها لغير أغراض العمل أثناء سريان الاتفاقية وبعد انتهائها.'),
+          section('سادساً: العهد والأدوات', 'تسلّم الطرف الثاني العهد والأدوات التالية أو ما يثبت تسلمه لها: ${detail('custody')}، ويلتزم بالمحافظة عليها وإعادتها عند الطلب أو عند انتهاء العلاقة، مع مراعاة الاستهلاك المعتاد.'),
+          section('سابعاً: الإنهاء والإخطار', 'يجوز لأي من الطرفين إنهاء الاتفاقية وفق الأنظمة والإجراءات المعمول بها، مع إخطار الطرف الآخر قبل مدة ${detail('termination_notice')}، ما لم تقتضِ الأنظمة خلاف ذلك.'),
+          section('ثامناً: اللوائح والأحكام العامة', 'يخضع الطرف الثاني للوائح والسياسات والتعليمات الداخلية المعتمدة لدى الطرف الأول. وتعد بيانات هذه الاتفاقية ومرفقاتها جزءاً مكملاً لها، ويُرجع في كل ما لم يرد فيه نص إلى الأنظمة النافذة.'),
+          pw.SizedBox(height: 14),
+          pw.Table(
+            border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .7),
+            columnWidths: const {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)},
+            children: [
+              pw.TableRow(children: [
+                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الطرف الأول: الإدارة', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontWeight: pw.FontWeight.bold))),
+                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الطرف الثاني: $employeeName', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont, fontWeight: pw.FontWeight.bold))),
+              ]),
+              pw.TableRow(children: [
+                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الاسم والتوقيع: ____________________', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont))),
+                pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text('الاسم والتوقيع: ____________________', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: arabicFont))),
+              ]),
+            ],
+          ),
+        ],
+      ));
+      await Printing.layoutPdf(
+        name: 'agreement-${agreement['agreement_no'] ?? agreement['id']}.pdf',
+        onLayout: (_) async => pdf.save(),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذرت طباعة الاتفاقية.');
+    } finally {
+      if (mounted) setState(() => _printingAgreement = false);
+    }
   }
 
   Future<String> _nextAgreementNumber() async {
@@ -586,11 +687,9 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ],
             ),
             _field(_paymentCycle, 'دورية الصرف (شهر / أسبوع / مهمة)'),
-            _field(_workingHours, 'أوقات الدوام', maxLines: 3),
-            _field(_custody, 'العهد والأدوات', maxLines: 3),
-            _field(_confidentiality, 'السرية وأمن المعلومات', maxLines: 3),
-            _field(_terminationNotice, 'الإنهاء المسبق ومدة الإخطار', maxLines: 3),
-            _field(_internalRegulations, 'اللوائح الداخلية', maxLines: 3),
+            _field(_workingHours, 'أوقات الدوام', maxLines: 2),
+            _field(_custody, 'العهد والأدوات المسلّمة', maxLines: 2),
+            _field(_terminationNotice, 'مدة الإخطار بالإنهاء المسبق'),
             FilledButton(
               onPressed: _saving ? null : _create,
               child: const Text('حفظ كمسودة'),
@@ -695,10 +794,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       'currency': 'العملة',
       'payment_cycle': 'دورية الصرف',
       'working_hours': 'أوقات الدوام',
-      'confidentiality': 'السرية وأمن المعلومات',
       'custody': 'العهد والأدوات',
       'termination_notice': 'مدة الإخطار بالإنهاء المسبق',
-      'internal_regulations': 'اللوائح الداخلية',
     };
     final visibleAgreementDetails = agreementDetailLabels.entries
         .where(
@@ -731,6 +828,12 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               'سارية من ${_date(a['effective_from'])}${a['effective_to'] == null ? '' : ' إلى ${_date(a['effective_to'])}'}',
               textAlign: TextAlign.right,
             ),
+            if (version != null)
+              OutlinedButton.icon(
+                onPressed: _printingAgreement ? null : () => _printAgreement(a),
+                icon: const Icon(Icons.print_outlined),
+                label: Text(_printingAgreement ? 'جارٍ تجهيز الاتفاقية' : 'طباعة الاتفاقية'),
+              ),
             if (version != null) ...[
               if (duties.isNotEmpty)
                 const Text(
@@ -910,10 +1013,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     _currency.dispose();
     _paymentCycle.dispose();
     _workingHours.dispose();
-    _confidentiality.dispose();
     _custody.dispose();
     _terminationNotice.dispose();
-    _internalRegulations.dispose();
     super.dispose();
   }
 }
