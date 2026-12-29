@@ -478,7 +478,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     while (used.contains(next)) {
       next++;
     }
-    return next.toString();
+    return next.toString().padLeft(2, '0');
   }
 
   Future<void> _prepareAgreementNumber() async {
@@ -614,7 +614,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                     _no,
                     'الرقم',
                     required: true,
-                    minLength: 1,
+                    minLength: 2,
                     readOnly: true,
                     textAlign: TextAlign.center,
                   ),
