@@ -1147,7 +1147,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       );
       pw.Widget factCell(String label, String value) {
         final text = value.trim().isEmpty ? '—' : value.trim();
-        final numeric = RegExp(r'^[0-9+()./\s:–-]+$').hasMatch(text);
         return pw.Container(
           margin: const pw.EdgeInsets.all(1),
           padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
@@ -1155,23 +1154,26 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
             borderRadius: pw.BorderRadius.circular(2),
           ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              pw.Text(
-                label,
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
-              ),
-              pw.SizedBox(height: 1),
-              pw.Text(
-                text,
-                textDirection: numeric ? pw.TextDirection.ltr : pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 7.5, lineSpacing: 1.0),
-              ),
-            ],
+          child: pw.RichText(
+            textDirection: pw.TextDirection.rtl,
+            textAlign: pw.TextAlign.right,
+            text: pw.TextSpan(
+              children: [
+                pw.TextSpan(
+                  text: '$label: ',
+                  style: pw.TextStyle(
+                    font: arabicFont,
+                    fontSize: 7,
+                    fontWeight: pw.FontWeight.bold,
+                    color: ReportPdfTheme.officialNavy,
+                  ),
+                ),
+                pw.TextSpan(
+                  text: text,
+                  style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                ),
+              ],
+            ),
           ),
         );
       }
