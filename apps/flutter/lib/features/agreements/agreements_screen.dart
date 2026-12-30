@@ -1062,7 +1062,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 .where((item) => item.isNotEmpty)
                 .toList()
           : <String>[];
-      final arabicFont = await ReportPdfTheme.naskhFont();
+      final arabicFont = await ReportPdfTheme.regularFont();
+      final arabicBoldFont = await ReportPdfTheme.boldFont();
       final theme = await ReportPdfTheme.load();
       final pdf = pw.Document(theme: await ReportPdfTheme.pdfTheme());
       final agreementNo = agreement['agreement_no']?.toString() ?? '';
@@ -1120,17 +1121,17 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       );
       pw.Widget sectionTitle(String title) => pw.Container(
         alignment: pw.Alignment.centerRight,
-        margin: const pw.EdgeInsets.only(top: 4, bottom: 1),
-        padding: const pw.EdgeInsets.symmetric(vertical: 1),
+        margin: const pw.EdgeInsets.only(top: 4, bottom: 2),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: pw.BoxDecoration(color: ReportPdfTheme.officialNavy),
         child: pw.Text(
           title,
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
-            font: arabicFont,
+            font: arabicBoldFont,
             fontSize: 8.5,
-            fontWeight: pw.FontWeight.bold,
-            color: ReportPdfTheme.officialNavy,
+            color: PdfColors.white,
           ),
         ),
       );
@@ -1150,9 +1151,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 pw.TextSpan(
                   text: '$label: ',
                   style: pw.TextStyle(
-                    font: arabicFont,
+                    font: arabicBoldFont,
                     fontSize: 7,
-                    fontWeight: pw.FontWeight.bold,
                     color: ReportPdfTheme.officialNavy,
                   ),
                 ),
@@ -1169,16 +1169,29 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           sectionTitle(title),
-          for (var i = 0; i < fields.length; i += 4)
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                for (var j = 0; j < 4; j++)
-                  if (i + j < fields.length)
-                    pw.Expanded(child: factCell(fields[i + j].$1, fields[i + j].$2))
+          for (var i = 0; i < fields.length; i += 2)
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                color: (i ~/ 2).isEven
+                    ? PdfColor.fromHex('#F1F4F6')
+                    : PdfColors.white,
+                border: pw.Border(
+                  bottom: pw.BorderSide(
+                    color: ReportPdfTheme.officialBorder,
+                    width: .25,
+                  ),
+                ),
+              ),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(child: factCell(fields[i].$1, fields[i].$2)),
+                  if (i + 1 < fields.length)
+                    pw.Expanded(child: factCell(fields[i + 1].$1, fields[i + 1].$2))
                   else
                     pw.Expanded(child: pw.SizedBox()),
-              ],
+                ],
+              ),
             ),
           pw.SizedBox(height: 1),
         ],
@@ -1199,9 +1212,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 '${index + 1}.',
                 textDirection: pw.TextDirection.ltr,
                 style: pw.TextStyle(
-                  font: arabicFont,
+                  font: arabicBoldFont,
                   fontSize: 8,
-                  fontWeight: pw.FontWeight.bold,
                   color: ReportPdfTheme.officialNavy,
                 ),
               ),
@@ -1212,7 +1224,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 cleanText,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 8, fontWeight: pw.FontWeight.bold, lineSpacing: 1.05),
+                style: pw.TextStyle(font: arabicBoldFont, fontSize: 8, lineSpacing: 1.05),
               ),
             ),
           ],
@@ -1238,9 +1250,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                     pw.TextSpan(
                       text: 'الصلاحيات في النظام المحاسبي: ',
                       style: pw.TextStyle(
-                        font: arabicFont,
+                        font: arabicBoldFont,
                         fontSize: 7,
-                        fontWeight: pw.FontWeight.bold,
                         color: ReportPdfTheme.officialNavy,
                       ),
                     ),
@@ -1285,19 +1296,41 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             if (rows.isEmpty)
               paragraph('لا توجد بيانات مدخلة لهذا الملحق.')
             else
-              for (final row in rows)
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    for (var index = 0; index < keys.length; index++)
-                      pw.Expanded(
-                        child: factCell(
-                          headers[index],
-                          fieldValue(row, keys[index]),
+              for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
+                for (var index = 0; index < keys.length; index += 2)
+                  pw.Container(
+                    decoration: pw.BoxDecoration(
+                      color: (rowIndex + index ~/ 2).isEven
+                          ? PdfColor.fromHex('#F1F4F6')
+                          : PdfColors.white,
+                      border: pw.Border(
+                        bottom: pw.BorderSide(
+                          color: ReportPdfTheme.officialBorder,
+                          width: .25,
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Expanded(
+                          child: factCell(
+                            headers[index],
+                            fieldValue(rows[rowIndex], keys[index]),
+                          ),
+                        ),
+                        if (index + 1 < keys.length)
+                          pw.Expanded(
+                            child: factCell(
+                              headers[index + 1],
+                              fieldValue(rows[rowIndex], keys[index + 1]),
+                            ),
+                          )
+                        else
+                          pw.Expanded(child: pw.SizedBox()),
+                      ],
+                    ),
+                  ),
           ],
         );
       }
@@ -1315,9 +1348,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
               style: pw.TextStyle(
-                font: arabicFont,
+                font: arabicBoldFont,
                 fontSize: 8,
-                fontWeight: pw.FontWeight.bold,
                 color: ReportPdfTheme.officialNavy,
               ),
             ),
