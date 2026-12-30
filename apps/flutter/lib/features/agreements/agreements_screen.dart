@@ -1110,18 +1110,18 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       String ltr(String value) => value;
 
       pw.Widget paragraph(String text) => pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 3),
+        padding: const pw.EdgeInsets.only(bottom: 1),
         child: pw.Text(
           text,
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(font: arabicFont, fontSize: 9.5, lineSpacing: 1.5),
+          style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.1),
         ),
       );
       pw.Widget sectionTitle(String title) => pw.Container(
         alignment: pw.Alignment.centerRight,
-        margin: const pw.EdgeInsets.only(top: 4, bottom: 3),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        margin: const pw.EdgeInsets.only(top: 2, bottom: 1),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: pw.BoxDecoration(
           color: ReportPdfTheme.officialLightBlue,
           borderRadius: pw.BorderRadius.circular(3),
@@ -1135,7 +1135,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             font: arabicFont,
-            fontSize: 10,
+            fontSize: 8.5,
             fontWeight: pw.FontWeight.bold,
             color: ReportPdfTheme.officialNavy,
           ),
@@ -1150,8 +1150,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         final numeric = RegExp(r'^[0-9+()./\s:–-]+$').hasMatch(text);
         return pw.Expanded(
           child: pw.Container(
-          margin: const pw.EdgeInsets.all(2),
-          padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          margin: const pw.EdgeInsets.all(1),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
             borderRadius: pw.BorderRadius.circular(2),
@@ -1163,14 +1163,14 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 label,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
+                style: pw.TextStyle(font: arabicFont, fontSize: 7, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
               ),
-              pw.SizedBox(height: 2),
+              pw.SizedBox(height: 1),
               pw.Text(
                 text,
                 textDirection: numeric ? pw.TextDirection.ltr : pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 10, lineSpacing: 1.3),
+                style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.05),
               ),
             ],
           ),
@@ -1190,11 +1190,11 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 else pw.Expanded(child: pw.SizedBox()),
               ],
             ),
-          pw.SizedBox(height: 2),
+          pw.SizedBox(height: 1),
         ],
       );
       pw.Widget responsibilityLine(int index, String text) => pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 2),
+        padding: const pw.EdgeInsets.only(bottom: 1),
         child: pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
@@ -1206,7 +1206,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 textDirection: pw.TextDirection.ltr,
                 style: pw.TextStyle(
                   font: arabicFont,
-                  fontSize: 9.5,
+                  fontSize: 8,
                   fontWeight: pw.FontWeight.bold,
                   color: ReportPdfTheme.officialNavy,
                 ),
@@ -1218,7 +1218,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 text,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 9.5, lineSpacing: 1.3),
+                style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.05),
               ),
             ),
           ],
@@ -1231,14 +1231,14 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         List<String> keys,
       ) {
         pw.Widget cell(String text, {bool header = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1.5),
           child: pw.Text(
             text,
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.center,
             style: pw.TextStyle(
               font: arabicFont,
-              fontSize: header ? 9 : 8.5,
+              fontSize: header ? 8 : 7.5,
               fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
               color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
             ),
@@ -1289,33 +1289,33 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               textAlign: pw.TextAlign.right,
               style: pw.TextStyle(
                 font: arabicFont,
-                fontSize: 9.5,
+                fontSize: 8,
                 fontWeight: pw.FontWeight.bold,
                 color: ReportPdfTheme.officialNavy,
               ),
             ),
-            pw.SizedBox(height: 3),
+            pw.SizedBox(height: 1),
             pw.Text(
               name,
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(font: arabicFont, fontSize: 9.5),
+              style: pw.TextStyle(font: arabicFont, fontSize: 8),
             ),
             if (imageBytes != null)
               pw.Container(
-                height: 42,
+                height: 28,
                 alignment: pw.Alignment.center,
                 child: pw.Image(pw.MemoryImage(imageBytes), fit: pw.BoxFit.contain),
               )
             else
-              pw.SizedBox(height: 42),
+              pw.SizedBox(height: 28),
             pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
-            pw.SizedBox(height: 3),
+            pw.SizedBox(height: 1),
             pw.Text(
               'التاريخ: ${signatureDate.isEmpty ? 'غير محدد' : _pdfDate(signatureDate)}',
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(font: arabicFont, fontSize: 8.5),
+              style: pw.TextStyle(font: arabicFont, fontSize: 7.5),
             ),
           ],
         ),
@@ -1325,7 +1325,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           textDirection: pw.TextDirection.rtl,
-          margin: const pw.EdgeInsets.fromLTRB(30, 24, 30, 30),
+          margin: const pw.EdgeInsets.fromLTRB(24, 16, 24, 18),
           header: (_) => theme.taskScreenHeader(
             title: 'اتفاقية عمل',
             titleFontSize: 13,
@@ -1460,7 +1460,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             ]),
             pw.SizedBox(height: 6),
             pw.Container(
-              padding: const pw.EdgeInsets.all(8),
+              padding: const pw.EdgeInsets.all(4),
               decoration: pw.BoxDecoration(
                 border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .7),
                 borderRadius: pw.BorderRadius.circular(4),
@@ -1470,7 +1470,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 children: [
                   signatureBlock('الطرف الثاني: الموظف', employeeName, employeeSignatureBytes, employeeSignature['date']?.toString() ?? ''),
                   pw.SizedBox(width: 14),
-                  pw.Container(width: .7, height: 100, color: ReportPdfTheme.officialBorder),
+                  pw.Container(width: .7, height: 72, color: ReportPdfTheme.officialBorder),
                   pw.SizedBox(width: 14),
                   signatureBlock('الطرف الأول: المنشأة', value(employer, 'representative_name'), employerSignatureBytes, employerSignature['date']?.toString() ?? ''),
                 ],
