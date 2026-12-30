@@ -1120,15 +1120,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       );
       pw.Widget sectionTitle(String title) => pw.Container(
         alignment: pw.Alignment.centerRight,
-        margin: const pw.EdgeInsets.only(top: 2, bottom: 1),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: pw.BoxDecoration(
-          color: ReportPdfTheme.officialLightBlue,
-          borderRadius: pw.BorderRadius.circular(3),
-          border: pw.Border(
-            right: pw.BorderSide(color: ReportPdfTheme.officialNavy, width: 2),
-          ),
-        ),
+        margin: const pw.EdgeInsets.only(top: 4, bottom: 1),
+        padding: const pw.EdgeInsets.symmetric(vertical: 1),
         child: pw.Text(
           title,
           textDirection: pw.TextDirection.rtl,
@@ -1147,13 +1140,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       );
       pw.Widget factCell(String label, String value) {
         final text = value.trim().isEmpty ? '—' : value.trim();
-        return pw.Container(
-          margin: const pw.EdgeInsets.all(1),
+        return pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
-            borderRadius: pw.BorderRadius.circular(2),
-          ),
           child: pw.RichText(
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.right,
@@ -1195,7 +1183,11 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           pw.SizedBox(height: 1),
         ],
       );
-      pw.Widget responsibilityLine(int index, String text) => pw.Padding(
+      pw.Widget responsibilityLine(int index, String text) {
+        final cleanText = text
+            .replaceFirst(RegExp(r'^\s*[0-9٠-٩]+[.)\-ـ:：]\s*'), '')
+            .trim();
+        return pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 1),
         child: pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1217,35 +1209,75 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             pw.SizedBox(width: 4),
             pw.Expanded(
               child: pw.Text(
-                text,
+                cleanText,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.05),
+                style: pw.TextStyle(font: arabicFont, fontSize: 8, fontWeight: pw.FontWeight.bold, lineSpacing: 1.05),
               ),
             ),
           ],
         ),
       );
+      }
+      pw.Widget permissionDetails(String raw) {
+        final entries = raw
+            .split(RegExp(r'[,،;؛]+'))
+            .map((entry) => entry.trim())
+            .where((entry) => entry.isNotEmpty)
+            .toList();
+        return pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.RichText(
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                text: pw.TextSpan(
+                  children: [
+                    pw.TextSpan(
+                      text: 'الصلاحيات في النظام المحاسبي: ',
+                      style: pw.TextStyle(
+                        font: arabicFont,
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        color: ReportPdfTheme.officialNavy,
+                      ),
+                    ),
+                    if (entries.isNotEmpty)
+                      pw.TextSpan(
+                        text: entries.first,
+                        style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                      ),
+                  ],
+                ),
+              ),
+              for (final entry in entries.skip(1))
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(right: 8, top: 1),
+                  child: pw.Text(
+                    '– $entry',
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
       pw.Widget dataTable(
         String title,
         List<String> headers,
         List<Map<String, dynamic>> rows,
         List<String> keys,
       ) {
-        pw.Widget cell(String text, {bool header = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1.5),
-          child: pw.Text(
-            text,
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(
-              font: arabicFont,
-              fontSize: header ? 8 : 7.5,
-              fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
-              color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
-            ),
-          ),
-        );
+        String fieldValue(Map<String, dynamic> row, String key) {
+          final raw = row[key]?.toString().trim() ?? '';
+          if (raw.isEmpty) return '—';
+          return key == 'date' || key.endsWith('_date') ? _pdfDate(raw) : raw;
+        }
+
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
@@ -1253,26 +1285,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             if (rows.isEmpty)
               paragraph('لا توجد بيانات مدخلة لهذا الملحق.')
             else
-              pw.Table(
-                border: pw.TableBorder.all(color: ReportPdfTheme.officialBorder, width: .45),
-                children: [
-                  pw.TableRow(
-                    decoration: pw.BoxDecoration(color: ReportPdfTheme.officialLightBlue),
-                    children: headers.map((text) => cell(text, header: true)).toList(),
-                  ),
-                  ...rows.map((row) => pw.TableRow(
-                    children: keys.map((key) {
-                      final raw = row[key]?.toString().trim() ?? '';
-                      final text = raw.isEmpty
-                          ? '—'
-                          : (key == 'date' || key.endsWith('_date'))
-                              ? _pdfDate(raw)
-                              : raw;
-                      return cell(text);
-                    }).toList(),
-                  )),
-                ],
-              ),
+              for (final row in rows)
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    for (var index = 0; index < keys.length; index++)
+                      pw.Expanded(
+                        child: factCell(
+                          headers[index],
+                          fieldValue(row, keys[index]),
+                        ),
+                      ),
+                  ],
+                ),
           ],
         );
       }
@@ -1397,8 +1422,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('القسم أو الإدارة', value(job, 'department', '—')),
               ('المسؤول المباشر', value(job, 'direct_supervisor', '—')),
               ('مكان العمل', value(job, 'workplace')),
-              ('الصلاحيات في النظام المحاسبي', value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
             ]),
+            permissionDetails(value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
             if (responsibilities.isEmpty)
               paragraph('المهام: وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
             else
