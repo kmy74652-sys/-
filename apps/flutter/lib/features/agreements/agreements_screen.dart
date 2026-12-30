@@ -1382,7 +1382,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
 
       pdf.addPage(
         pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: PdfPageFormat.letter,
           textDirection: pw.TextDirection.rtl,
           margin: const pw.EdgeInsets.fromLTRB(24, 16, 24, 18),
           header: (_) => theme.taskScreenHeader(
