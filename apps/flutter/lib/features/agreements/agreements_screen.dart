@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -1062,10 +1063,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 .where((item) => item.isNotEmpty)
                 .toList()
           : <String>[];
-      final arabicFont = await ReportPdfTheme.regularFont();
-      final arabicBoldFont = await ReportPdfTheme.boldFont();
+      final arabicFont = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
+      );
+      final arabicBoldFont = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Amiri-Bold.ttf'),
+      );
       final theme = await ReportPdfTheme.load();
-      final pdf = pw.Document(theme: await ReportPdfTheme.pdfTheme());
+      final pdf = pw.Document(
+        theme: await ReportPdfTheme.pdfTheme(
+          base: arabicFont,
+          bold: arabicBoldFont,
+        ),
+      );
       final agreementNo = agreement['agreement_no']?.toString() ?? '';
       final agreementTitle = value(job, 'title', version['title']?.toString() ?? agreement['title']?.toString() ?? 'اتفاقية عمل');
       final effectiveFrom = _pdfDate(term['start_date'] ?? agreement['effective_from']);

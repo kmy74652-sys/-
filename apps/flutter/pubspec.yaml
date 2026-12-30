@@ -42,6 +42,9 @@ flutter:
     - assets/fonts/NotoSansArabic-Bold.ttf
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/Amiri-Regular.ttf
+    - assets/fonts/Amiri-Bold.ttf
+    - assets/fonts/Amiri-OFL.txt
   fonts:
     - family: NotoSansArabic
       fonts:
