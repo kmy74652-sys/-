@@ -356,34 +356,66 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     validator: (_) => _restDays.isEmpty ? 'حدد يوم راحة أسبوعيًا على الأقل' : null,
     builder: (state) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text('أيام الراحة الأسبوعية *', textAlign: TextAlign.right),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 4,
-            runSpacing: -6,
-            children: const [
-              ('السبت', 'السبت'),
-              ('الأحد', 'الأحد'),
-              ('الاثنين', 'الاثنين'),
-              ('الثلاثاء', 'الثلاثاء'),
-              ('الأربعاء', 'الأربعاء'),
-              ('الخميس', 'الخميس'),
-              ('الجمعة', 'الجمعة'),
-            ].map((day) => FilterChip(
-              label: Text(day.$2, style: const TextStyle(fontSize: 11)),
-              selected: _restDays.contains(day.$1),
-              onSelected: (selected) => setState(() {
-                selected ? _restDays.add(day.$1) : _restDays.remove(day.$1);
-                state.didChange(_restDays);
-              }),
-            )).toList(),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: state.hasError
+                ? Theme.of(context).colorScheme.error
+                : Theme.of(context).colorScheme.outline,
           ),
-          if (state.hasError)
-            Text(state.errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 11)),
-        ],
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 3),
+              child: Text(
+                'أيام الأسبوع *',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontSize: 11),
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 3,
+              runSpacing: -8,
+              children: const [
+                ('السبت', 'السبت'),
+                ('الأحد', 'الأحد'),
+                ('الاثنين', 'الاثنين'),
+                ('الثلاثاء', 'الثلاثاء'),
+                ('الأربعاء', 'الأربعاء'),
+                ('الخميس', 'الخميس'),
+                ('الجمعة', 'الجمعة'),
+              ].map((day) => FilterChip(
+                label: Text(day.$2, style: const TextStyle(fontSize: 10)),
+                selected: _restDays.contains(day.$1),
+                visualDensity: const VisualDensity(horizontal: -3, vertical: -3),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                onSelected: (selected) => setState(() {
+                  selected ? _restDays.add(day.$1) : _restDays.remove(day.$1);
+                  state.didChange(_restDays);
+                }),
+              )).toList(),
+            ),
+            if (state.hasError)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  state.errorText!,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     ),
   );
