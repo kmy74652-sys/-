@@ -1148,10 +1148,9 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       pw.Widget factCell(String label, String value) {
         final text = value.trim().isEmpty ? '—' : value.trim();
         final numeric = RegExp(r'^[0-9+()./\s:–-]+$').hasMatch(text);
-        return pw.Expanded(
-          child: pw.Container(
+        return pw.Container(
           margin: const pw.EdgeInsets.all(1),
-          padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
             borderRadius: pw.BorderRadius.circular(2),
@@ -1163,17 +1162,16 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 label,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 7, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
+                style: pw.TextStyle(font: arabicFont, fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
               ),
               pw.SizedBox(height: 1),
               pw.Text(
                 text,
                 textDirection: numeric ? pw.TextDirection.ltr : pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.05),
+                style: pw.TextStyle(font: arabicFont, fontSize: 7.5, lineSpacing: 1.0),
               ),
             ],
-          ),
           ),
         );
       }
@@ -1181,13 +1179,15 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           sectionTitle(title),
-          for (var i = 0; i < fields.length; i += 2)
+          for (var i = 0; i < fields.length; i += 4)
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                factCell(fields[i].$1, fields[i].$2),
-                if (i + 1 < fields.length) factCell(fields[i + 1].$1, fields[i + 1].$2)
-                else pw.Expanded(child: pw.SizedBox()),
+                for (var j = 0; j < 4; j++)
+                  if (i + j < fields.length)
+                    pw.Expanded(child: factCell(fields[i + j].$1, fields[i + j].$2))
+                  else
+                    pw.Expanded(child: pw.SizedBox()),
               ],
             ),
           pw.SizedBox(height: 1),
@@ -1367,10 +1367,10 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             paragraph('حالة الاتفاقية: $agreementState. حُررت في مدينة ${value(document, 'city')} بتاريخ ${_pdfDate(document['document_date'])}. وتم الاتفاق بين الطرفين الآتيين على الشروط الواردة أدناه.'),
             factsSection('1. بيانات صاحب العمل', [
               ('اسم المنشأة', value(employer, 'name')),
-              ('رقم السجل التجاري', value(employer, 'commercial_registration', '—')),
-              ('العنوان', value(employer, 'address')),
               ('اسم الممثل', value(employer, 'representative_name')),
               ('صفة الممثل', value(employer, 'representative_title')),
+              ('العنوان', value(employer, 'address')),
+              ('رقم السجل التجاري', value(employer, 'commercial_registration', '—')),
               ('الهاتف', value(employer, 'phone', '—')),
               ('البريد الإلكتروني', value(employer, 'email', '—')),
             ]),
