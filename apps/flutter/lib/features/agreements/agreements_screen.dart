@@ -1086,6 +1086,9 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         employeeName = _value(_profile!, 'displayName', 'display_name') ?? '';
       }
       final currency = _currencyName(value(compensation, 'currency', detail('currency')));
+      final paymentCycle = _paymentCycleName(
+        value(compensation, 'payment_cycle', detail('payment_cycle', 'غير محددة')),
+      );
       final dutiesFromAppendix = appendices['job_data'] is Map
           ? Map<String, dynamic>.from(appendices['job_data'])
           : job;
@@ -1102,7 +1105,9 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       final agreementState = currentStatus(agreement['status']?.toString());
       final employerSignatureBytes = decodeSignature(employerSignature);
       final employeeSignatureBytes = decodeSignature(employeeSignature);
-      String ltr(String value) => '\u2066$value\u2069';
+      // Keep mixed Arabic/numeric text in the PDF's RTL flow; isolates caused
+      // punctuation and date fragments to be reordered in print previews.
+      String ltr(String value) => value;
 
       pw.Widget paragraph(String text) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 3),
@@ -1139,6 +1144,54 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       pw.Widget section(String title, String body) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [sectionTitle(title), paragraph(body)],
+      );
+      pw.Widget factCell(String label, String value) {
+        final text = value.trim().isEmpty ? '—' : value.trim();
+        final numeric = RegExp(r'^[0-9+()./\s:–-]+$').hasMatch(text);
+        return pw.Expanded(
+          child: pw.Container(
+          margin: const pw.EdgeInsets.all(2),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .45),
+            borderRadius: pw.BorderRadius.circular(2),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Text(
+                label,
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: arabicFont, fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: ReportPdfTheme.officialNavy),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                text,
+                textDirection: numeric ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: arabicFont, fontSize: 10, lineSpacing: 1.3),
+              ),
+            ],
+          ),
+          ),
+        );
+      }
+      pw.Widget factsSection(String title, List<(String, String)> fields) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          sectionTitle(title),
+          for (var i = 0; i < fields.length; i += 2)
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                factCell(fields[i].$1, fields[i].$2),
+                if (i + 1 < fields.length) factCell(fields[i + 1].$1, fields[i + 1].$2)
+                else pw.Expanded(child: pw.SizedBox()),
+              ],
+            ),
+          pw.SizedBox(height: 2),
+        ],
       );
       pw.Widget responsibilityLine(int index, String text) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 2),
@@ -1185,7 +1238,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             textAlign: pw.TextAlign.center,
             style: pw.TextStyle(
               font: arabicFont,
-              fontSize: header ? 7.5 : 7,
+              fontSize: header ? 9 : 8.5,
               fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
               color: header ? ReportPdfTheme.officialNavy : PdfColors.black,
             ),
@@ -1259,7 +1312,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
             pw.SizedBox(height: 3),
             pw.Text(
-              'التاريخ: ${ltr(signatureDate.isEmpty ? 'غير محدد' : signatureDate)}',
+              'التاريخ: ${signatureDate.isEmpty ? 'غير محدد' : _pdfDate(signatureDate)}',
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
               style: pw.TextStyle(font: arabicFont, fontSize: 8.5),
@@ -1311,36 +1364,100 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             ],
           ),
           build: (_) => [
-            paragraph('حالة الاتفاقية: $agreementState. حُررت في مدينة ${value(document, 'city')} بتاريخ ${ltr(_pdfDate(document['document_date']))}. وتم الاتفاق بين الطرفين الآتيين على الشروط الواردة أدناه.'),
-            section('1. بيانات صاحب العمل',
-                'المنشأة: ${value(employer, 'name')}. السجل التجاري: ${ltr(value(employer, 'commercial_registration'))}. العنوان: ${value(employer, 'address')}. الممثل: ${value(employer, 'representative_name')}، صفته: ${value(employer, 'representative_title')}. الهاتف: ${value(employer, 'phone', '—')}، البريد: ${value(employer, 'email', '—')}.'),
-            section('2. بيانات الموظف',
-                'الاسم الكامل: ${employeeName.isEmpty ? 'غير محدد' : employeeName}. الجنسية: ${value(employee, 'nationality')}. رقم البطاقة: ${ltr(value(employee, 'identity_number'))}. تاريخ الميلاد: ${ltr(_pdfDate(employee['birth_date']))}. المؤهل: ${value(employee, 'qualification', '—')}. العنوان: ${value(employee, 'address')}. الهاتف: ${value(employee, 'phone')}. البريد الإلكتروني: ${value(employee, 'email', '—')}.'),
-            section('3. بيانات الاتفاقية',
-                'رقم الاتفاقية: ${ltr(agreementNo)}. تاريخ التحرير: ${ltr(_pdfDate(document['document_date']))}. مدينة التحرير: ${value(document, 'city')}. الحالة حسب دورة الاعتماد: $agreementState.'),
-            sectionTitle('4. الوظيفة والمهام'),
-            paragraph('المسمى الوظيفي: $agreementTitle. القسم/الإدارة: ${value(job, 'department', '—')}. المسؤول المباشر: ${value(job, 'direct_supervisor', '—')}. مكان العمل: ${value(job, 'workplace')}. الصلاحيات في النظام المحاسبي: ${value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')}.'),
+            paragraph('حالة الاتفاقية: $agreementState. حُررت في مدينة ${value(document, 'city')} بتاريخ ${_pdfDate(document['document_date'])}. وتم الاتفاق بين الطرفين الآتيين على الشروط الواردة أدناه.'),
+            factsSection('1. بيانات صاحب العمل', [
+              ('اسم المنشأة', value(employer, 'name')),
+              ('رقم السجل التجاري', value(employer, 'commercial_registration', '—')),
+              ('العنوان', value(employer, 'address')),
+              ('اسم الممثل', value(employer, 'representative_name')),
+              ('صفة الممثل', value(employer, 'representative_title')),
+              ('الهاتف', value(employer, 'phone', '—')),
+              ('البريد الإلكتروني', value(employer, 'email', '—')),
+            ]),
+            factsSection('2. بيانات الموظف', [
+              ('الاسم الكامل', employeeName.isEmpty ? 'غير محدد' : employeeName),
+              ('الجنسية', value(employee, 'nationality')),
+              ('رقم البطاقة', value(employee, 'identity_number')),
+              ('تاريخ الميلاد', _pdfDate(employee['birth_date'])),
+              ('المؤهل', value(employee, 'qualification', '—')),
+              ('العنوان', value(employee, 'address')),
+              ('الهاتف', value(employee, 'phone')),
+              ('البريد الإلكتروني', value(employee, 'email', '—')),
+            ]),
+            factsSection('3. بيانات الاتفاقية', [
+              ('رقم الاتفاقية', agreementNo),
+              ('تاريخ التحرير', _pdfDate(document['document_date'])),
+              ('مدينة التحرير', value(document, 'city')),
+              ('الحالة حسب دورة الاعتماد', agreementState),
+            ]),
+            factsSection('4. الوظيفة والمهام', [
+              ('المسمى الوظيفي', agreementTitle),
+              ('القسم أو الإدارة', value(job, 'department', '—')),
+              ('المسؤول المباشر', value(job, 'direct_supervisor', '—')),
+              ('مكان العمل', value(job, 'workplace')),
+              ('الصلاحيات في النظام المحاسبي', value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
+            ]),
             if (responsibilities.isEmpty)
               paragraph('المهام: وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
             else
               for (var index = 0; index < responsibilities.length; index++)
                 responsibilityLine(index, responsibilities[index]),
-            section('5. المدة والتجربة',
-                'نوع العقد: $contractTypeLabel. تاريخ البداية: ${ltr(effectiveFrom)}. تاريخ النهاية: ${effectiveTo == null ? 'غير محدد (عقد غير محدد المدة)' : ltr(effectiveTo)}. إشعار التجديد: ${ltr(value(term, 'renewal_notice_days', '—'))} يومًا. مدة التجربة: ${ltr(value(term, 'probation_months'))} شهرًا. إشعار الإنهاء خلال التجربة: ${ltr(value(term, 'probation_termination_notice_days', '—'))} يومًا.'),
-            section('6. الأجر والمزايا',
-                'الراتب الأساسي: ${ltr(value(compensation, 'base_salary', detail('salary_amount')))} $currency. يوم الصرف الشهري: ${ltr(value(compensation, 'monthly_pay_day'))}. طريقة الصرف: ${value(compensation, 'payment_method') == 'cash' ? 'نقدًا' : 'تحويل بنكي'}. بدل السكن: ${ltr(value(compensation, 'housing_allowance', '0'))}؛ المواصلات: ${ltr(value(compensation, 'transport_allowance', '0'))}؛ الاتصال: ${ltr(value(compensation, 'phone_allowance', '0'))}. المكافأة/العمولة: ${value(compensation, 'bonus_name', '—')} بمبلغ ${ltr(value(compensation, 'bonus_amount', '0'))} $currency. مراجعة الراتب: ${value(compensation, 'salary_review_cycle', 'غير محددة')}. التأمينات: ${compensation['social_insurance'] == true ? 'مشترك' : 'غير مشترك'}.'),
+            factsSection('5. المدة والتجربة', [
+              ('نوع العقد', contractTypeLabel),
+              ('تاريخ البداية', effectiveFrom),
+              ('تاريخ النهاية', effectiveTo ?? 'غير محدد (عقد غير محدد المدة)'),
+              ('إشعار التجديد بالأيام', value(term, 'renewal_notice_days', '—')),
+              ('مدة التجربة بالأشهر', value(term, 'probation_months')),
+              ('إشعار الإنهاء في التجربة بالأيام', value(term, 'probation_termination_notice_days', '—')),
+            ]),
+            factsSection('6. الأجر والمزايا', [
+              ('الراتب الأساسي', '${value(compensation, 'base_salary', detail('salary_amount'))} $currency'),
+              ('دورية الصرف', paymentCycle),
+              ('يوم الصرف الشهري', value(compensation, 'monthly_pay_day')),
+              ('طريقة الصرف', compensation['payment_method'] == 'cash' ? 'نقدًا' : compensation['payment_method'] == 'bank' ? 'تحويل بنكي' : 'غير محددة'),
+              ('بدل السكن', '${value(compensation, 'housing_allowance', '0')} $currency'),
+              ('بدل المواصلات', '${value(compensation, 'transport_allowance', '0')} $currency'),
+              ('بدل الاتصال', '${value(compensation, 'phone_allowance', '0')} $currency'),
+              ('المكافأة أو العمولة', '${value(compensation, 'bonus_name', '—')} · ${value(compensation, 'bonus_amount', '0')} $currency'),
+              ('دورية مراجعة الراتب', value(compensation, 'salary_review_cycle', 'غير محددة')),
+              ('الاشتراك في التأمينات', compensation['social_insurance'] == true ? 'نعم' : compensation['social_insurance'] == false ? 'لا' : 'غير محدد'),
+            ]),
             dataTable('البدلات الأخرى', const ['اسم البدل', 'المبلغ'], otherAllowances, const ['name', 'amount']),
-            section('7. الدوام والإجازات',
-                'ساعات العمل اليومية: ${ltr(value(schedule, 'daily_hours', 'غير محددة'))}. وقت البداية: ${ltr(value(schedule, 'start_time'))}، وقت النهاية: ${ltr(value(schedule, 'end_time'))}. أيام الراحة الأسبوعية: $restDays. أجر العمل الإضافي: ${ltr(value(schedule, 'overtime_rate', '—'))}%. الإجازة السنوية: ${ltr(value(schedule, 'annual_leave_days', detail('annual_leave')))} يومًا. وقت الراحة اليومي: ${detail('break_time', 'وفق جدول العمل')}.'),
+            factsSection('7. الدوام والإجازات', [
+              ('ساعات العمل اليومية', value(schedule, 'daily_hours', 'غير محددة')),
+              ('وقت البداية', _pdfTime(value(schedule, 'start_time'))),
+              ('وقت النهاية', _pdfTime(value(schedule, 'end_time'))),
+              ('أيام الراحة الأسبوعية', restDays),
+              ('نسبة أجر العمل الإضافي', '${value(schedule, 'overtime_rate', '—')}%'),
+              ('الإجازة السنوية بالأيام', value(schedule, 'annual_leave_days', detail('annual_leave'))),
+              ('وقت الراحة اليومي', _pdfTimeRange(detail('break_time', 'وفق جدول العمل'))),
+            ]),
             dataTable('الإجازات الأخرى', const ['نوع الإجازة', 'الأيام'], otherLeaves, const ['type', 'days']),
-            section('8. السرية وعدم المنافسة',
-                'يلتزم الموظف بحماية أسرار المنشأة وعملائها وعدم إفشائها أو استخدامها خارج أغراض العمل. تستمر السرية لمدة ${ltr(value(confidentiality, 'duration_years'))} سنوات بعد انتهاء العلاقة. بند عدم المنافسة: ${confidentiality['non_compete_enabled'] == true ? 'مفعّل لمدة ${ltr(value(confidentiality, 'non_compete_years'))} سنة ضمن النطاق التالي: ${value(confidentiality, 'non_compete_scope')}. المقابل المالي المحدد: ${ltr(value(confidentiality, 'non_compete_compensation'))} $currency.' : 'غير مفعّل.'} ويخضع تطبيق هذا البند للأنظمة واجبة التطبيق.'),
-            section('9. الأداء والتدريب',
-                'دورية تقييم الأداء: كل ${ltr(value(performance, 'evaluation_cycle_months', '—'))} شهرًا. تحمل المنشأة تكلفة التدريب: ${performance['training_cost_covered_by_employer'] == true ? 'نعم' : performance['training_cost_covered_by_employer'] == false ? 'لا' : 'غير محدد'}. الالتزام بالبقاء بعد التدريب: ${value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')}.'),
-            section('10. الإنهاء والمستحقات',
-                'مدة الإشعار المتبادل: ${ltr(value(termination, 'mutual_notice_days', detail('termination_notice')))} يومًا للطرفين. تسوية المستحقات خلال ${ltr(value(termination, 'settlement_days'))} يومًا من تاريخ انتهاء العلاقة أو وفق النظام. شهادة الخبرة: ${termination['experience_certificate'] == true ? 'تسلّم للموظف' : 'لا يطلب إصدارها بموجب هذا الاختيار'}.'),
-            section('11. النزاعات والتوقيع',
-                'تُبذل محاولة للتسوية الودية خلال ${ltr(value(disputes, 'amicable_settlement_days', '—'))} يومًا. جهة الاختصاص ومدينتها: ${value(disputes, 'competent_authority_and_city')}. حررت الاتفاقية من ${ltr(value(document, 'copies_count', '2'))} نسخ أصلية، تسلم كل طرف نسخة.'),
+            factsSection('8. السرية وعدم المنافسة', [
+              ('مدة السرية بعد الانتهاء بالسنوات', value(confidentiality, 'duration_years')),
+              ('بند عدم المنافسة', confidentiality['non_compete_enabled'] == true ? 'مفعّل' : 'غير مفعّل'),
+              if (confidentiality['non_compete_enabled'] == true) ...[
+                ('مدة عدم المنافسة', value(confidentiality, 'non_compete_years')),
+                ('النطاق الجغرافي والنشاط', value(confidentiality, 'non_compete_scope')),
+                ('المقابل المالي', '${value(confidentiality, 'non_compete_compensation')} $currency'),
+              ],
+            ]),
+            paragraph('يلتزم الموظف بحماية أسرار المنشأة وعملائها وعدم إفشائها أو استخدامها خارج أغراض العمل، ويخضع تطبيق شرط عدم المنافسة للأنظمة واجبة التطبيق.'),
+            factsSection('9. الأداء والتدريب', [
+              ('دورية تقييم الأداء بالأشهر', value(performance, 'evaluation_cycle_months', '—')),
+              ('تحمّل المنشأة تكلفة التدريب', performance['training_cost_covered_by_employer'] == true ? 'نعم' : performance['training_cost_covered_by_employer'] == false ? 'لا' : 'غير محدد'),
+              ('الالتزام بالبقاء بعد التدريب', value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')),
+            ]),
+            factsSection('10. الإنهاء والمستحقات', [
+              ('مدة الإشعار المتبادل بالأيام', value(termination, 'mutual_notice_days', detail('termination_notice'))),
+              ('مهلة تسوية المستحقات بالأيام', value(termination, 'settlement_days')),
+              ('تسليم شهادة الخبرة', termination['experience_certificate'] == true ? 'نعم' : termination['experience_certificate'] == false ? 'لا' : 'غير محدد'),
+            ]),
+            factsSection('11. النزاعات والتوقيع', [
+              ('مدة التسوية الودية بالأيام', value(disputes, 'amicable_settlement_days', '—')),
+              ('جهة الاختصاص ومدينتها', value(disputes, 'competent_authority_and_city')),
+              ('عدد النسخ', value(document, 'copies_count', '2')),
+            ]),
             pw.SizedBox(height: 6),
             pw.Container(
               padding: const pw.EdgeInsets.all(8),
@@ -1360,7 +1477,12 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ),
             ),
             sectionTitle('12. الملحقات'),
-            paragraph('ملحق بيانات الوظيفة: ${value(dutiesFromAppendix, 'title', agreementTitle)}؛ القسم: ${value(dutiesFromAppendix, 'department', '—')}؛ مكان العمل: ${value(dutiesFromAppendix, 'workplace', '—')}.'),
+            factsSection('ملحق بيانات الوظيفة', [
+              ('المسمى الوظيفي', value(dutiesFromAppendix, 'title', agreementTitle)),
+              ('القسم أو الإدارة', value(dutiesFromAppendix, 'department', '—')),
+              ('مكان العمل', value(dutiesFromAppendix, 'workplace', '—')),
+              ('الصلاحيات المحاسبية', value(dutiesFromAppendix, 'accounting_system_permissions', '—')),
+            ]),
             dataTable('جدول العهدة', const ['البند', 'الحالة', 'تاريخ التسليم', 'توقيع/اسم المستلم'], custodyItems, const ['item', 'condition', 'delivery_date', 'receiver_signature']),
             dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
             section('أحكام عامة',
@@ -1380,15 +1502,50 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   }
 
   String _pdfDate(Object? value) {
-    if (value == null) return 'غير محدد';
-    try {
-      final date = DateTime.parse(value.toString());
-      return '${date.year.toString().padLeft(4, '0')}-'
-          '${date.month.toString().padLeft(2, '0')}-'
-          '${date.day.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return value.toString();
+    final text = value?.toString().trim() ?? '';
+    if (text.isEmpty) return '—';
+    DateTime? date = DateTime.tryParse(text);
+    final dayFirst = RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$')
+        .firstMatch(text);
+    if (date == null && dayFirst != null) {
+      date = DateTime(
+        int.parse(dayFirst.group(3)!),
+        int.parse(dayFirst.group(2)!),
+        int.parse(dayFirst.group(1)!),
+      );
+      if (date.day.toString() != int.parse(dayFirst.group(1)!).toString() ||
+          date.month.toString() != int.parse(dayFirst.group(2)!).toString()) {
+        return text;
+      }
     }
+    if (date == null) return text;
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year.toString().padLeft(4, '0')}';
+  }
+
+  String _pdfTime(String value) {
+    final text = value.trim();
+    if (text.isEmpty || text == 'غير محدد' || text == '—') return '—';
+    if (RegExp(r'^(0?[1-9]|1[0-2]):[0-5][0-9]\s*(ص|م)$').hasMatch(text)) {
+      return text;
+    }
+    final match = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$').firstMatch(text);
+    if (match == null) return text;
+    final hour24 = int.parse(match.group(1)!);
+    final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+    final hour = hour12.toString().padLeft(2, '0');
+    final period = hour24 < 12 ? 'ص' : 'م';
+    return '$hour:${match.group(2)} $period';
+  }
+
+  String _pdfTimeRange(String value) {
+    final text = value.trim();
+    if (text.isEmpty || text == 'غير محدد') return 'وفق جدول العمل';
+    return text.replaceAllMapped(
+      RegExp(r'(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)'),
+      (match) => _pdfTime('${match.group(1)}:${match.group(2)}'),
+    );
   }
 
   String _arabicDigits(String value) => value.replaceAllMapped(
