@@ -1522,11 +1522,23 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('مهلة تسوية المستحقات بالأيام', value(termination, 'settlement_days')),
               ('تسليم شهادة الخبرة', termination['experience_certificate'] == true ? 'نعم' : termination['experience_certificate'] == false ? 'لا' : 'غير محدد'),
             ]),
-            factsSection('11. النزاعات والتوقيع', [
-              ('مدة التسوية الودية بالأيام', value(disputes, 'amicable_settlement_days', '—')),
-              ('جهة الاختصاص ومدينتها', value(disputes, 'competent_authority_and_city')),
+            factsSection('11. النزاعات', [
+              ('التسوية الودية (أيام)', value(disputes, 'amicable_settlement_days', '—')),
+              ('الجهة المختصة / المدينة', value(disputes, 'competent_authority_and_city')),
               ('عدد النسخ', value(document, 'copies_count', '2')),
             ]),
+            sectionTitle('12. الملحقات'),
+            factsSection('ملحق بيانات الوظيفة', [
+              ('المسمى الوظيفي', value(dutiesFromAppendix, 'title', agreementTitle)),
+              ('القسم أو الإدارة', value(dutiesFromAppendix, 'department', '—')),
+              ('مكان العمل', value(dutiesFromAppendix, 'workplace', '—')),
+              ('الصلاحيات المحاسبية', value(dutiesFromAppendix, 'accounting_system_permissions', '—')),
+            ]),
+            dataTable('جدول العهدة', const ['البند', 'الحالة', 'تاريخ التسليم', 'توقيع/اسم المستلم'], custodyItems, const ['item', 'condition', 'delivery_date', 'receiver_signature']),
+            dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
+            section('أحكام عامة',
+                '${detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')}. ${detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')} وتُعد الملاحق جزءًا من الاتفاقية. تفسر وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام.'),
+            sectionTitle('التوقيع'),
             pw.SizedBox(height: 6),
             pw.Container(
               padding: const pw.EdgeInsets.all(4),
@@ -1545,17 +1557,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 ],
               ),
             ),
-            sectionTitle('12. الملحقات'),
-            factsSection('ملحق بيانات الوظيفة', [
-              ('المسمى الوظيفي', value(dutiesFromAppendix, 'title', agreementTitle)),
-              ('القسم أو الإدارة', value(dutiesFromAppendix, 'department', '—')),
-              ('مكان العمل', value(dutiesFromAppendix, 'workplace', '—')),
-              ('الصلاحيات المحاسبية', value(dutiesFromAppendix, 'accounting_system_permissions', '—')),
-            ]),
-            dataTable('جدول العهدة', const ['البند', 'الحالة', 'تاريخ التسليم', 'توقيع/اسم المستلم'], custodyItems, const ['item', 'condition', 'delivery_date', 'receiver_signature']),
-            dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
-            section('أحكام عامة',
-                '${detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')}. ${detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')} وتُعد الملاحق جزءًا من الاتفاقية. تفسر وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام.'),
           ],
         ),
       );
@@ -1771,7 +1772,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             Expanded(child: _extraField('employer_phone', 'هاتف المنشأة')),
           ]),
           _extraField('employer_address', 'عنوان المنشأة', required: true, maxLines: 2),
-          _extraField('employer_email', 'البريد الإلكتروني للمنشأة', validator: (v) => _emailValidator(v)),
+          _extraField('employer_email', 'بريد المنشأة', validator: (v) => _emailValidator(v)),
 
           _sectionTitle('2. بيانات الموظف'),
           _requiredChoiceField(
@@ -1834,7 +1835,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           ]),
           _extraField('workplace', 'مكان العمل', required: true),
           _taskListEditor(),
-          _extraField('accounting_permissions', 'الصلاحيات في النظام المحاسبي', maxLines: 2),
+          _extraField('accounting_permissions', 'الصلاحيات المحاسبية', maxLines: 2),
 
           _sectionTitle('5. المدة والتجربة'),
           _choiceField('نوع العقد', _contractType, const [
@@ -1856,7 +1857,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             const SizedBox(width: 8),
             Expanded(child: _extraField('probation_months', 'مدة التجربة (أشهر)', required: true, number: true, integer: true, minimum: 0)),
           ]),
-          _extraField('probation_notice_days', 'إشعار الإنهاء في التجربة (أيام)', number: true, integer: true, minimum: 0),
+          _extraField('probation_notice_days', 'إشعار التجربة (أيام)', number: true, integer: true, minimum: 0),
 
           _sectionTitle('6. الأجر والمزايا'),
           Row(children: [
@@ -1898,7 +1899,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           Row(children: [
             Expanded(child: _field(
               _extra['work_start_time']!,
-              'وقت البداية (12 ساعة، ص/م)',
+              'بداية الدوام (ص/م)',
               required: true,
               readOnly: true,
               textAlign: TextAlign.center,
@@ -1913,7 +1914,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             const SizedBox(width: 8),
             Expanded(child: _field(
               _extra['work_end_time']!,
-              'وقت النهاية (12 ساعة، ص/م)',
+              'نهاية الدوام (ص/م)',
               required: true,
               readOnly: true,
               textAlign: TextAlign.center,
@@ -1926,7 +1927,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               validator: _timeValidator,
             )),
           ]),
-          _field(_breakTime, 'وقت الراحة (اختياري، مثال 12:00 ص–01:00 م)'),
+          _field(_breakTime, 'وقت الراحة (اختياري)'),
           _restDayPicker(),
           Row(children: [
             Expanded(child: _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0))),
@@ -1936,7 +1937,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           _dataRows('إجازات أخرى (النوع والأيام)', _otherLeaves, const [('type', 'نوع الإجازة'), ('days', 'عدد الأيام')]),
 
           _sectionTitle('8. السرية وعدم المنافسة'),
-          _extraField('confidentiality_years', 'مدة السرية بعد الانتهاء (سنوات)', required: true, number: true, integer: true, minimum: 0),
+          _extraField('confidentiality_years', 'مدة السرية (سنوات)', required: true, number: true, integer: true, minimum: 0),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             title: const Text('تفعيل بند عدم المنافسة'),
@@ -1965,30 +1966,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           ]),
           _yesNoField('تسليم شهادة الخبرة', _experienceCertificate, (v) => setState(() => _experienceCertificate = v)),
 
-          _sectionTitle('11. النزاعات والتوقيع'),
+          _sectionTitle('11. النزاعات'),
           Row(children: [
             Expanded(child: _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0)),
             const SizedBox(width: 8),
             Expanded(child: _extraField('copies_count', 'عدد النسخ', required: true, number: true, integer: true, minimum: 1)),
           ]),
-          _extraField('jurisdiction', 'جهة الاختصاص ومدينتها', required: true),
-          _SignaturePad(
-            title: 'توقيع الطرف الأول (المنشأة) *',
-            onChanged: (bytes) => setState(() {
-              _employerSignature = bytes;
-              _signatureError = null;
-            }),
-          ),
-          _dateChoice(_employerSignatureDate, 'تاريخ توقيع الطرف الأول', required: true, validator: _signatureDateValidator),
-          _SignaturePad(
-            title: 'توقيع الطرف الثاني (الموظف) *',
-            onChanged: (bytes) => setState(() {
-              _employeeSignature = bytes;
-              _signatureError = null;
-            }),
-          ),
-          _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الطرف الثاني', required: true, validator: _signatureDateValidator),
-          if (_signatureError != null) _message(_signatureError!, Colors.red),
+          _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
 
           _sectionTitle('12. الملحقات'),
           const Text('ملحق بيانات الوظيفة يُنشأ تلقائيًا من بيانات القسم الرابع.', textAlign: TextAlign.right, style: TextStyle(fontSize: 12)),
@@ -1998,8 +1982,26 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           _dataRows('ملحقات التعديل', _amendments, const [
             ('text', 'نص التعديل'), ('date', 'التاريخ'), ('party_one_signature', 'توقيع الطرف الأول'), ('party_two_signature', 'توقيع الطرف الثاني'),
           ]),
-          _field(_seasonalTerms, 'أحكام المواسم والعطل (اختياري)', maxLines: 2),
-          _field(_additionalConditions, 'شروط إضافية متفق عليها', maxLines: 2),
+          _field(_seasonalTerms, 'أحكام المواسم (اختياري)', maxLines: 2),
+          _field(_additionalConditions, 'شروط إضافية', maxLines: 2),
+          _sectionTitle('التوقيع'),
+          _SignaturePad(
+            title: 'توقيع المنشأة *',
+            onChanged: (bytes) => setState(() {
+              _employerSignature = bytes;
+              _signatureError = null;
+            }),
+          ),
+          _dateChoice(_employerSignatureDate, 'تاريخ توقيع المنشأة', required: true, validator: _signatureDateValidator),
+          _SignaturePad(
+            title: 'توقيع الموظف *',
+            onChanged: (bytes) => setState(() {
+              _employeeSignature = bytes;
+              _signatureError = null;
+            }),
+          ),
+          _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الموظف', required: true, validator: _signatureDateValidator),
+          if (_signatureError != null) _message(_signatureError!, Colors.red),
           FilledButton.icon(
             onPressed: _saving || _loadingAgreementNumber ? null : _create,
             icon: const Icon(Icons.save_outlined),
