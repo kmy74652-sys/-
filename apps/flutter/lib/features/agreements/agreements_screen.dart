@@ -3529,38 +3529,124 @@ class _SignaturePad extends StatefulWidget {
 
 class _SignaturePadState extends State<_SignaturePad> {
   final List<Offset?> _points = [];
-  Size _size = Size.zero;
-
-  Offset _normalized(Offset point) => Offset(
-    (_size.width == 0 ? 0 : point.dx / _size.width).clamp(0, 1).toDouble(),
-    (_size.height == 0 ? 0 : point.dy / _size.height).clamp(0, 1).toDouble(),
-  );
-
-  void _start(DragStartDetails details) {
-    setState(() => _points.add(_normalized(details.localPosition)));
-  }
-
-  void _update(DragUpdateDetails details) {
-    setState(() => _points.add(_normalized(details.localPosition)));
-  }
-
-  Future<void> _finish(DragEndDetails details) async {
-    setState(() => _points.add(null));
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 640, 160));
-    canvas.drawColor(Colors.white, BlendMode.src);
-    _SignaturePainter(_points).paint(canvas, const Size(640, 160));
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(1280, 320);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    if (!mounted || byteData == null) return;
-    widget.onChanged(byteData.buffer.asUint8List());
-  }
 
   void _clear() {
     setState(_points.clear);
     widget.onChanged(null);
+  }
+
+  Future<void> _openLockedSignaturePad() async {
+    var points = List<Offset?>.of(_points);
+    var padSize = Size.zero;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => PopScope(
+          canPop: false,
+          child: Dialog.fullscreen(
+            child: SafeArea(
+              child: Scaffold(
+                appBar: AppBar(
+                  automaticallyImplyLeading: false,
+                  title: Text(widget.title),
+                  actions: [
+                    IconButton(
+                      tooltip: 'مسح التوقيع',
+                      onPressed: () => setDialogState(() => points.clear()),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+                body: Column(
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        'وقّع داخل المساحة أدناه. الشاشة مقفلة على وضع التوقيع حتى تضغط حفظ أو إلغاء.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            padSize = constraints.biggest;
+                            return ClipRect(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onPanStart: (details) => setDialogState(
+                                  () => points.add(Offset(
+                                    (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
+                                    (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
+                                  )),
+                                ),
+                                onPanUpdate: (details) => setDialogState(
+                                  () => points.add(Offset(
+                                    (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
+                                    (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
+                                  )),
+                                ),
+                                onPanEnd: (_) => setDialogState(() => points.add(null)),
+                                child: CustomPaint(
+                                  size: padSize,
+                                  painter: _SignaturePainter(points),
+                                  child: const SizedBox.expand(),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(dialogContext).pop(),
+                              child: const Text('إلغاء'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: points.whereType<Offset>().isEmpty
+                                  ? null
+                                  : () async {
+                                      final recorder = ui.PictureRecorder();
+                                      final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 640, 160));
+                                      canvas.drawColor(Colors.white, BlendMode.src);
+                                      _SignaturePainter(points).paint(canvas, const Size(640, 160));
+                                      final image = await recorder.endRecording().toImage(1280, 320);
+                                      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+                                      image.dispose();
+                                      if (data == null || !mounted) return;
+                                      setState(() {
+                                        _points
+                                          ..clear()
+                                          ..addAll(points);
+                                      });
+                                      widget.onChanged(data.buffer.asUint8List());
+                                      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                                    },
+                              icon: const Icon(Icons.check),
+                              label: const Text('حفظ التوقيع'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -3580,22 +3666,32 @@ class _SignaturePadState extends State<_SignaturePad> {
             ),
           ],
         ),
-        SizedBox(
-          height: 105,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              _size = constraints.biggest;
-              return GestureDetector(
-                onPanStart: _start,
-                onPanUpdate: _update,
-                onPanEnd: _finish,
-                child: CustomPaint(
-                  size: constraints.biggest,
-                  painter: _SignaturePainter(_points),
-                  child: const SizedBox.expand(),
-                ),
-              );
-            },
+        GestureDetector(
+          onTap: _openLockedSignaturePad,
+          child: Container(
+            height: 105,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: const Color(0xFFD5DDE5)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: _SignaturePainter(_points)),
+                if (_points.isEmpty)
+                  const Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.draw_outlined, size: 18),
+                        SizedBox(width: 6),
+                        Text('اضغط لفتح شاشة التوقيع'),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         const Divider(height: 1),
