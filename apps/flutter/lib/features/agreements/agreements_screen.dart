@@ -1462,6 +1462,20 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         child: pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
+            pw.Expanded(
+              child: pw.Text(
+                cleanText,
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontSize: 9,
+                  lineSpacing: 1.2,
+                  color: legalInk,
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 4),
             pw.Container(
               width: 24,
               alignment: pw.Alignment.topRight,
@@ -1473,20 +1487,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                   font: arabicBoldFont,
                   fontSize: 9,
                   color: legalNavy,
-                ),
-              ),
-            ),
-            pw.SizedBox(width: 4),
-            pw.Expanded(
-              child: pw.Text(
-                cleanText,
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(
-                  font: arabicFont,
-                  fontSize: 9,
-                  lineSpacing: 1.2,
-                  color: legalInk,
                 ),
               ),
             ),
@@ -1790,21 +1790,26 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Row(
-                textDirection: pw.TextDirection.rtl,
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
                   pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: [
+                        headerMetadata('رقم الاتفاقية', ltr(agreementNo)),
+                        headerMetadata(
+                          'تاريخ التحرير',
+                          ltr(_pdfDate(document['document_date'] ?? DateTime.now().toIso8601String())),
+                        ),
+                        headerMetadata('حالة الاعتماد', agreementState),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 16),
+                  pw.Expanded(
                     child: pw.Row(
-                      textDirection: pw.TextDirection.rtl,
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
                       children: [
-                        if (theme.logo != null)
-                          pw.SizedBox(
-                            width: 38,
-                            height: 38,
-                            child: pw.Image(theme.logo!, fit: pw.BoxFit.contain),
-                          ),
-                        if (theme.logo != null) pw.SizedBox(width: 8),
                         pw.Expanded(
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1819,34 +1824,26 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                                   color: legalNavy,
                                 ),
                               ),
-                              if (englishBrandName.isNotEmpty)
-                                pw.Text(
-                                  englishBrandName,
-                                  textDirection: pw.TextDirection.ltr,
-                                  textAlign: pw.TextAlign.right,
-                                  style: pw.TextStyle(
-                                    font: theme.latinBold,
-                                    fontSize: 7.5,
-                                    color: legalMuted,
-                                  ),
+                              pw.Text(
+                                englishBrandName,
+                                textDirection: pw.TextDirection.ltr,
+                                textAlign: pw.TextAlign.right,
+                                style: pw.TextStyle(
+                                  font: theme.latinBold,
+                                  fontSize: 7.5,
+                                  color: legalMuted,
                                 ),
+                              ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  pw.SizedBox(width: 16),
-                  pw.Expanded(
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                      children: [
-                        headerMetadata('رقم الاتفاقية', ltr(agreementNo)),
-                        headerMetadata(
-                          'تاريخ التحرير',
-                          ltr(_pdfDate(document['document_date'] ?? DateTime.now().toIso8601String())),
-                        ),
-                        headerMetadata('حالة الاعتماد', agreementState),
+                        if (theme.logo != null) pw.SizedBox(width: 8),
+                        if (theme.logo != null)
+                          pw.SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: pw.Image(theme.logo!, fit: pw.BoxFit.contain),
+                          ),
                       ],
                     ),
                   ),
@@ -1862,16 +1859,15 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               pw.Container(height: .55, color: legalBorder),
               pw.SizedBox(height: 4),
               pw.Row(
-                textDirection: pw.TextDirection.rtl,
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'اتفاقية رقم ${ltr(agreementNo)}',
+                    'صفحة ${context.pageNumber} من ${context.pagesCount}',
                     textDirection: pw.TextDirection.rtl,
                     style: pw.TextStyle(font: arabicFont, fontSize: 8, color: legalMuted),
                   ),
                   pw.Text(
-                    'صفحة ${context.pageNumber} من ${context.pagesCount}',
+                    'اتفاقية رقم ${ltr(agreementNo)}',
                     textDirection: pw.TextDirection.rtl,
                     style: pw.TextStyle(font: arabicFont, fontSize: 8, color: legalMuted),
                   ),
@@ -1996,22 +1992,21 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                       border: pw.Border.all(color: legalBorder, width: .55),
                     ),
                     child: pw.Row(
-                      textDirection: pw.TextDirection.rtl,
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
+                        signatureBlock(
+                          'الطرف الثاني: الموظف',
+                          employeeName,
+                          employeeSignatureBytes,
+                          employeeSignature['date']?.toString() ?? '',
+                        ),
+                        pw.SizedBox(width: 18),
                         signatureBlock(
                           'الطرف الأول: صاحب العمل',
                           value(employer, 'representative_name'),
                           employerSignatureBytes,
                           employerSignature['date']?.toString() ?? '',
                           includeStamp: true,
-                        ),
-                        pw.SizedBox(width: 18),
-                        signatureBlock(
-                          'الطرف الثاني: الموظف',
-                          employeeName,
-                          employeeSignatureBytes,
-                          employeeSignature['date']?.toString() ?? '',
                         ),
                       ],
                     ),
