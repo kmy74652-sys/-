@@ -2040,12 +2040,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             margin: const pw.EdgeInsets.fromLTRB(57, 57, 57, 57),
             textDirection: pw.TextDirection.rtl,
             theme: pdfTheme,
-            buildBackground: (_) => pw.Container(
-              margin: const pw.EdgeInsets.all(13),
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: legalMuted, width: .65),
-              ),
-            ),
           ),
           textDirection: pw.TextDirection.rtl,
           header: (_) => pw.Column(
