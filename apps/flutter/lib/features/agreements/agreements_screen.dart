@@ -1316,12 +1316,16 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         await rootBundle.load('assets/fonts/Amiri-Bold.ttf'),
       );
       final theme = await ReportPdfTheme.load();
-      final pdf = pw.Document(
-        theme: await ReportPdfTheme.pdfTheme(
-          base: arabicFont,
-          bold: arabicBoldFont,
-        ),
+      final pdfTheme = await ReportPdfTheme.pdfTheme(
+        base: arabicFont,
+        bold: arabicBoldFont,
       );
+      final pdf = pw.Document(theme: pdfTheme);
+      final legalNavy = PdfColor.fromHex('#1E3A5F');
+      final legalInk = PdfColor.fromHex('#263445');
+      final legalMuted = PdfColor.fromHex('#5B6675');
+      final legalLight = PdfColor.fromHex('#F4F6F8');
+      final legalBorder = PdfColor.fromHex('#A7B0BB');
       final agreementNo = agreement['agreement_no']?.toString() ?? '';
       final agreementTitle = value(job, 'title', version['title']?.toString() ?? agreement['title']?.toString() ?? 'اتفاقية عمل');
       final effectiveFrom = _pdfDate(term['start_date'] ?? agreement['effective_from']);
@@ -1364,27 +1368,38 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       String ltr(String value) => value;
 
       pw.Widget paragraph(String text) => pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 1),
+        padding: const pw.EdgeInsets.only(bottom: 5),
         child: pw.Text(
           text,
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(font: arabicFont, fontSize: 8, lineSpacing: 1.1),
+          style: pw.TextStyle(
+            font: arabicFont,
+            fontSize: 9.5,
+            lineSpacing: 1.35,
+            color: legalInk,
+          ),
         ),
       );
       pw.Widget sectionTitle(String title) => pw.Container(
         alignment: pw.Alignment.centerRight,
-        margin: const pw.EdgeInsets.only(top: 4, bottom: 2),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-        decoration: pw.BoxDecoration(color: ReportPdfTheme.officialNavy),
+        margin: const pw.EdgeInsets.only(top: 10, bottom: 5),
+        padding: const pw.EdgeInsets.fromLTRB(5, 5, 9, 5),
+        decoration: pw.BoxDecoration(
+          color: legalLight,
+          border: pw.Border(
+            right: pw.BorderSide(color: legalNavy, width: 2),
+            bottom: pw.BorderSide(color: legalBorder, width: .35),
+          ),
+        ),
         child: pw.Text(
           title,
           textDirection: pw.TextDirection.rtl,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             font: arabicBoldFont,
-            fontSize: 8.5,
-            color: PdfColors.white,
+            fontSize: 10.5,
+            color: legalNavy,
           ),
         ),
       );
@@ -1395,7 +1410,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       pw.Widget factCell(String label, String value) {
         final text = value.trim().isEmpty ? '—' : value.trim();
         return pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          padding: const pw.EdgeInsets.only(bottom: 4),
           child: pw.RichText(
             textDirection: pw.TextDirection.rtl,
             textAlign: pw.TextAlign.right,
@@ -1405,13 +1420,17 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                   text: '$label: ',
                   style: pw.TextStyle(
                     font: arabicBoldFont,
-                    fontSize: 7,
-                    color: ReportPdfTheme.officialNavy,
+                    fontSize: 9,
+                    color: legalNavy,
                   ),
                 ),
                 pw.TextSpan(
                   text: text,
-                  style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                  style: pw.TextStyle(
+                    font: arabicFont,
+                    fontSize: 9,
+                    color: legalInk,
+                  ),
                 ),
               ],
             ),
@@ -1422,31 +1441,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           sectionTitle(title),
-          for (var i = 0; i < fields.length; i += 2)
-            pw.Container(
-              decoration: pw.BoxDecoration(
-                color: (i ~/ 2).isEven
-                    ? PdfColor.fromHex('#F1F4F6')
-                    : PdfColors.white,
-                border: pw.Border(
-                  bottom: pw.BorderSide(
-                    color: ReportPdfTheme.officialBorder,
-                    width: .25,
-                  ),
-                ),
-              ),
-              child: pw.Row(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Expanded(child: factCell(fields[i].$1, fields[i].$2)),
-                  if (i + 1 < fields.length)
-                    pw.Expanded(child: factCell(fields[i + 1].$1, fields[i + 1].$2))
-                  else
-                    pw.Expanded(child: pw.SizedBox()),
-                ],
-              ),
-            ),
-          pw.SizedBox(height: 1),
+          for (final field in fields) factCell(field.$1, field.$2),
+          pw.SizedBox(height: 3),
         ],
       );
       pw.Widget responsibilityLine(int index, String text) {
@@ -1466,8 +1462,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 textDirection: pw.TextDirection.ltr,
                 style: pw.TextStyle(
                   font: arabicBoldFont,
-                  fontSize: 8,
-                  color: ReportPdfTheme.officialNavy,
+                  fontSize: 9,
+                  color: legalNavy,
                 ),
               ),
             ),
@@ -1477,7 +1473,12 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 cleanText,
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: arabicBoldFont, fontSize: 8, lineSpacing: 1.05),
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontSize: 9,
+                  lineSpacing: 1.2,
+                  color: legalInk,
+                ),
               ),
             ),
           ],
@@ -1504,14 +1505,18 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                       text: 'الصلاحيات في النظام المحاسبي: ',
                       style: pw.TextStyle(
                         font: arabicBoldFont,
-                        fontSize: 7,
-                        color: ReportPdfTheme.officialNavy,
+                        fontSize: 9,
+                        color: legalNavy,
                       ),
                     ),
                     if (entries.isNotEmpty)
                       pw.TextSpan(
                         text: entries.first,
-                        style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                        style: pw.TextStyle(
+                          font: arabicFont,
+                          fontSize: 9,
+                          color: legalInk,
+                        ),
                       ),
                   ],
                 ),
@@ -1523,7 +1528,11 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                     '– $entry',
                     textDirection: pw.TextDirection.rtl,
                     textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(font: arabicFont, fontSize: 7),
+                    style: pw.TextStyle(
+                      font: arabicFont,
+                      fontSize: 9,
+                      color: legalInk,
+                    ),
                   ),
                 ),
             ],
@@ -1547,43 +1556,31 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           children: [
             sectionTitle(title),
             if (rows.isEmpty)
-              paragraph('لا توجد بيانات مدخلة لهذا الملحق.')
+              paragraph('لا توجد بيانات مدخلة لهذا البند.')
             else
-              for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
-                for (var index = 0; index < keys.length; index += 2)
-                  pw.Container(
-                    decoration: pw.BoxDecoration(
-                      color: (rowIndex + index ~/ 2).isEven
-                          ? PdfColor.fromHex('#F1F4F6')
-                          : PdfColors.white,
-                      border: pw.Border(
-                        bottom: pw.BorderSide(
-                          color: ReportPdfTheme.officialBorder,
-                          width: .25,
-                        ),
-                      ),
-                    ),
-                    child: pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Expanded(
-                          child: factCell(
-                            headers[index],
-                            fieldValue(rows[rowIndex], keys[index]),
-                          ),
-                        ),
-                        if (index + 1 < keys.length)
-                          pw.Expanded(
-                            child: factCell(
-                              headers[index + 1],
-                              fieldValue(rows[rowIndex], keys[index + 1]),
-                            ),
-                          )
-                        else
-                          pw.Expanded(child: pw.SizedBox()),
-                      ],
+              for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
+                if (rows.length > 1)
+                  paragraph('البند رقم ${_arabicDigits('${rowIndex + 1}')}'),
+                pw.Container(
+                  margin: const pw.EdgeInsets.only(bottom: 5),
+                  padding: const pw.EdgeInsets.only(bottom: 5),
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border(
+                      bottom: pw.BorderSide(color: legalBorder, width: .35),
                     ),
                   ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < keys.length; index++)
+                        factCell(
+                          headers[index],
+                          fieldValue(rows[rowIndex], keys[index]),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
           ],
         );
       }
@@ -1592,6 +1589,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         String name,
         Uint8List? imageBytes,
         String signatureDate,
+        {bool includeStamp = false}
       ) => pw.Expanded(
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1602,82 +1600,235 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               textAlign: pw.TextAlign.right,
               style: pw.TextStyle(
                 font: arabicBoldFont,
-                fontSize: 8,
-                color: ReportPdfTheme.officialNavy,
+                fontSize: 10,
+                color: legalNavy,
               ),
             ),
-            pw.SizedBox(height: 1),
+            pw.SizedBox(height: 4),
+            factCell('الاسم', name),
             pw.Text(
-              name,
+              'التوقيع',
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(font: arabicFont, fontSize: 8),
+              style: pw.TextStyle(
+                font: arabicBoldFont,
+                fontSize: 9,
+                color: legalNavy,
+              ),
             ),
             if (imageBytes != null)
               pw.Container(
-                height: 28,
+                height: 34,
                 alignment: pw.Alignment.center,
                 child: pw.Image(pw.MemoryImage(imageBytes), fit: pw.BoxFit.contain),
               )
             else
-              pw.SizedBox(height: 28),
-            pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
-            pw.SizedBox(height: 1),
+              pw.Container(
+                height: 34,
+                decoration: pw.BoxDecoration(
+                  border: pw.Border(
+                    bottom: pw.BorderSide(color: legalBorder, width: .55),
+                  ),
+                ),
+              ),
+            if (includeStamp) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                'الختم',
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: arabicBoldFont,
+                  fontSize: 9,
+                  color: legalNavy,
+                ),
+              ),
+              pw.Container(
+                height: 24,
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: legalBorder, width: .5),
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 4),
             pw.Text(
               'التاريخ: ${signatureDate.isEmpty ? 'غير محدد' : _pdfDate(signatureDate)}',
               textDirection: pw.TextDirection.rtl,
               textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(font: arabicFont, fontSize: 7.5),
+              style: pw.TextStyle(font: arabicFont, fontSize: 9, color: legalInk),
             ),
           ],
         ),
       );
 
+      final brandName = theme.settings.reportCompanyName.trim().isEmpty
+          ? 'مؤسسة الشاعري للتجارة العامة'
+          : theme.settings.reportCompanyName.trim();
+      final englishBrandName = theme.settings.reportEnglishCompanyName.trim();
+      pw.Widget headerMetadata(String label, String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
+        child: pw.RichText(
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.left,
+          text: pw.TextSpan(
+            children: [
+              pw.TextSpan(
+                text: '$label: ',
+                style: pw.TextStyle(
+                  font: arabicBoldFont,
+                  fontSize: 8.5,
+                  color: legalNavy,
+                ),
+              ),
+              pw.TextSpan(
+                text: text,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontSize: 8.5,
+                  color: legalInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
       pdf.addPage(
         pw.MultiPage(
-          pageFormat: PdfPageFormat.letter,
+          pageTheme: pw.PageTheme(
+            pageFormat: PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.fromLTRB(57, 20, 57, 42),
+            textDirection: pw.TextDirection.rtl,
+            theme: pdfTheme,
+            buildBackground: (_) => pw.Container(
+              margin: const pw.EdgeInsets.all(13),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: legalMuted, width: .65),
+              ),
+            ),
+          ),
           textDirection: pw.TextDirection.rtl,
-          margin: const pw.EdgeInsets.fromLTRB(24, 16, 24, 18),
-          header: (_) => theme.taskScreenHeader(
-            title: 'اتفاقية عمل',
-            titleFontSize: 13,
-            titleHorizontalPadding: 11,
-            titleVerticalPadding: 7,
-            showGoldRules: false,
-            blueRuleAtBottom: true,
-            arabicFont: arabicFont,
-            metadata: [
-              ['المنشأة', value(employer, 'name', 'الطرف الأول')],
-              ['الموظف', employeeName],
-              ['رقم الاتفاقية', ltr(agreementNo)],
-              ['تاريخ التحرير', ltr(_pdfDate(document['document_date'] ?? DateTime.now().toIso8601String()))],
+          header: (_) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Row(
+                textDirection: pw.TextDirection.rtl,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Expanded(
+                    child: pw.Row(
+                      textDirection: pw.TextDirection.rtl,
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        if (theme.logo != null)
+                          pw.SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: pw.Image(theme.logo!, fit: pw.BoxFit.contain),
+                          ),
+                        if (theme.logo != null) pw.SizedBox(width: 8),
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                            children: [
+                              pw.Text(
+                                brandName,
+                                textDirection: pw.TextDirection.rtl,
+                                textAlign: pw.TextAlign.right,
+                                style: pw.TextStyle(
+                                  font: arabicBoldFont,
+                                  fontSize: 12,
+                                  color: legalNavy,
+                                ),
+                              ),
+                              if (englishBrandName.isNotEmpty)
+                                pw.Text(
+                                  englishBrandName,
+                                  textDirection: pw.TextDirection.ltr,
+                                  textAlign: pw.TextAlign.right,
+                                  style: pw.TextStyle(
+                                    font: theme.latinBold,
+                                    fontSize: 7.5,
+                                    color: legalMuted,
+                                  ),
+                                ),
+                              if (theme.settings.reportHeaderText.trim().isNotEmpty)
+                                pw.Text(
+                                  theme.settings.reportHeaderText.trim(),
+                                  textDirection: pw.TextDirection.rtl,
+                                  textAlign: pw.TextAlign.right,
+                                  style: pw.TextStyle(
+                                    font: arabicFont,
+                                    fontSize: 7.5,
+                                    color: legalMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 16),
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: [
+                        headerMetadata('رقم الاتفاقية', ltr(agreementNo)),
+                        headerMetadata(
+                          'تاريخ التحرير',
+                          ltr(_pdfDate(document['document_date'] ?? DateTime.now().toIso8601String())),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+              pw.Container(height: .7, color: legalNavy),
             ],
           ),
           footer: (context) => pw.Column(
             mainAxisSize: pw.MainAxisSize.min,
             children: [
-              pw.Container(height: .7, color: ReportPdfTheme.officialBorder),
+              pw.Container(height: .55, color: legalBorder),
               pw.SizedBox(height: 4),
               pw.Row(
+                textDirection: pw.TextDirection.rtl,
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
                     'اتفاقية رقم ${ltr(agreementNo)}',
                     textDirection: pw.TextDirection.rtl,
-                    style: pw.TextStyle(font: arabicFont, fontSize: 8),
+                    style: pw.TextStyle(font: arabicFont, fontSize: 8, color: legalMuted),
                   ),
                   pw.Text(
                     'صفحة ${_arabicDigits(context.pageNumber.toString())} من ${_arabicDigits(context.pagesCount.toString())}',
                     textDirection: pw.TextDirection.rtl,
-                    style: pw.TextStyle(font: arabicFont, fontSize: 8),
+                    style: pw.TextStyle(font: arabicFont, fontSize: 8, color: legalMuted),
                   ),
                 ],
               ),
             ],
           ),
           build: (_) => [
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 3, bottom: 2),
+              child: pw.Text(
+                'اتفاقية عمل',
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  font: arabicBoldFont,
+                  fontSize: 17,
+                  color: legalNavy,
+                ),
+              ),
+            ),
+            pw.Container(height: .8, color: legalBorder),
+            pw.SizedBox(height: 7),
             paragraph('حالة الاتفاقية: $agreementState. حُررت في مدينة ${value(document, 'city')} بتاريخ ${_pdfDate(document['document_date'])}. وتم الاتفاق بين الطرفين الآتيين على الشروط الواردة أدناه.'),
-            factsSection('1. بيانات صاحب العمل', [
+            factsSection('المادة الأولى: بيانات الطرفين — الطرف الأول', [
               ('اسم المنشأة', value(employer, 'name')),
               ('اسم الممثل', value(employer, 'representative_name')),
               ('صفة الممثل', value(employer, 'representative_title')),
@@ -1686,7 +1837,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('الهاتف', value(employer, 'phone', '—')),
               ('البريد الإلكتروني', value(employer, 'email', '—')),
             ]),
-            factsSection('2. بيانات الموظف', [
+            factsSection('استكمال المادة الأولى: الطرف الثاني — الموظف', [
               ('الاسم الكامل', employeeName.isEmpty ? 'غير محدد' : employeeName),
               ('الجنسية', value(employee, 'nationality')),
               ('رقم البطاقة', value(employee, 'identity_number')),
@@ -1696,13 +1847,13 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('الهاتف', value(employee, 'phone')),
               ('البريد الإلكتروني', value(employee, 'email', '—')),
             ]),
-            factsSection('3. بيانات الاتفاقية', [
+            factsSection('بيانات الاتفاقية', [
               ('رقم الاتفاقية', agreementNo),
               ('تاريخ التحرير', _pdfDate(document['document_date'])),
               ('مدينة التحرير', value(document, 'city')),
               ('الحالة حسب دورة الاعتماد', agreementState),
             ]),
-            factsSection('4. الوظيفة والمهام', [
+            factsSection('المادة الثانية: الوظيفة والمهام', [
               ('المسمى الوظيفي', agreementTitle),
               ('القسم أو الإدارة', value(job, 'department', '—')),
               ('المسؤول المباشر', value(job, 'direct_supervisor', '—')),
@@ -1714,7 +1865,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             else
               for (var index = 0; index < responsibilities.length; index++)
                 responsibilityLine(index, responsibilities[index]),
-            factsSection('5. المدة والتجربة', [
+            factsSection('المادة الثالثة: المدة والتجربة', [
               ('نوع العقد', contractTypeLabel),
               ('تاريخ البداية', effectiveFrom),
               ('تاريخ النهاية', effectiveTo ?? 'غير محدد (عقد غير محدد المدة)'),
@@ -1722,7 +1873,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('مدة التجربة بالأشهر', value(term, 'probation_months')),
               ('إشعار الإنهاء في التجربة بالأيام', value(term, 'probation_termination_notice_days', '—')),
             ]),
-            factsSection('6. الأجر والمزايا', [
+            factsSection('المادة الرابعة: الأجر والمزايا', [
               ('الراتب الأساسي', '${value(compensation, 'base_salary', detail('salary_amount'))} $currency'),
               ('دورية الصرف', paymentCycle),
               ('يوم الصرف الشهري', value(compensation, 'monthly_pay_day')),
@@ -1735,7 +1886,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('الاشتراك في التأمينات', compensation['social_insurance'] == true ? 'نعم' : compensation['social_insurance'] == false ? 'لا' : 'غير محدد'),
             ]),
             dataTable('البدلات الأخرى', const ['اسم البدل', 'المبلغ'], otherAllowances, const ['name', 'amount']),
-            factsSection('7. الدوام والإجازات', [
+            factsSection('المادة الخامسة: الدوام والإجازات', [
               ('ساعات العمل اليومية', value(schedule, 'daily_hours', 'غير محددة')),
               ('وقت البداية', _pdfTime(value(schedule, 'start_time'))),
               ('وقت النهاية', _pdfTime(value(schedule, 'end_time'))),
@@ -1745,7 +1896,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('وقت الراحة اليومي', _pdfTimeRange(detail('break_time', 'وفق جدول العمل'))),
             ]),
             dataTable('الإجازات الأخرى', const ['نوع الإجازة', 'الأيام'], otherLeaves, const ['type', 'days']),
-            factsSection('8. السرية وعدم المنافسة', [
+            factsSection('المادة السادسة: السرية وعدم المنافسة', [
               ('مدة السرية بعد الانتهاء بالسنوات', value(confidentiality, 'duration_years')),
               ('بند عدم المنافسة', confidentiality['non_compete_enabled'] == true ? 'مفعّل' : 'غير مفعّل'),
               if (confidentiality['non_compete_enabled'] == true) ...[
@@ -1755,42 +1906,57 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ],
             ]),
             paragraph('يلتزم الموظف بحماية أسرار المنشأة وعملائها وعدم إفشائها أو استخدامها خارج أغراض العمل، ويخضع تطبيق شرط عدم المنافسة للأنظمة واجبة التطبيق.'),
-            factsSection('9. الأداء والتدريب', [
+            factsSection('المادة السابعة: الأداء والتدريب والالتزامات', [
               ('دورية تقييم الأداء بالأشهر', value(performance, 'evaluation_cycle_months', '—')),
               ('تحمّل المنشأة تكلفة التدريب', performance['training_cost_covered_by_employer'] == true ? 'نعم' : performance['training_cost_covered_by_employer'] == false ? 'لا' : 'غير محدد'),
               ('الالتزام بالبقاء بعد التدريب', value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')),
             ]),
-            factsSection('10. الإنهاء والمستحقات', [
+            factsSection('المادة الثامنة: الإنهاء والمستحقات', [
               ('مدة الإشعار المتبادل بالأيام', value(termination, 'mutual_notice_days', detail('termination_notice'))),
               ('مهلة تسوية المستحقات بالأيام', value(termination, 'settlement_days')),
               ('تسليم شهادة الخبرة', termination['experience_certificate'] == true ? 'نعم' : termination['experience_certificate'] == false ? 'لا' : 'غير محدد'),
             ]),
-            factsSection('11. النزاعات', [
+            factsSection('المادة التاسعة: التسوية والنزاعات', [
               ('التسوية الودية (أيام)', value(disputes, 'amicable_settlement_days', '—')),
               ('الجهة المختصة / المدينة', value(disputes, 'competent_authority_and_city')),
               ('عدد النسخ', value(document, 'copies_count', '2')),
             ]),
-            sectionTitle('12. الملحقات'),
+            sectionTitle('المادة العاشرة: العهد والملحقات'),
             dataTable('جدول العهدة', const ['البند', 'الحالة', 'تاريخ التسليم', 'توقيع/اسم المستلم'], custodyItems, const ['item', 'condition', 'delivery_date', 'receiver_signature']),
             dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
-            section('أحكام عامة',
+            section('المادة الحادية عشرة: أحكام عامة',
                 '${detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')}. ${detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')} وتُعد الملاحق جزءًا من الاتفاقية. تفسر وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام.'),
-            sectionTitle('التوقيع'),
-            pw.SizedBox(height: 6),
-            pw.Container(
-              padding: const pw.EdgeInsets.all(4),
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: ReportPdfTheme.officialBorder, width: .7),
-                borderRadius: pw.BorderRadius.circular(4),
-              ),
-              child: pw.Row(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+            pw.Inseparable(
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  signatureBlock('الطرف الثاني: الموظف', employeeName, employeeSignatureBytes, employeeSignature['date']?.toString() ?? ''),
-                  pw.SizedBox(width: 14),
-                  pw.Container(width: .7, height: 72, color: ReportPdfTheme.officialBorder),
-                  pw.SizedBox(width: 14),
-                  signatureBlock('الطرف الأول: المنشأة', value(employer, 'representative_name'), employerSignatureBytes, employerSignature['date']?.toString() ?? ''),
+                  sectionTitle('التوقيعات'),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(10),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: legalBorder, width: .55),
+                    ),
+                    child: pw.Row(
+                      textDirection: pw.TextDirection.rtl,
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        signatureBlock(
+                          'الطرف الأول: صاحب العمل',
+                          value(employer, 'representative_name'),
+                          employerSignatureBytes,
+                          employerSignature['date']?.toString() ?? '',
+                          includeStamp: true,
+                        ),
+                        pw.SizedBox(width: 18),
+                        signatureBlock(
+                          'الطرف الثاني: الموظف',
+                          employeeName,
+                          employeeSignatureBytes,
+                          employeeSignature['date']?.toString() ?? '',
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
