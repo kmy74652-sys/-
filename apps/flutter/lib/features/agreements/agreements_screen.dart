@@ -1719,41 +1719,42 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             .replaceFirst(RegExp(r'^\s*[0-9٠-٩]+[.)\-ـ:：]\s*'), '')
             .trim();
         return pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 1),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Expanded(
-              child: pw.Text(
-                cleanText,
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(
-                  font: arabicFont,
-                  fontSize: 9,
-                  lineSpacing: 1.2,
-                  color: legalInk,
+          padding: const pw.EdgeInsets.only(bottom: 1),
+          child: pw.Row(
+            textDirection: pw.TextDirection.rtl,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Container(
+                width: 24,
+                alignment: pw.Alignment.topCenter,
+                child: pw.Text(
+                  '${index + 1}.',
+                  textDirection: pw.TextDirection.ltr,
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(
+                    font: arabicBoldFont,
+                    fontSize: 9,
+                    color: legalNavy,
+                  ),
                 ),
               ),
-            ),
-            pw.SizedBox(width: 4),
-            pw.Container(
-              width: 24,
-              alignment: pw.Alignment.topRight,
-              child: pw.Text(
-                '${index + 1}. ',
-                textDirection: pw.TextDirection.ltr,
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                  font: arabicBoldFont,
-                  fontSize: 9,
-                  color: legalNavy,
+              pw.SizedBox(width: 4),
+              pw.Expanded(
+                child: pw.Text(
+                  cleanText,
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.right,
+                  style: pw.TextStyle(
+                    font: arabicFont,
+                    fontSize: 9,
+                    lineSpacing: 1.2,
+                    color: legalInk,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      );
+            ],
+          ),
+        );
       }
       pw.Widget permissionDetails(String raw) {
         final entries = raw
@@ -2008,7 +2009,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         padding: const pw.EdgeInsets.only(bottom: 2),
         child: pw.RichText(
           textDirection: pw.TextDirection.rtl,
-          textAlign: pw.TextAlign.left,
+          textAlign: pw.TextAlign.right,
           text: pw.TextSpan(
             children: [
               pw.TextSpan(
@@ -2051,9 +2052,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Row(
+                textDirection: pw.TextDirection.rtl,
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
                   pw.Expanded(
+                    flex: 4,
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                       children: [
@@ -2068,7 +2071,9 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                   ),
                   pw.SizedBox(width: 16),
                   pw.Expanded(
+                    flex: 6,
                     child: pw.Row(
+                      textDirection: pw.TextDirection.rtl,
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
                       children: [
                         pw.Expanded(
@@ -2139,14 +2144,18 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           build: (_) => [
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 3, bottom: 2),
-              child: pw.Text(
-                'اتفاقية عمل',
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                  font: arabicBoldFont,
-                  fontSize: 17,
-                  color: legalNavy,
+              child: pw.Container(
+                width: double.infinity,
+                alignment: pw.Alignment.center,
+                child: pw.Text(
+                  'اتفاقية عمل',
+                  textDirection: pw.TextDirection.rtl,
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(
+                    font: arabicBoldFont,
+                    fontSize: 17,
+                    color: legalNavy,
+                  ),
                 ),
               ),
             ),
