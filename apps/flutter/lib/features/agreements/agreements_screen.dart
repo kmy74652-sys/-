@@ -1132,9 +1132,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       final paymentCycle = _paymentCycleName(
         value(compensation, 'payment_cycle', detail('payment_cycle', 'غير محددة')),
       );
-      final dutiesFromAppendix = appendices['job_data'] is Map
-          ? Map<String, dynamic>.from(appendices['job_data'])
-          : job;
       final otherAllowances = mapList(compensation['other_allowances']);
       final otherLeaves = mapList(schedule['other_leaves']);
       final custodyItems = mapList(appendices['custody_items']);
@@ -1560,12 +1557,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ('عدد النسخ', value(document, 'copies_count', '2')),
             ]),
             sectionTitle('12. الملحقات'),
-            factsSection('ملحق بيانات الوظيفة', [
-              ('المسمى الوظيفي', value(dutiesFromAppendix, 'title', agreementTitle)),
-              ('القسم أو الإدارة', value(dutiesFromAppendix, 'department', '—')),
-              ('مكان العمل', value(dutiesFromAppendix, 'workplace', '—')),
-              ('الصلاحيات المحاسبية', value(dutiesFromAppendix, 'accounting_system_permissions', '—')),
-            ]),
             dataTable('جدول العهدة', const ['البند', 'الحالة', 'تاريخ التسليم', 'توقيع/اسم المستلم'], custodyItems, const ['item', 'condition', 'delivery_date', 'receiver_signature']),
             dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
             section('أحكام عامة',
@@ -2007,7 +1998,6 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
 
           _sectionTitle('12. الملحقات'),
-          const Text('ملحق بيانات الوظيفة يُنشأ تلقائيًا من بيانات القسم الرابع.', textAlign: TextAlign.right, style: TextStyle(fontSize: 12)),
           _dataRows('جدول العهدة', _custodyItems, const [
             ('item', 'البند'), ('condition', 'الحالة'), ('delivery_date', 'تاريخ التسليم'), ('receiver_signature', 'توقيع/اسم المستلم'),
           ]),
