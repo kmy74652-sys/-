@@ -19,10 +19,15 @@ class AgreementsScreen extends StatefulWidget {
   State<AgreementsScreen> createState() => _AgreementsScreenState();
 }
 
-class _AgreementsScreenState extends State<AgreementsScreen> {
+class _AgreementsScreenState extends State<AgreementsScreen>
+    with SingleTickerProviderStateMixin {
   final _db = Supabase.instance.client;
   bool _busy = true;
   bool _saving = false;
+  late final TabController _tabs;
+  bool _changeFlowAvailable = true;
+  String? _editingAgreementId;
+  bool _editingAcceptedAgreement = false;
   String? _error;
   String? _notice;
   Map<String, dynamic>? _profile;
@@ -128,6 +133,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   String? _membershipId;
   bool _loadingAgreementNumber = false;
   bool _printingAgreement = false;
+  int _signaturePadEpoch = 0;
 
   bool _has(String permission) =>
       ((_profile?['permissions'] as List?) ?? []).contains(permission);
@@ -554,6 +560,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 2, vsync: this);
     _load();
   }
 
@@ -592,6 +599,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           .whereType<String>()
           .toList();
       List<Map<String, dynamic>> versions = [], responses = [], approvals = [];
+      var changeFlowAvailable = true;
+      List<Map<String, dynamic>> changeRequests = [];
       if (versionIds.isNotEmpty) {
         versions = List<Map<String, dynamic>>.from(
           await _db
@@ -621,6 +630,36 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               .inFilter('agreement_id', ids)
               .limit(100),
         );
+        try {
+          changeRequests = List<Map<String, dynamic>>.from(
+            await _db
+                .from('employee_agreement_change_requests')
+                .select('id,agreement_id,base_version_id,proposed_version_id,request_type,status,requested_by,request_note,employee_note,proposed_effective_from,proposed_effective_to,requested_at,responded_at')
+                .inFilter('agreement_id', ids)
+                .order('requested_at', ascending: false)
+                .limit(300),
+          );
+        } on PostgrestException catch (e) {
+          if (e.code == '42P01' || e.code == 'PGRST205') {
+            changeFlowAvailable = false;
+          } else {
+            rethrow;
+          }
+        }
+      }
+      final proposedVersionIds = changeRequests
+          .map((request) => request['proposed_version_id'])
+          .whereType<String>()
+          .toSet()
+          .toList();
+      if (proposedVersionIds.isNotEmpty) {
+        versions.addAll(List<Map<String, dynamic>>.from(
+          await _db
+              .from('employee_agreement_versions')
+              .select('id,agreement_id,version_no,title,terms,responsibilities,content_hash,status,published_at')
+              .inFilter('id', proposedVersionIds)
+              .limit(300),
+        ));
       }
       final byVersion = {for (final v in versions) v['id'].toString(): v};
       final responseByVersion = {
@@ -629,6 +668,17 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       final approvalByVersion = {
         for (final a in approvals) a['version_id'].toString(): a,
       };
+      final proposedVersionById = {
+        for (final version in versions) version['id'].toString(): version,
+      };
+      final requestsByAgreement = <String, List<Map<String, dynamic>>>{};
+      for (final request in changeRequests) {
+        request['proposed_version'] =
+            proposedVersionById[request['proposed_version_id']?.toString()];
+        requestsByAgreement
+            .putIfAbsent(request['agreement_id'].toString(), () => [])
+            .add(request);
+      }
       for (final row in rows) {
         final v = byVersion[row['current_version_id']];
         row['version'] = v;
@@ -638,6 +688,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         row['approval'] = v == null
             ? null
             : approvalByVersion[v['id'].toString()];
+        row['change_requests'] = requestsByAgreement[row['id'].toString()] ?? [];
       }
       List<Map<String, dynamic>> members = [];
       if ((p['permissions'] as List? ?? []).contains(
@@ -658,6 +709,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         _profile = p;
         _rows = rows;
         _members = members;
+        _changeFlowAvailable = changeFlowAvailable;
         if (_membershipId == null ||
             !members.any((m) => m['id'].toString() == _membershipId)) {
           _membershipId = members.isEmpty
@@ -702,20 +754,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     }
   }
 
-  Future<void> _create() async {
-    if (!_formKey.currentState!.validate() ||
-        _membershipId == null ||
-        _profile == null)
-      return;
-    if (_employerSignature == null || _employeeSignature == null) {
-      setState(() => _signatureError = 'أكمل توقيع الطرفين قبل حفظ الاتفاقية.');
-      return;
-    }
-    setState(() => _signatureError = null);
-    final employee = _members.firstWhere(
-      (member) => member['id'].toString() == _membershipId,
-      orElse: () => <String, dynamic>{},
-    );
+  Map<String, dynamic> _agreementTerms(Map<String, dynamic> employee) {
     List<Map<String, String>> rowsJson(
       List<Map<String, TextEditingController>> rows,
     ) => rows
@@ -748,183 +787,402 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
       'salary_review_cycle': _salaryReviewCycle,
       'social_insurance': _socialInsurance,
     };
-    await _action(
-      'تم حفظ مسودة الاتفاقية الشاملة. أرسلها للاعتماد ثم انشرها.',
-      () async {
-        await _db.rpc(
-          'create_employee_agreement',
-          params: {
-            'p_organization_id': _value(
-              _profile!,
-              'institutionId',
-              'institution_id',
-            ),
-            'p_membership_id': _membershipId,
-            'p_agreement_no': _no.text.trim(),
-            'p_title': _extra['job_title']!.text.trim(),
-            'p_terms': {
-              'clauses': <String>[],
-              'responsibilities': duties,
-              'employer': {
-                'name': _extra['employer_name']!.text.trim(),
-                'commercial_registration': _extra['employer_registration']!.text.trim(),
-                'address': _extra['employer_address']!.text.trim(),
-                'representative_name': _extra['representative_name']!.text.trim(),
-                'representative_title': _extra['representative_title']!.text.trim(),
-                'phone': _extra['employer_phone']!.text.trim(),
-                'email': _extra['employer_email']!.text.trim(),
-              },
-              'employee': {
-                'name': employee['display_name']?.toString() ?? '',
-                'nationality': _nationality == 'أخرى'
-                    ? _extra['employee_nationality']!.text.trim()
-                    : _nationality,
-                'identity_number': _extra['employee_card_number']!.text.trim(),
-                'birth_date': _dateOfBirth.text.trim(),
-                'qualification': _extra['employee_qualification']!.text.trim(),
-                'address': _extra['employee_address']!.text.trim(),
-                'phone': _extra['employee_phone']!.text.trim(),
-                'email': _extra['employee_email']!.text.trim(),
-              },
-              'document': {
-                'document_date': _documentDate.text.trim(),
-                'city': _extra['agreement_city']!.text.trim(),
-                'workflow_status_at_creation': 'draft',
-                'copies_count': _extra['copies_count']!.text.trim(),
-              },
-              'job': {
-                'title': _extra['job_title']!.text.trim(),
-                'department': _extra['department']!.text.trim(),
-                'direct_supervisor': _extra['supervisor']!.text.trim(),
-                'workplace': _extra['workplace']!.text.trim(),
-                'accounting_system_permissions': _extra['accounting_permissions']!.text.trim(),
-                'duties': duties,
-              },
-              'term': {
-                'contract_type': _contractType,
-                'start_date': _from.text.trim(),
-                'end_date': _to.text.trim(),
-                'renewal_notice_days': _extra['renewal_notice_days']!.text.trim(),
-                'probation_months': _extra['probation_months']!.text.trim(),
-                'probation_termination_notice_days': _extra['probation_notice_days']!.text.trim(),
-              },
-              'compensation': compensation,
-              'schedule': workSchedule,
-              'confidentiality': {
-                'duration_years': _extra['confidentiality_years']!.text.trim(),
-                'non_compete_enabled': _nonCompeteEnabled,
-                'non_compete_years': _nonCompeteEnabled ? _extra['non_compete_years']!.text.trim() : '',
-                'non_compete_scope': _nonCompeteEnabled ? _extra['non_compete_scope']!.text.trim() : '',
-                'non_compete_compensation': _nonCompeteEnabled ? _extra['non_compete_compensation']!.text.trim() : '',
-              },
-              'performance_training': {
-                'evaluation_cycle_months': _extra['evaluation_months']!.text.trim(),
-                'training_cost_covered_by_employer': _trainingCovered,
-                'post_training_retention': _extra['training_retention']!.text.trim(),
-              },
-              'termination': {
-                'mutual_notice_days': _extra['mutual_notice_days']!.text.trim(),
-                'settlement_days': _extra['settlement_days']!.text.trim(),
-                'experience_certificate': _experienceCertificate,
-              },
-              'disputes': {
-                'amicable_settlement_days': _extra['amicable_days']!.text.trim(),
-                'competent_authority_and_city': _extra['jurisdiction']!.text.trim(),
-              },
-              'appendices': {
-                'job_data': {
-                  'title': _extra['job_title']!.text.trim(),
-                  'department': _extra['department']!.text.trim(),
-                  'workplace': _extra['workplace']!.text.trim(),
-                  'duties': duties,
-                  'accounting_system_permissions': _extra['accounting_permissions']!.text.trim(),
-                },
-                'custody_items': rowsJson(_custodyItems),
-                'amendments': rowsJson(_amendments),
-              },
-              'signatures': {
-                'employer': {
-                  'png_base64': base64Encode(_employerSignature!),
-                  'date': _employerSignatureDate.text.trim(),
-                },
-                'employee': {
-                  'png_base64': base64Encode(_employeeSignature!),
-                  'date': _employeeSignatureDate.text.trim(),
-                },
-              },
-              // Keep established keys for existing screens and older PDFs.
-              'agreement_details': {
-                'duration': _duration.text.trim(),
-                'salary_amount': _salaryAmount.text.trim(),
-                'currency': _currencyCode,
-                'payment_cycle': _paymentCycle,
-                'working_hours': 'ساعات يومية ${_extra['daily_work_hours']!.text.trim()}؛ ${_extra['work_start_time']!.text.trim()}–${_extra['work_end_time']!.text.trim()}',
-                'working_days': _restDays.join('، '),
-                'attendance_time': _extra['work_start_time']!.text.trim(),
-                'break_time': _breakTime.text.trim(),
-                'departure_time': _extra['work_end_time']!.text.trim(),
-                'custody': _custody.text.trim(),
-                'termination_notice': _extra['mutual_notice_days']!.text.trim(),
-                'allowances': 'سكن ${_extra['housing_allowance']!.text.trim()}؛ نقل ${_extra['transport_allowance']!.text.trim()}؛ اتصال ${_extra['phone_allowance']!.text.trim()}',
-                'bonuses': '${_extra['bonus_name']!.text.trim()} ${_extra['bonus_amount']!.text.trim()} ${_currencyShort(_currencyCode)}',
-                'annual_leave': _annualLeave.text.trim(),
-                'seasonal_terms': _seasonalTerms.text.trim(),
-                'additional_conditions': _additionalConditions.text.trim(),
-              },
-            },
-            'p_effective_from': _from.text.trim(),
-            'p_effective_to': _contractType == 'fixed' ? _to.text.trim() : null,
-          },
-        );
-        _no.clear();
-        _duties.clear();
-        _tasks.clear();
-        _newTask.clear();
-        _duration.clear();
-        _salaryAmount.clear();
-        _currencyCode = 'YER';
-        _paymentCycle = 'monthly';
-        _workingDays.clear();
-        _attendanceTime.clear();
-        _breakTime.clear();
-        _departureTime.clear();
-        _custody.clear();
-        _terminationNotice.clear();
-        _allowances.clear();
-        _bonuses.clear();
-        _annualLeave.clear();
-        _seasonalTerms.clear();
-        _additionalConditions.clear();
-        for (final controller in _extra.values) {
-          controller.clear();
-        }
-        _extra['job_title']!.text = 'محاسب';
-        _extra['copies_count']!.text = '2';
-        _nationality = 'يمني';
-        _contractType = 'fixed';
-        _paymentMethod = 'bank';
-        _salaryReviewCycle = 'annual';
-        _socialInsurance = null;
-        _nonCompeteEnabled = false;
-        _trainingCovered = null;
-        _experienceCertificate = null;
-        _restDays.clear();
-        _employerSignature = null;
-        _employeeSignature = null;
-        _dateOfBirth.clear();
-        _documentDate.text = DateTime.now().toIso8601String().substring(0, 10);
-        _employerSignatureDate.text = DateTime.now().toIso8601String().substring(0, 10);
-        _employeeSignatureDate.text = DateTime.now().toIso8601String().substring(0, 10);
-        for (final rows in [_otherAllowances, _otherLeaves, _custodyItems, _amendments]) {
-          for (final row in rows) {
-            for (final controller in row.values) {
-              controller.dispose();
-            }
-          }
-          rows.clear();
-        }
+    return {
+      'clauses': <String>[],
+      'responsibilities': duties,
+      'employer': {
+        'name': _extra['employer_name']!.text.trim(),
+        'commercial_registration': _extra['employer_registration']!.text.trim(),
+        'address': _extra['employer_address']!.text.trim(),
+        'representative_name': _extra['representative_name']!.text.trim(),
+        'representative_title': _extra['representative_title']!.text.trim(),
+        'phone': _extra['employer_phone']!.text.trim(),
+        'email': _extra['employer_email']!.text.trim(),
       },
+      'employee': {
+        'name': employee['display_name']?.toString() ?? '',
+        'nationality': _nationality == 'أخرى'
+            ? _extra['employee_nationality']!.text.trim()
+            : _nationality,
+        'identity_number': _extra['employee_card_number']!.text.trim(),
+        'birth_date': _dateOfBirth.text.trim(),
+        'qualification': _extra['employee_qualification']!.text.trim(),
+        'address': _extra['employee_address']!.text.trim(),
+        'phone': _extra['employee_phone']!.text.trim(),
+        'email': _extra['employee_email']!.text.trim(),
+      },
+      'document': {
+        'document_date': _documentDate.text.trim(),
+        'city': _extra['agreement_city']!.text.trim(),
+        'workflow_status_at_creation': 'draft',
+        'copies_count': _extra['copies_count']!.text.trim(),
+      },
+      'job': {
+        'title': _extra['job_title']!.text.trim(),
+        'department': _extra['department']!.text.trim(),
+        'direct_supervisor': _extra['supervisor']!.text.trim(),
+        'workplace': _extra['workplace']!.text.trim(),
+        'accounting_system_permissions': _extra['accounting_permissions']!.text.trim(),
+        'duties': duties,
+      },
+      'term': {
+        'contract_type': _contractType,
+        'start_date': _from.text.trim(),
+        'end_date': _to.text.trim(),
+        'renewal_notice_days': _extra['renewal_notice_days']!.text.trim(),
+        'probation_months': _extra['probation_months']!.text.trim(),
+        'probation_termination_notice_days': _extra['probation_notice_days']!.text.trim(),
+      },
+      'compensation': compensation,
+      'schedule': workSchedule,
+      'confidentiality': {
+        'duration_years': _extra['confidentiality_years']!.text.trim(),
+        'non_compete_enabled': _nonCompeteEnabled,
+        'non_compete_years': _nonCompeteEnabled ? _extra['non_compete_years']!.text.trim() : '',
+        'non_compete_scope': _nonCompeteEnabled ? _extra['non_compete_scope']!.text.trim() : '',
+        'non_compete_compensation': _nonCompeteEnabled ? _extra['non_compete_compensation']!.text.trim() : '',
+      },
+      'performance_training': {
+        'evaluation_cycle_months': _extra['evaluation_months']!.text.trim(),
+        'training_cost_covered_by_employer': _trainingCovered,
+        'post_training_retention': _extra['training_retention']!.text.trim(),
+      },
+      'termination': {
+        'mutual_notice_days': _extra['mutual_notice_days']!.text.trim(),
+        'settlement_days': _extra['settlement_days']!.text.trim(),
+        'experience_certificate': _experienceCertificate,
+      },
+      'disputes': {
+        'amicable_settlement_days': _extra['amicable_days']!.text.trim(),
+        'competent_authority_and_city': _extra['jurisdiction']!.text.trim(),
+      },
+      'appendices': {
+        'job_data': {
+          'title': _extra['job_title']!.text.trim(),
+          'department': _extra['department']!.text.trim(),
+          'workplace': _extra['workplace']!.text.trim(),
+          'duties': duties,
+          'accounting_system_permissions': _extra['accounting_permissions']!.text.trim(),
+        },
+        'custody_items': rowsJson(_custodyItems),
+        'amendments': rowsJson(_amendments),
+      },
+      'signatures': {
+        'employer': {
+          if (_employerSignature != null)
+            'png_base64': base64Encode(_employerSignature!),
+          'date': _employerSignatureDate.text.trim(),
+        },
+        'employee': {
+          if (_employeeSignature != null)
+            'png_base64': base64Encode(_employeeSignature!),
+          'date': _employeeSignature == null ? '' : _employeeSignatureDate.text.trim(),
+        },
+      },
+      // Keep established keys for existing screens and older PDFs.
+      'agreement_details': {
+        'duration': _duration.text.trim(),
+        'salary_amount': _salaryAmount.text.trim(),
+        'currency': _currencyCode,
+        'payment_cycle': _paymentCycle,
+        'working_hours': 'ساعات يومية ${_extra['daily_work_hours']!.text.trim()}؛ ${_extra['work_start_time']!.text.trim()}–${_extra['work_end_time']!.text.trim()}',
+        'working_days': _restDays.join('، '),
+        'attendance_time': _extra['work_start_time']!.text.trim(),
+        'break_time': _breakTime.text.trim(),
+        'departure_time': _extra['work_end_time']!.text.trim(),
+        'custody': _custody.text.trim(),
+        'termination_notice': _extra['mutual_notice_days']!.text.trim(),
+        'allowances': 'سكن ${_extra['housing_allowance']!.text.trim()}؛ نقل ${_extra['transport_allowance']!.text.trim()}؛ اتصال ${_extra['phone_allowance']!.text.trim()}',
+        'bonuses': '${_extra['bonus_name']!.text.trim()} ${_extra['bonus_amount']!.text.trim()} ${_currencyShort(_currencyCode)}',
+        'annual_leave': _annualLeave.text.trim(),
+        'seasonal_terms': _seasonalTerms.text.trim(),
+        'additional_conditions': _additionalConditions.text.trim(),
+      },
+    };
+  }
+
+  void _resetAgreementForm() {
+    _formKey.currentState?.reset();
+    _title.text = 'اتفاقية عمل موظف';
+    _from.text = DateTime.now().toIso8601String().substring(0, 10);
+    _no.clear();
+    _duties.clear();
+    _tasks.clear();
+    _newTask.clear();
+    _duration.clear();
+    _salaryAmount.clear();
+    _currencyCode = 'YER';
+    _paymentCycle = 'monthly';
+    _workingDays.clear();
+    _attendanceTime.clear();
+    _breakTime.clear();
+    _departureTime.clear();
+    _custody.clear();
+    _terminationNotice.clear();
+    _allowances.clear();
+    _bonuses.clear();
+    _annualLeave.clear();
+    _seasonalTerms.clear();
+    _additionalConditions.clear();
+    for (final controller in _extra.values) {
+      controller.clear();
+    }
+    _extra['job_title']!.text = 'محاسب';
+    _extra['copies_count']!.text = '2';
+    _nationality = 'يمني';
+    _contractType = 'fixed';
+    _paymentMethod = 'bank';
+    _salaryReviewCycle = 'annual';
+    _socialInsurance = null;
+    _nonCompeteEnabled = false;
+    _trainingCovered = null;
+    _experienceCertificate = null;
+    _restDays.clear();
+    _employerSignature = null;
+    _employeeSignature = null;
+    _signatureError = null;
+    _dateOfBirth.clear();
+    _documentDate.text = DateTime.now().toIso8601String().substring(0, 10);
+    _employerSignatureDate.text = DateTime.now().toIso8601String().substring(0, 10);
+    _employeeSignatureDate.text = DateTime.now().toIso8601String().substring(0, 10);
+    for (final rows in [_otherAllowances, _otherLeaves, _custodyItems, _amendments]) {
+      for (final row in rows) {
+        for (final controller in row.values) {
+          controller.dispose();
+        }
+      }
+      rows.clear();
+    }
+    _editingAgreementId = null;
+    _editingAcceptedAgreement = false;
+    _signaturePadEpoch++;
+  }
+
+  Future<void> _create() async {
+    if (!_formKey.currentState!.validate() ||
+        _membershipId == null ||
+        _profile == null) return;
+    if (_employerSignature == null ||
+        (!_editingAcceptedAgreement && _employeeSignature == null)) {
+      setState(() => _signatureError = _editingAcceptedAgreement
+          ? 'أكمل توقيع صاحب العمل؛ موافقة الموظف على التعديل ستتم من حسابه.'
+          : 'أكمل توقيع الطرفين قبل حفظ الاتفاقية.');
+      return;
+    }
+    setState(() => _signatureError = null);
+    final employee = _members.firstWhere(
+      (member) => member['id'].toString() == _membershipId,
+      orElse: () => <String, dynamic>{},
     );
+    final terms = _agreementTerms(employee);
+    final editingId = _editingAgreementId;
+    final requestingAmendment = _editingAcceptedAgreement;
+    final title = _extra['job_title']!.text.trim();
+    final effectiveFrom = _from.text.trim();
+    final effectiveTo = _contractType == 'fixed' ? _to.text.trim() : null;
+    final saveMessage = requestingAmendment
+        ? 'أُرسل طلب تعديل الاتفاقية للموظف؛ تبقى النسخة الحالية سارية حتى موافقته.'
+        : editingId != null
+            ? 'تم تحديث مسودة الاتفاقية.'
+            : 'تم حفظ مسودة الاتفاقية. أرسلها للاعتماد ثم انشرها.';
+    await _action(saveMessage, () async {
+      if (editingId == null) {
+        await _db.rpc('create_employee_agreement', params: {
+          'p_organization_id': _value(_profile!, 'institutionId', 'institution_id'),
+          'p_membership_id': _membershipId,
+          'p_agreement_no': _no.text.trim(),
+          'p_title': title,
+          'p_terms': terms,
+          'p_effective_from': effectiveFrom,
+          'p_effective_to': effectiveTo,
+        });
+      } else if (requestingAmendment) {
+        await _db.rpc('request_employee_agreement_change', params: {
+          'p_agreement_id': editingId,
+          'p_request_type': 'amendment',
+          'p_title': title,
+          'p_terms': terms,
+          'p_effective_from': effectiveFrom,
+          'p_effective_to': effectiveTo,
+          'p_note': null,
+        });
+      } else {
+        await _db.rpc('update_employee_agreement_draft', params: {
+          'p_agreement_id': editingId,
+          'p_title': title,
+          'p_terms': terms,
+          'p_effective_from': effectiveFrom,
+          'p_effective_to': effectiveTo,
+        });
+      }
+      if (mounted) setState(_resetAgreementForm);
+    });
+    if (mounted && _notice == saveMessage && _error == null) {
+      _tabs.animateTo(1);
+    }
+  }
+
+  void _startEditing(Map<String, dynamic> agreement, {required bool amendment}) {
+    Map<String, dynamic> map(Object? raw) => raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
+    String text(Map<String, dynamic> source, String key, [String fallback = '']) =>
+        source[key]?.toString() ?? fallback;
+    final version = map(agreement['version']);
+    final terms = map(version['terms']);
+    final employer = map(terms['employer']);
+    final employee = map(terms['employee']);
+    final document = map(terms['document']);
+    final job = map(terms['job']);
+    final term = map(terms['term']);
+    final compensation = map(terms['compensation']);
+    final schedule = map(terms['schedule']);
+    final confidentiality = map(terms['confidentiality']);
+    final training = map(terms['performance_training']);
+    final termination = map(terms['termination']);
+    final disputes = map(terms['disputes']);
+    final appendices = map(terms['appendices']);
+    final details = map(terms['agreement_details']);
+    final signatures = map(terms['signatures']);
+    final employerSignature = map(signatures['employer']);
+    final employeeSignature = map(signatures['employee']);
+    void setExtra(String key, Object? value) {
+      _extra[key]!.text = value?.toString() ?? '';
+    }
+    void setRows(
+      List<Map<String, TextEditingController>> target,
+      Object? raw,
+    ) {
+      for (final row in target) {
+        for (final controller in row.values) {
+          controller.dispose();
+        }
+      }
+      target.clear();
+      if (raw is! List) return;
+      for (final rawRow in raw.whereType<Map>()) {
+        target.add({
+          for (final entry in Map<String, dynamic>.from(rawRow).entries)
+            entry.key: TextEditingController(text: entry.value?.toString() ?? ''),
+        });
+      }
+    }
+    Uint8List? signatureBytes(Map<String, dynamic> signature) {
+      final encoded = signature['png_base64']?.toString() ?? '';
+      if (encoded.isEmpty) return null;
+      try {
+        return base64Decode(encoded);
+      } catch (_) {
+        return null;
+      }
+    }
+    setState(() {
+      _resetAgreementForm();
+      _membershipId = agreement['membership_id']?.toString();
+      _no.text = text(agreement, 'agreement_no');
+      _extra['employer_name']!.text = text(employer, 'name');
+      _extra['employer_registration']!.text = text(employer, 'commercial_registration');
+      _extra['employer_address']!.text = text(employer, 'address');
+      _extra['representative_name']!.text = text(employer, 'representative_name');
+      _extra['representative_title']!.text = text(employer, 'representative_title');
+      _extra['employer_phone']!.text = text(employer, 'phone');
+      _extra['employer_email']!.text = text(employer, 'email');
+      final nationality = text(employee, 'nationality', 'يمني');
+      _nationality = const ['يمني', 'سعودي'].contains(nationality) ? nationality : 'أخرى';
+      setExtra('employee_nationality', _nationality == 'أخرى' ? nationality : '');
+      setExtra('employee_card_number', employee['identity_number']);
+      setExtra('employee_qualification', employee['qualification']);
+      setExtra('employee_address', employee['address']);
+      setExtra('employee_phone', employee['phone']);
+      setExtra('employee_email', employee['email']);
+      _dateOfBirth.text = text(employee, 'birth_date');
+      _documentDate.text = text(document, 'document_date');
+      setExtra('agreement_city', document['city']);
+      setExtra('copies_count', document['copies_count'] ?? '2');
+      setExtra('job_title', text(job, 'title', text(version, 'title', 'محاسب')));
+      setExtra('department', job['department']);
+      setExtra('supervisor', job['direct_supervisor']);
+      setExtra('workplace', job['workplace']);
+      setExtra('accounting_permissions', job['accounting_system_permissions']);
+      _tasks
+        ..clear()
+        ..addAll((version['responsibilities'] is List
+            ? version['responsibilities'] as List
+            : terms['responsibilities'] is List
+                ? terms['responsibilities'] as List
+                : const <dynamic>[]).map((item) => item.toString()));
+      _contractType = text(term, 'contract_type', 'fixed');
+      _from.text = text(term, 'start_date', text(agreement, 'effective_from'));
+      _to.text = text(term, 'end_date', text(agreement, 'effective_to'));
+      setExtra('renewal_notice_days', term['renewal_notice_days']);
+      setExtra('probation_months', term['probation_months']);
+      setExtra('probation_notice_days', term['probation_termination_notice_days']);
+      _salaryAmount.text = text(compensation, 'base_salary', text(details, 'salary_amount'));
+      _currencyCode = text(compensation, 'currency', text(details, 'currency', 'YER'));
+      _paymentCycle = text(compensation, 'payment_cycle', text(details, 'payment_cycle', 'monthly'));
+      setExtra('housing_allowance', compensation['housing_allowance']);
+      setExtra('transport_allowance', compensation['transport_allowance']);
+      setExtra('phone_allowance', compensation['phone_allowance']);
+      setExtra('pay_day', compensation['monthly_pay_day']);
+      _paymentMethod = text(compensation, 'payment_method', 'bank');
+      setExtra('bonus_name', compensation['bonus_name']);
+      setExtra('bonus_amount', compensation['bonus_amount']);
+      _salaryReviewCycle = text(compensation, 'salary_review_cycle', 'annual');
+      _socialInsurance = compensation['social_insurance'] as bool?;
+      setRows(_otherAllowances, compensation['other_allowances']);
+      setExtra('daily_work_hours', schedule['daily_hours']);
+      setExtra('work_start_time', schedule['start_time'] ?? details['attendance_time']);
+      setExtra('work_end_time', schedule['end_time'] ?? details['departure_time']);
+      setExtra('overtime_rate', schedule['overtime_rate']);
+      _annualLeave.text = text(schedule, 'annual_leave_days', text(details, 'annual_leave'));
+      _breakTime.text = text(details, 'break_time');
+      final rawRestDays = schedule['weekly_rest_days'];
+      _restDays
+        ..clear()
+        ..addAll(rawRestDays is List
+            ? rawRestDays.map((day) => day.toString())
+            : text(details, 'working_days').split(RegExp(r'[,،]')).map((day) => day.trim()).where((day) => day.isNotEmpty));
+      setRows(_otherLeaves, schedule['other_leaves']);
+      setExtra('confidentiality_years', confidentiality['duration_years']);
+      _nonCompeteEnabled = confidentiality['non_compete_enabled'] == true;
+      setExtra('non_compete_years', confidentiality['non_compete_years']);
+      setExtra('non_compete_scope', confidentiality['non_compete_scope']);
+      setExtra('non_compete_compensation', confidentiality['non_compete_compensation']);
+      setExtra('evaluation_months', training['evaluation_cycle_months']);
+      _trainingCovered = training['training_cost_covered_by_employer'] as bool?;
+      setExtra('training_retention', training['post_training_retention']);
+      setExtra('mutual_notice_days', termination['mutual_notice_days'] ?? details['termination_notice']);
+      setExtra('settlement_days', termination['settlement_days']);
+      _experienceCertificate = termination['experience_certificate'] as bool?;
+      setExtra('amicable_days', map(terms['disputes'])['amicable_settlement_days']);
+      setExtra('jurisdiction', disputes['competent_authority_and_city']);
+      _duration.text = text(details, 'duration');
+      _workingDays.text = text(details, 'working_days');
+      _attendanceTime.text = text(details, 'attendance_time');
+      _departureTime.text = text(details, 'departure_time');
+      _custody.text = text(details, 'custody');
+      _terminationNotice.text = text(details, 'termination_notice');
+      _allowances.text = text(details, 'allowances');
+      _bonuses.text = text(details, 'bonuses');
+      _seasonalTerms.text = text(details, 'seasonal_terms');
+      _additionalConditions.text = text(details, 'additional_conditions');
+      setRows(_custodyItems, appendices['custody_items']);
+      setRows(_amendments, appendices['amendments']);
+      _employerSignature = amendment ? null : signatureBytes(employerSignature);
+      _employeeSignature = amendment ? null : signatureBytes(employeeSignature);
+      _employerSignatureDate.text = amendment
+          ? DateTime.now().toIso8601String().substring(0, 10)
+          : text(employerSignature, 'date');
+      _employeeSignatureDate.text = amendment ? '' : text(employeeSignature, 'date');
+      _editingAgreementId = agreement['id']?.toString();
+      _editingAcceptedAgreement = amendment;
+      _signatureError = null;
+      _error = null;
+      _notice = amendment
+          ? 'تعديل مقترح لاتفاقية معتمدة؛ لا تتغير النسخة السارية قبل موافقة الموظف.'
+          : 'تعديل مسودة الاتفاقية.';
+    });
+    _tabs.animateTo(0);
   }
 
   bool _hasAgreementInput() {
@@ -1189,7 +1447,10 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         'pending_approval': 'بانتظار اعتماد المالك',
         'published': 'بانتظار قبول الموظف',
         'accepted': 'مقبولة',
+        'pending_employee': 'بانتظار موافقة الموظف',
+        'approved': 'موافق عليه',
         'rejected': 'مرفوضة',
+        'cancelled': 'مسحوب',
         'superseded': 'مستبدلة',
         'expired': 'منتهية',
         'revoked': 'مسحوبة',
@@ -2186,37 +2447,64 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               ),
             )
           : null,
-      child: RefreshIndicator(
-        onRefresh: _load,
-        child: _busy
-              ? ListView(
-                  children: [
-                    SizedBox(height: 220),
-                    Center(child: CircularProgressIndicator()),
-                  ],
-                )
-              : ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  if (_error != null) _message(_error!, Colors.red),
-                  if (_notice != null) _message(_notice!, Colors.green),
-                  if (_has('employee_agreements.manage'))
-                    _createForm(),
-                  if (_rows.where((e) => e['status'] != 'superseded').isEmpty)
-                    const Card(
-                      child: Padding(
-                        padding: EdgeInsets.all(18),
-                        child: Text(
-                          'لا توجد اتفاقية عمل',
-                          textAlign: TextAlign.center,
+      child: Column(
+        children: [
+          if (_error != null || _notice != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 0),
+              child: _error != null
+                  ? _message(_error!, Colors.red)
+                  : _message(_notice!, Colors.green),
+            ),
+          TabBar(
+            controller: _tabs,
+            labelColor: AppColors.navy,
+            tabs: [
+              Tab(text: _has('employee_agreements.manage') ? 'اتفاقية العمل' : 'إنشاء اتفاقية'),
+              const Tab(text: 'الاتفاقيات المحفوظة'),
+            ],
+          ),
+          Expanded(
+            child: _busy
+                ? const Center(child: CircularProgressIndicator())
+                : TabBarView(
+                    controller: _tabs,
+                    children: [
+                      _has('employee_agreements.manage')
+                          ? RefreshIndicator(
+                              onRefresh: _load,
+                              child: ListView(
+                                padding: const EdgeInsets.all(12),
+                                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                                children: [_createForm()],
+                              ),
+                            )
+                          : const Center(child: Text('لا تملك صلاحية إنشاء اتفاقية عمل.')),
+                      RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView(
+                          padding: const EdgeInsets.all(12),
+                          children: [
+                            if (_rows.where((e) => e['status'] != 'superseded').isEmpty)
+                              const Card(
+                                child: Padding(
+                                  padding: EdgeInsets.all(18),
+                                  child: Text(
+                                    'لا توجد اتفاقيات محفوظة',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                            ..._rows
+                                .where((e) => e['status'] != 'superseded')
+                                .map(_agreementCard),
+                          ],
                         ),
                       ),
-                    ),
-                  ..._rows
-                      .where((e) => e['status'] != 'superseded')
-                      .map(_agreementCard),
-                ],
-              ),
+                    ],
+                  ),
+          ),
+        ],
       ),
     ),
   );
@@ -2462,6 +2750,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           _field(_additionalConditions, 'شروط إضافية', maxLines: 2),
           _sectionTitle('التوقيع'),
           _SignaturePad(
+            key: ValueKey('employer-signature-$_signaturePadEpoch'),
             title: 'توقيع المنشأة *',
             onChanged: (bytes) => setState(() {
               _employerSignature = bytes;
@@ -2469,19 +2758,33 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
             }),
           ),
           _dateChoice(_employerSignatureDate, 'تاريخ توقيع المنشأة', required: true, validator: _signatureDateValidator),
-          _SignaturePad(
-            title: 'توقيع الموظف *',
-            onChanged: (bytes) => setState(() {
-              _employeeSignature = bytes;
-              _signatureError = null;
-            }),
-          ),
-          _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الموظف', required: true, validator: _signatureDateValidator),
+          if (!_editingAcceptedAgreement) ...[
+            _SignaturePad(
+              key: ValueKey('employee-signature-$_signaturePadEpoch'),
+              title: 'توقيع الموظف *',
+              onChanged: (bytes) => setState(() {
+                _employeeSignature = bytes;
+                _signatureError = null;
+              }),
+            ),
+            _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الموظف', required: true, validator: _signatureDateValidator),
+          ] else
+            const Text(
+              'يُطلب توقيع الموظف على النسخة المقترحة بعد مراجعتها من حسابه.',
+              textAlign: TextAlign.right,
+              style: TextStyle(color: AppColors.navy),
+            ),
           if (_signatureError != null) _message(_signatureError!, Colors.red),
           FilledButton.icon(
             onPressed: _saving || _loadingAgreementNumber ? null : _create,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('حفظ الاتفاقية كمسودة'),
+            label: Text(
+              _editingAcceptedAgreement
+                  ? 'إرسال طلب التعديل للموظف'
+                  : _editingAgreementId != null
+                      ? 'حفظ تعديل المسودة'
+                      : 'حفظ الاتفاقية كمسودة',
+            ),
           ),
         ],
       ),
@@ -2567,6 +2870,256 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     ),
   );
 
+  Future<void> _cancelApproval(Map<String, dynamic> agreement) async {
+    final id = agreement['id'].toString();
+    await _action('أُلغي طلب الاعتماد وأُعيدت الاتفاقية إلى المسودات.', () async {
+      await _db.rpc('cancel_employee_agreement_approval', params: {
+        'p_agreement_id': id,
+        'p_note': null,
+      });
+    });
+  }
+
+  Future<void> _archiveUnacceptedAgreement(Map<String, dynamic> agreement) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف الاتفاقية'),
+        content: const Text(
+          'سيتم إخراجها من مسار العمل وأرشفتها مع الاحتفاظ بسجل التدقيق. هل تريد المتابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('أرشفة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _action('تمت أرشفة الاتفاقية مع حفظ سجلها.', () async {
+      await _db.rpc('archive_unaccepted_employee_agreement', params: {
+        'p_agreement_id': agreement['id'].toString(),
+        'p_note': 'أرشفة بطلب الإدارة قبل الاعتماد النهائي',
+      });
+    });
+  }
+
+  Future<void> _requestApprovedAgreementAction(
+    Map<String, dynamic> agreement,
+    String requestType,
+  ) async {
+    if (!_changeFlowAvailable) {
+      setState(() => _error = 'يتطلب هذا الإجراء تطبيق ترحيل مسار موافقات الاتفاقيات.');
+      return;
+    }
+    final (title, body, success) = switch (requestType) {
+      'revocation' => (
+        'طلب إلغاء الاعتماد',
+        'سيبقى الاتفاق المعتمد سارياً حتى يوافق الموظف على طلب الإلغاء.',
+        'أُرسل طلب إلغاء الاعتماد للموظف.',
+      ),
+      _ => (
+        'طلب حذف الاتفاقية',
+        'لن تُحذف الاتفاقية مادياً؛ ستُسحب وتُؤرشف فقط بعد موافقة الموظف، مع حفظ سجل التدقيق.',
+        'أُرسل طلب الحذف للموظف؛ الاتفاقية باقية حتى يوافق.',
+      ),
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('إرسال الطلب'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _action(success, () async {
+      await _db.rpc('request_employee_agreement_change', params: {
+        'p_agreement_id': agreement['id'].toString(),
+        'p_request_type': requestType,
+        'p_title': null,
+        'p_terms': null,
+        'p_effective_from': null,
+        'p_effective_to': null,
+        'p_note': null,
+      });
+    });
+  }
+
+  Future<void> _respondToAgreementChange(
+    Map<String, dynamic> request,
+    String decision,
+  ) async {
+    if (decision == 'rejected') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('رفض طلب التغيير'),
+          content: const Text(
+            'سيبقى الاتفاق المعتمد الحالي سارياً دون تغيير. هل تريد تأكيد الرفض؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('تأكيد الرفض'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    final id = request['id'].toString();
+    final note = _notes.putIfAbsent('change:$id', TextEditingController.new).text;
+    await _action(
+      decision == 'approved' ? 'تمت الموافقة على طلب الاتفاقية.' : 'تم رفض طلب الاتفاقية؛ الاتفاقية الحالية لم تتغير.',
+      () async {
+        await _db.rpc('respond_employee_agreement_change_request', params: {
+          'p_request_id': id,
+          'p_decision': decision,
+          'p_note': note.trim().isEmpty ? null : note.trim(),
+        });
+      },
+    );
+  }
+
+  Future<void> _cancelAgreementChange(Map<String, dynamic> request) async {
+    final id = request['id'].toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('سحب الطلب'),
+        content: const Text('هل تريد سحب الطلب قبل أن يرد الموظف؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إبقاء الطلب')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('سحب الطلب')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _action('تم سحب الطلب.', () async {
+      await _db.rpc('cancel_employee_agreement_change_request', params: {
+        'p_request_id': id,
+        'p_note': null,
+      });
+    });
+  }
+
+  Widget _changeRequestCard(
+    Map<String, dynamic> request, {
+    required bool own,
+    required Map<String, dynamic> agreement,
+  }) {
+    final requestId = request['id'].toString();
+    final requestType = request['request_type']?.toString() ?? '';
+    final requestStatus = request['status']?.toString() ?? '';
+    final requestTitle = switch (requestType) {
+      'amendment' => 'تعديل مقترح',
+      'revocation' => 'إلغاء اعتماد',
+      'deletion' => 'حذف وأرشفة',
+      _ => 'طلب اتفاقية',
+    };
+    final note = _notes.putIfAbsent('change:$requestId', TextEditingController.new);
+    final proposal = request['proposed_version'] is Map
+        ? Map<String, dynamic>.from(request['proposed_version'])
+        : null;
+    final proposedDuties = proposal?['responsibilities'] is List
+        ? (proposal!['responsibilities'] as List).map((item) => item.toString()).toList()
+        : <String>[];
+    final requestedByMe = request['requested_by']?.toString() == _db.auth.currentUser?.id;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F7FA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFD9E0E8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('$requestTitle · ${_status(requestStatus)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          if (request['requested_at'] != null)
+            Text('تاريخ الطلب: ${_date(request['requested_at'])}', textAlign: TextAlign.right),
+          if ((request['request_note']?.toString().trim().isNotEmpty ?? false))
+            Text('ملاحظة الإدارة: ${request['request_note']}', textAlign: TextAlign.right),
+          if ((request['employee_note']?.toString().trim().isNotEmpty ?? false))
+            Text('رد الموظف: ${request['employee_note']}', textAlign: TextAlign.right),
+          if (requestType == 'amendment') ...[
+            Text(
+              'الإصدار المقترح: ${proposal?['version_no'] ?? 'غير متاح'} · ${proposal?['title'] ?? 'تعذر تحميل النسخة المقترحة'}',
+              textAlign: TextAlign.right,
+            ),
+            if (proposedDuties.isNotEmpty) ...[
+              const Text('المهام والمسؤوليات في النسخة المقترحة:', style: TextStyle(fontWeight: FontWeight.bold)),
+              ...proposedDuties.asMap().entries.map((entry) => Text('${entry.key + 1}. ${entry.value}', textAlign: TextAlign.right)),
+            ],
+            if (proposal != null)
+              OutlinedButton.icon(
+                onPressed: _printingAgreement
+                    ? null
+                    : () => _printAgreement({
+                        ...agreement,
+                        'version': proposal,
+                        'current_version_no': proposal['version_no'],
+                        'effective_from': request['proposed_effective_from'],
+                        'effective_to': request['proposed_effective_to'],
+                      }),
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('معاينة وطباعة النسخة المقترحة'),
+              ),
+          ],
+          if (own && requestStatus == 'pending_employee') ...[
+            _field(note, 'ملاحظة اختيارية للموظف'),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.icon(
+                  onPressed: _saving ? null : () => _respondToAgreementChange(request, 'approved'),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('موافقة'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _respondToAgreementChange(request, 'rejected'),
+                  icon: const Icon(Icons.close, size: 18),
+                  label: const Text('رفض'),
+                ),
+              ],
+            ),
+          ],
+          if (requestStatus == 'pending_employee' && requestedByMe && _has('employee_agreements.manage'))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _saving ? null : () => _cancelAgreementChange(request),
+                icon: const Icon(Icons.undo, size: 18),
+                label: const Text('سحب الطلب'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _agreementCard(Map<String, dynamic> a) {
     final id = a['id'].toString(), status = a['status'].toString();
     final version = a['version'] is Map
@@ -2576,6 +3129,10 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         ? Map<String, dynamic>.from(a['approval'])
         : null;
     final own = a['membership_id']?.toString() == _profile?['id']?.toString();
+    final changeRequests = a['change_requests'] is List
+        ? (a['change_requests'] as List).whereType<Map>().map((r) => Map<String, dynamic>.from(r)).toList()
+        : <Map<String, dynamic>>[];
+    final hasPendingChange = changeRequests.any((r) => r['status'] == 'pending_employee');
     final terms = version?['terms'] is Map
         ? Map<String, dynamic>.from(version!['terms'])
         : <String, dynamic>{};
@@ -2815,6 +3372,96 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
                 child: const Text('رفض الاتفاقية'),
               ),
             ],
+            if (_has('employee_agreements.manage') && status == 'draft')
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _startEditing(a, amendment: false),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('تعديل المسودة'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('حذف'),
+                  ),
+                ],
+              ),
+            if (_has('employee_agreements.manage') && status == 'pending_approval')
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _cancelApproval(a),
+                    icon: const Icon(Icons.undo, size: 18),
+                    label: const Text('إلغاء الاعتماد'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('حذف'),
+                  ),
+                ],
+              ),
+            if (_has('employee_agreements.manage') &&
+                (status == 'published' || status == 'rejected'))
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
+                  icon: const Icon(Icons.archive_outlined, size: 18),
+                  label: const Text('أرشفة الاتفاقية'),
+                ),
+              ),
+            if (_has('employee_agreements.manage') && status == 'accepted') ...[
+              if (hasPendingChange)
+                const Text(
+                  'يوجد طلب تغيير بانتظار الموظف؛ تبقى النسخة المعتمدة الحالية سارية.',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(color: AppColors.navy),
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _saving || !_changeFlowAvailable
+                          ? null
+                          : () => _startEditing(a, amendment: true),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('طلب تعديل'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving || !_changeFlowAvailable
+                          ? null
+                          : () => _requestApprovedAgreementAction(a, 'revocation'),
+                      icon: const Icon(Icons.cancel_outlined, size: 18),
+                      label: const Text('إلغاء الاعتماد'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving || !_changeFlowAvailable
+                          ? null
+                          : () => _requestApprovedAgreementAction(a, 'deletion'),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('حذف'),
+                    ),
+                  ],
+                ),
+            ],
+            if (changeRequests.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('طلبات تغيير الاتفاقية', style: TextStyle(fontWeight: FontWeight.bold)),
+              ...changeRequests.map(
+                (request) => _changeRequestCard(request, own: own, agreement: a),
+              ),
+            ],
           ],
         ),
       ),
@@ -2823,6 +3470,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
 
   @override
   void dispose() {
+    _tabs.dispose();
     for (final c in _notes.values) {
       c.dispose();
     }
@@ -2868,7 +3516,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
 }
 
 class _SignaturePad extends StatefulWidget {
-  const _SignaturePad({required this.title, required this.onChanged});
+  const _SignaturePad({super.key, required this.title, required this.onChanged});
   final String title;
   final ValueChanged<Uint8List?> onChanged;
 
