@@ -927,6 +927,220 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     );
   }
 
+  bool _hasAgreementInput() {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final extraInput = _extra.entries.any((entry) {
+      final defaultValue = switch (entry.key) {
+        'job_title' => 'محاسب',
+        'copies_count' => '2',
+        _ => '',
+      };
+      return entry.value.text.trim() != defaultValue;
+    });
+    final otherInput = [
+      _to,
+      _duties,
+      _duration,
+      _salaryAmount,
+      _workingDays,
+      _attendanceTime,
+      _breakTime,
+      _departureTime,
+      _custody,
+      _terminationNotice,
+      _allowances,
+      _bonuses,
+      _annualLeave,
+      _seasonalTerms,
+      _additionalConditions,
+      _dateOfBirth,
+    ].any((controller) => controller.text.trim().isNotEmpty);
+    final changedDate = [
+      _from,
+      _documentDate,
+      _employerSignatureDate,
+      _employeeSignatureDate,
+    ].any((controller) => controller.text.trim() != today);
+    final hasRows = [
+      _otherAllowances,
+      _otherLeaves,
+      _custodyItems,
+      _amendments,
+    ].any((rows) => rows.any(
+      (row) => row.values.any((controller) => controller.text.trim().isNotEmpty),
+    ));
+    return extraInput ||
+        otherInput ||
+        changedDate ||
+        hasRows ||
+        _tasks.isNotEmpty ||
+        _newTask.text.trim().isNotEmpty ||
+        _restDays.isNotEmpty ||
+        _socialInsurance != null ||
+        _trainingCovered != null ||
+        _experienceCertificate != null ||
+        _nonCompeteEnabled ||
+        _employerSignature != null ||
+        _employeeSignature != null;
+  }
+
+  void _replaceSampleRows(
+    List<Map<String, TextEditingController>> rows,
+    Map<String, String> values,
+  ) {
+    for (final row in rows) {
+      for (final controller in row.values) {
+        controller.dispose();
+      }
+    }
+    rows
+      ..clear()
+      ..add({
+        for (final entry in values.entries)
+          entry.key: TextEditingController(text: entry.value),
+      });
+  }
+
+  Future<void> _fillSampleAgreement() async {
+    if (_hasAgreementInput()) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تعبئة نموذج تجريبي'),
+          content: const Text(
+            'سيتم استبدال البيانات الحالية ببيانات تجريبية للمعاينة. '
+            'لن تُحفظ في النظام بمجرد تعبئتها. هل تريد المتابعة؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('متابعة'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    String dateText(DateTime date) =>
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day);
+    final end = DateTime(today.year + 1, today.month, today.day);
+    final todayText = dateText(start);
+
+    setState(() {
+      const sampleFields = <String, String>{
+        'employer_name': 'شركة نموذج تجريبية',
+        'employer_registration': '1234567890',
+        'employer_address': 'صنعاء، الجمهورية اليمنية',
+        'representative_name': 'أحمد محمد صالح',
+        'representative_title': 'المدير التنفيذي',
+        'employer_phone': '777000000',
+        'employer_email': 'demo@example.com',
+        'employee_nationality': '',
+        'employee_card_number': '00000000000',
+        'employee_qualification': 'بكالوريوس محاسبة',
+        'employee_address': 'صنعاء، الجمهورية اليمنية',
+        'employee_phone': '777000001',
+        'employee_email': 'employee@example.com',
+        'agreement_city': 'صنعاء',
+        'job_title': 'محاسب',
+        'department': 'الإدارة المالية',
+        'supervisor': 'مدير الإدارة المالية',
+        'workplace': 'المقر الرئيسي - صنعاء',
+        'accounting_permissions': 'إدخال القيود وإعداد التقارير المالية',
+        'renewal_notice_days': '30',
+        'probation_months': '3',
+        'probation_notice_days': '7',
+        'housing_allowance': '50000',
+        'transport_allowance': '20000',
+        'phone_allowance': '5000',
+        'pay_day': '30',
+        'bonus_name': 'مكافأة أداء',
+        'bonus_amount': '25000',
+        'daily_work_hours': '8',
+        'work_start_time': '08:00 ص',
+        'work_end_time': '04:00 م',
+        'overtime_rate': '150',
+        'confidentiality_years': '3',
+        'non_compete_years': '',
+        'non_compete_scope': '',
+        'non_compete_compensation': '',
+        'evaluation_months': '6',
+        'training_retention': 'الاستمرار لمدة ستة أشهر بعد التدريب',
+        'mutual_notice_days': '30',
+        'settlement_days': '15',
+        'amicable_days': '30',
+        'jurisdiction': 'المحكمة المختصة في صنعاء',
+        'copies_count': '2',
+      };
+      for (final entry in sampleFields.entries) {
+        _extra[entry.key]!.text = entry.value;
+      }
+      _title.text = 'نموذج اتفاقية عمل تجريبي';
+      _from.text = todayText;
+      _to.text = dateText(end);
+      _documentDate.text = todayText;
+      _dateOfBirth.text = '1990-05-14';
+      _employerSignatureDate.text = todayText;
+      _employeeSignatureDate.text = todayText;
+      _salaryAmount.text = '250000';
+      _currencyCode = 'YER';
+      _paymentCycle = 'monthly';
+      _contractType = 'fixed';
+      _paymentMethod = 'bank';
+      _salaryReviewCycle = 'annual';
+      _annualLeave.text = '30';
+      _workingDays.text = 'الأحد - الخميس';
+      _breakTime.text = '12:00 م - 01:00 م';
+      _duration.text = '12 شهرًا';
+      _duties.text = 'إعداد القيود المحاسبية وإعداد التقارير المالية';
+      _seasonalTerms.text = 'تطبق ترتيبات العمل المعتمدة خلال المواسم والعطل.';
+      _additionalConditions.text = 'تُحفظ سرية بيانات المنشأة والعملاء.';
+      _nationality = 'يمني';
+      _socialInsurance = true;
+      _trainingCovered = true;
+      _experienceCertificate = true;
+      _nonCompeteEnabled = false;
+      _restDays
+        ..clear()
+        ..add('الجمعة');
+      _tasks
+        ..clear()
+        ..addAll(['إعداد القيود المحاسبية', 'إعداد التقارير المالية']);
+      _newTask.clear();
+      _employerSignature = null;
+      _employeeSignature = null;
+      _signatureError = null;
+      _replaceSampleRows(_otherAllowances, {
+        'name': 'بدل طبيعة عمل',
+        'amount': '15000',
+      });
+      _replaceSampleRows(_otherLeaves, {'type': 'إجازة مرضية', 'days': '10'});
+      _replaceSampleRows(_custodyItems, {
+        'item': 'حاسوب محمول',
+        'condition': 'جديد',
+        'delivery_date': todayText,
+        'receiver_signature': 'الموظف - توقيع تجريبي',
+      });
+      _replaceSampleRows(_amendments, {
+        'text': 'نموذج توضيحي؛ لا يوجد تعديل فعلي.',
+        'date': todayText,
+        'party_one_signature': 'توقيع تجريبي',
+        'party_two_signature': 'توقيع تجريبي',
+      });
+      _error = null;
+      _notice =
+          'عُبئت الحقول ببيانات تجريبية للمعاينة فقط؛ لن تُحفظ إلا عند الضغط على «حفظ الاتفاقية كمسودة». ';
+    });
+  }
+
   Future<void> _managerDecision(String id, String decision) async {
     final note = _notes.putIfAbsent(id, TextEditingController.new).text;
     await _action(
@@ -1732,6 +1946,18 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     child: AppShell(
       title: 'اتفاقيات الموظفين',
       subtitle: 'العقود والاتفاقيات والردود',
+      titleBarActions: _has('employee_agreements.manage')
+          ? TextButton.icon(
+              onPressed: _busy ? null : _fillSampleAgreement,
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('نموذج'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.navy,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            )
+          : null,
       child: RefreshIndicator(
         onRefresh: _load,
         child: _busy
