@@ -1720,39 +1720,41 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             .trim();
         return pw.Padding(
           padding: const pw.EdgeInsets.only(bottom: 1),
-          child: pw.Row(
+          child: pw.Directionality(
             textDirection: pw.TextDirection.rtl,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Container(
-                width: 24,
-                alignment: pw.Alignment.topCenter,
-                child: pw.Text(
-                  '${index + 1}.',
-                  textDirection: pw.TextDirection.ltr,
-                  textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(
-                    font: arabicBoldFont,
-                    fontSize: 9,
-                    color: legalNavy,
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Container(
+                  width: 24,
+                  alignment: pw.Alignment.topCenter,
+                  child: pw.Text(
+                    '${index + 1}.',
+                    textDirection: pw.TextDirection.ltr,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      font: arabicBoldFont,
+                      fontSize: 9,
+                      color: legalNavy,
+                    ),
                   ),
                 ),
-              ),
-              pw.SizedBox(width: 4),
-              pw.Expanded(
-                child: pw.Text(
-                  cleanText,
-                  textDirection: pw.TextDirection.rtl,
-                  textAlign: pw.TextAlign.right,
-                  style: pw.TextStyle(
-                    font: arabicFont,
-                    fontSize: 9,
-                    lineSpacing: 1.2,
-                    color: legalInk,
+                pw.SizedBox(width: 4),
+                pw.Expanded(
+                  child: pw.Text(
+                    cleanText,
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      font: arabicFont,
+                      fontSize: 9,
+                      lineSpacing: 1.2,
+                      color: legalInk,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       }
@@ -2046,7 +2048,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Row(
-                textDirection: pw.TextDirection.rtl,
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
                   pw.Expanded(
@@ -2067,7 +2068,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                   pw.Expanded(
                     flex: 6,
                     child: pw.Row(
-                      textDirection: pw.TextDirection.rtl,
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
                       children: [
                         pw.Expanded(
