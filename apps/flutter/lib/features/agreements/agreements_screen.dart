@@ -1697,7 +1697,7 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         pw.MultiPage(
           pageTheme: pw.PageTheme(
             pageFormat: PdfPageFormat.a4,
-            margin: const pw.EdgeInsets.fromLTRB(57, 20, 57, 42),
+            margin: const pw.EdgeInsets.fromLTRB(57, 57, 57, 57),
             textDirection: pw.TextDirection.rtl,
             theme: pdfTheme,
             buildBackground: (_) => pw.Container(
