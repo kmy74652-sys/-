@@ -464,6 +464,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 textAlign: TextAlign.right,
                 decoration: const InputDecoration(
                   labelText: 'إضافة مهمة',
+                  helperText: 'اكتب رقم المهمة يدوياً ضمن النص، مثل: 1. إعداد القيود',
                   isDense: true,
                   contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                   border: OutlineInputBorder(),
@@ -1578,20 +1579,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 .where((item) => item.isNotEmpty)
                 .toList()
           : <String>[];
-      final cleanResponsibilities = responsibilities
-          .map((item) => item.replaceFirst(RegExp(r'^\s*[0-9٠-٩]+\s*[-.)]\s*'), '').trim())
-          .where((item) => item.isNotEmpty)
-          .toList();
       final rawPermissions = value(
         job,
         'accounting_system_permissions',
         'بحسب الصلاحيات التي تعتمدها المنشأة',
       );
-      final permissions = rawPermissions
-          .split(RegExp(r'\r?\n|[,،;؛]+|(?=\s*[0-9٠-٩]+\s*[-.)]\s*)'))
-          .map((item) => item.replaceFirst(RegExp(r'^\s*[0-9٠-٩]+\s*[-.)]\s*'), '').trim())
-          .where((item) => item.isNotEmpty)
-          .toList();
       final arabicFont = pw.Font.ttf(
         await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
       );
@@ -1636,7 +1628,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       final otherAllowances = mapList(compensation['other_allowances']);
       final otherLeaves = mapList(schedule['other_leaves']);
       final custodyItems = mapList(appendices['custody_items']);
-      final amendments = mapList(appendices['amendments']);
+      final custodyDetails = custodyItems.map((item) {
+        final itemName = value(item, 'item');
+        final condition = value(item, 'condition');
+        final deliveryDate = _pdfDate(item['delivery_date']);
+        final receiver = item['receiver_signature']?.toString().trim() ?? '';
+        final receiverText = receiver.isEmpty ? '' : '، والمستلم/توقيعه $receiver';
+        return '$itemName (بحالة $condition)، وذلك بتاريخ ${deliveryDate}م$receiverText';
+      }).join('، و');
       final restDays = schedule['weekly_rest_days'] is List
           ? (schedule['weekly_rest_days'] as List).map((day) => day.toString()).join('، ')
           : detail('working_days', 'غير محددة');
@@ -1683,42 +1682,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 ),
             ],
           ),
-        ),
-      );
-      pw.Widget numberedItem(int number, String text) => pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 2),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Expanded(
-              child: pw.Text(
-                text,
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(
-                  font: arabicBoldFont,
-                  fontSize: 9.5,
-                  lineSpacing: 1.35,
-                  color: legalInk,
-                ),
-              ),
-            ),
-            pw.SizedBox(width: 3),
-            pw.SizedBox(
-              width: 18,
-              child: pw.Text(
-                '$number.',
-                textDirection: pw.TextDirection.ltr,
-                textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(
-                  font: arabicBoldFont,
-                  fontSize: 9.5,
-                  lineSpacing: 1.35,
-                  color: legalInk,
-                ),
-              ),
-            ),
-          ],
         ),
       );
       (String, bool) plain(String text) => (text, false);
@@ -1775,122 +1738,22 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ),
         );
       }
-      pw.Widget dataTable(
-        String title,
-        List<String> headers,
-        List<Map<String, dynamic>> rows,
-        List<String> keys,
-      ) {
-        String fieldValue(Map<String, dynamic> row, String key) {
-          final raw = row[key]?.toString().trim() ?? '';
-          if (raw.isEmpty) return '—';
-          return key == 'date' || key.endsWith('_date') ? _pdfDate(raw) : raw;
-        }
-
-        return pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            sectionTitle(title),
-            if (rows.isEmpty)
-              paragraph('لا توجد بيانات مدخلة لهذا البند.')
-            else
-              for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
-                if (rows.length > 1)
-                  paragraph('البند رقم ${_arabicDigits('${rowIndex + 1}')}'),
-                pw.Container(
-                  margin: const pw.EdgeInsets.only(bottom: 5),
-                  padding: const pw.EdgeInsets.only(bottom: 5),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border(
-                      bottom: pw.BorderSide(color: legalBorder, width: .35),
-                    ),
-                  ),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: [
-                      for (var index = 0; index < keys.length; index++)
-                        factCell(
-                          headers[index],
-                          fieldValue(rows[rowIndex], keys[index]),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-          ],
-        );
-      }
-      pw.Widget custodyTable() {
-        pw.Widget cell(String text, {bool heading = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: pw.Text(
-            text,
-            textDirection: pw.TextDirection.rtl,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(
-              font: heading ? arabicBoldFont : arabicFont,
-              fontSize: heading ? 8.5 : 8,
-              color: heading ? legalNavy : legalInk,
-            ),
-          ),
-        );
-        String fieldValue(Map<String, dynamic> row, String key) {
-          final raw = row[key]?.toString().trim() ?? '';
-          if (raw.isEmpty) return '—';
-          return key.endsWith('_date') ? _pdfDate(raw) : raw;
-        }
-
-        final rows = <pw.TableRow>[
-          pw.TableRow(
-            decoration: pw.BoxDecoration(color: legalLight),
-            children: [
-              cell('تاريخ التسليم', heading: true),
-              cell('اسم/توقيع المستلم', heading: true),
-              cell('الحالة', heading: true),
-              cell('البند', heading: true),
-            ],
-          ),
+      pw.Widget custodyClause() => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          sectionTitle('المادة الثامنة: العهدة'),
           if (custodyItems.isEmpty)
-            pw.TableRow(
-              children: [
-                cell(''),
-                cell(''),
-                cell(''),
-                cell('لا توجد بيانات مدخلة.'),
-              ],
-            )
+            paragraph('لا توجد عهدة مسجلة ضمن بيانات هذه الاتفاقية.')
           else
-            for (final item in custodyItems)
-              pw.TableRow(
-                children: [
-                  cell(fieldValue(item, 'delivery_date')),
-                  cell(fieldValue(item, 'receiver_signature')),
-                  cell(fieldValue(item, 'condition')),
-                  cell(fieldValue(item, 'item')),
-                ],
-              ),
-        ];
-        return pw.Inseparable(
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              sectionTitle('عاشراً: الملاحق'),
-              sectionTitle('جدول العهدة'),
-              pw.Table(
-                border: pw.TableBorder.all(color: legalBorder, width: .45),
-                defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-                columnWidths: const {
-                  0: pw.FlexColumnWidth(.95),
-                  1: pw.FlexColumnWidth(1.3),
-                  2: pw.FlexColumnWidth(.8),
-                  3: pw.FlexColumnWidth(1.0),
-                },
-                children: rows,
-              ),
-            ],
-          ),
-        );
-      }
+            contractParagraph([
+              plain('يُقرّ الطرف الثاني (الموظف: '),
+              variable(employeeName.isEmpty ? 'غير محدد' : employeeName),
+              plain(') باستلام العهدة العائدة للطرف الأول والمتمثلة في '),
+              variable(custodyDetails),
+              plain('، بحالة فنية سليمة وصالحة للاستخدام. ويتعهّد الطرف الثاني بالمحافظة على هذه العهدة وصيانتها وحصر استخدامها في أغراض العمل الرسمية فقط، وعدم التنازل عنها أو إتاحة استخدامها لأي طرف ثالث دون موافقة خطية مسبقة من الطرف الأول. كما يلتزم الطرف الثاني بإعادة العهدة إلى الطرف الأول بنفس الحالة التي تسلّمها عليها (مع مراعاة الاستهلاك الطبيعي الناتج عن الاستخدام المعتاد) عند انتهاء علاقة العمل أو إنهائها لأي سبب، أو متى طلب الطرف الأول استردادها، ويتحمل الطرف الثاني المسؤولية الكاملة والتعويض النظامي في حال تعرضها للتلف أو الفقدان نتيجة الإهمال أو سوء الاستخدام.'),
+            ]),
+        ],
+      );
       Uint8List croppedSignature(Uint8List bytes) {
         final decoded = img.decodePng(bytes);
         if (decoded == null) return bytes;
@@ -1991,9 +1854,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               ),
               pw.Container(
                 height: 24,
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: legalBorder, width: .5),
-                ),
               ),
             ],
             pw.SizedBox(height: 4),
@@ -2218,16 +2078,17 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             contractParagraph([
               plain('ويلتزم بأداء المهام التالية بحسب البيانات المعتمدة:'),
             ]),
-            if (cleanResponsibilities.isEmpty)
-              numberedItem(1, 'وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
+            if (responsibilities.isEmpty)
+              contractParagraph([
+                variable('وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.'),
+              ])
             else
-              for (var index = 0; index < cleanResponsibilities.length; index++)
-                numberedItem(index + 1, cleanResponsibilities[index]),
+              for (final responsibility in responsibilities)
+                contractParagraph([variable(responsibility)]),
             contractParagraph([
               plain('وتكون صلاحياته في النظام المحاسبي بالقدر المحدد الآتي:'),
+              variable('\n$rawPermissions'),
             ]),
-            for (var index = 0; index < permissions.length; index++)
-              numberedItem(index + 1, permissions[index]),
             sectionTitle('المادة الثانية: مدة العقد وفترة التجربة'),
             contractParagraph([
               plain('هذا العقد '),
@@ -2282,11 +2143,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               contractParagraph([
                 plain('وتشمل البدلات الأخرى ما يأتي:'),
               ]),
-              for (var index = 0; index < otherAllowances.length; index++)
-                numberedItem(
-                  index + 1,
-                  '${value(otherAllowances[index], 'name')} بمبلغ ${value(otherAllowances[index], 'amount', '0')} $currency',
-                ),
+              for (final allowance in otherAllowances)
+                contractParagraph([
+                  plain('بدل '),
+                  variable(value(allowance, 'name')),
+                  plain(' بمبلغ '),
+                  variable('${value(allowance, 'amount', '0')} $currency'),
+                  plain('.'),
+                ]),
             ],
             sectionTitle('المادة الرابعة: ساعات العمل والإجازات'),
             contractParagraph([
@@ -2310,11 +2174,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               contractParagraph([
                 plain('وتشمل الإجازات الأخرى ما يأتي:'),
               ]),
-              for (var index = 0; index < otherLeaves.length; index++)
-                numberedItem(
-                  index + 1,
-                  '${value(otherLeaves[index], 'type')}، ومدتها ${value(otherLeaves[index], 'days')} يوماً',
-                ),
+              for (final leave in otherLeaves)
+                contractParagraph([
+                  plain('إجازة '),
+                  variable(value(leave, 'type')),
+                  plain(' مدتها '),
+                  variable(value(leave, 'days')),
+                  plain(' يوماً.'),
+                ]),
             ],
             sectionTitle('المادة الخامسة: السرية وعدم المنافسة'),
             contractParagraph([
@@ -2356,12 +2223,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               variable(detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')),
               plain('. كما تطبق الشروط الإضافية الآتية: '),
               variable(detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')),
-              plain('. وتعد الملاحق المرفقة، بما فيها جداول العهدة والتعديلات، جزءاً من الاتفاقية، ولا يعتد بأي تعديل إلا إذا كان مكتوباً وموقعاً من الطرفين. وتفسر الاتفاقية وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام. وقد حررت من '),
+              plain('. وتفسر الاتفاقية وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام. وقد حررت من '),
               variable(value(document, 'copies_count', '2')),
               plain(' نسخ أصلية، بيد كل طرف نسخة للعمل بموجبها.'),
             ]),
-            custodyTable(),
-            dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
+            custodyClause(),
             pw.Inseparable(
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -2720,7 +2586,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ]),
           _extraField('workplace', 'مكان العمل', required: true),
           _taskListEditor(),
-          _extraField('accounting_permissions', 'الصلاحيات المحاسبية', maxLines: 2),
+          _extraField('accounting_permissions', 'الصلاحيات المحاسبية (الترقيم يدوي)', maxLines: 2),
 
           _sectionTitle('5. المدة والتجربة'),
           _choiceField('نوع العقد', _contractType, const [
@@ -2857,9 +2723,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           _sectionTitle('11. الملحقات'),
           _dataRows('جدول العهدة', _custodyItems, const [
             ('item', 'البند'), ('condition', 'الحالة'), ('delivery_date', 'تاريخ التسليم'), ('receiver_signature', 'توقيع/اسم المستلم'),
-          ]),
-          _dataRows('ملحقات التعديل', _amendments, const [
-            ('text', 'نص التعديل'), ('date', 'التاريخ'), ('party_one_signature', 'توقيع الطرف الأول'), ('party_two_signature', 'توقيع الطرف الثاني'),
           ]),
           _field(_seasonalTerms, 'أحكام المواسم (اختياري)', maxLines: 2),
           _field(_additionalConditions, 'شروط إضافية', maxLines: 2),
