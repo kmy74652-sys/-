@@ -22,6 +22,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _db = Supabase.instance.client;
   bool _busy = true, _allowed = false, _owner = false;
+  bool _fontSaving = false;
+  String? _fontError;
   bool _branchManagementAllowed = false;
   bool _activityAllowed = false;
   bool _brandBusy = false;
@@ -1345,6 +1347,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
 
+  Future<void> _saveAppFontFamily(String? family) async {
+    if (family == null || _fontSaving || family == appFontFamily.value) return;
+    setState(() {
+      _fontSaving = true;
+      _fontError = null;
+    });
+    try {
+      await saveAppFontFamilyPreference(family);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _fontError = 'تعذر حفظ تفضيل الخط على هذا الجهاز.');
+      }
+    } finally {
+      if (mounted) setState(() => _fontSaving = false);
+    }
+  }
+
+  Widget _fontSettingsSection() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.text_fields, color: AppColors.navy),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'خط التطبيق',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              if (_fontSaving)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'اختر الخط لجميع شاشات التطبيق ومعاينة وملفات PDF. يُحفظ الاختيار على هذا الجهاز.',
+            textAlign: TextAlign.right,
+            style: TextStyle(color: AppColors.muted, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String>(
+            valueListenable: appFontFamily,
+            builder: (context, selectedFamily, _) =>
+                DropdownButtonFormField<String>(
+                  value: selectedFamily,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الخط'),
+                  items: appFontFamilyOptions.entries
+                      .map(
+                        (entry) => DropdownMenuItem<String>(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _fontSaving ? null : _saveAppFontFamily,
+                ),
+          ),
+          if (_fontError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _fontError!,
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => AppShell(
     title: 'إعدادات التطبيق والحساب',
@@ -1364,6 +1450,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: const TextStyle(color: Colors.red),
                     ),
                   ),
+                _fontSettingsSection(),
                 if (!_allowed)
                   const Card(
                     child: Padding(

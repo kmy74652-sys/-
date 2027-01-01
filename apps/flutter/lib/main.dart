@@ -10,6 +10,11 @@ import 'core/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await loadAppFontFamilyPreference();
+  } catch (error) {
+    debugPrint('تعذر تحميل تفضيل خط التطبيق: $error');
+  }
   ErrorWidget.builder = (details) {
     final stack = details.stack?.toString().trim();
     debugPrint(
@@ -130,40 +135,46 @@ class _AlshaeriAppState extends State<AlshaeriApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-    title: 'DOUNHI — Smart Business Management',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
-    routerConfig: appRouter,
-    builder: (context, child) {
-      final mediaQuery = MediaQuery.of(context);
-      return MediaQuery(
-        data: mediaQuery.copyWith(
-          textScaler: AppFontMetricTextScaler(parent: mediaQuery.textScaler),
-        ),
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox.shrink(),
-        ),
-      );
-    },
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: appFontFamily,
+    builder: (context, selectedFontFamily, _) => MaterialApp.router(
+      title: 'DOUNHI — Smart Business Management',
+      debugShowCheckedModeBanner: false,
+      theme: appTheme(fontFamily: selectedFontFamily),
+      routerConfig: appRouter,
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: AppFontMetricTextScaler(parent: mediaQuery.textScaler),
+          ),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
+    ),
   );
 }
 
 class ConfigurationApp extends StatelessWidget {
   const ConfigurationApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
-    home: const Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'أضف إعدادات Supabase عبر SUPABASE_URL وSUPABASE_ANON_KEY لتشغيل التطبيق.',
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: appFontFamily,
+    builder: (context, selectedFontFamily, _) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: appTheme(fontFamily: selectedFontFamily),
+      home: const Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'أضف إعدادات Supabase عبر SUPABASE_URL وSUPABASE_ANON_KEY لتشغيل التطبيق.',
+              ),
             ),
           ),
         ),

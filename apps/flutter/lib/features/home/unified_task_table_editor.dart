@@ -1400,10 +1400,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Future<void> _shareGeneralReportPdf(List<UnifiedTaskRowData> tasks) async {
     try {
       final reportTheme = await ReportPdfTheme.load();
-      final regularFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
-      final boldFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Bold.ttf');
-      final font = pw.Font.ttf(regularFontData);
-      final boldFont = pw.Font.ttf(boldFontData);
+      final font = await ReportPdfTheme.regularFont();
+      final boldFont = await ReportPdfTheme.boldFont();
       final document = pw.Document(theme: await ReportPdfTheme.pdfTheme(base: font, bold: boldFont));
       final texts = _UnifiedPdfTexts(
         arabicOrganization: reportTheme.settings.reportCompanyName,
@@ -2432,10 +2430,8 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
   Future<void> _exportPdf() async {
     try {
       final reportTheme = await ReportPdfTheme.load();
-      final regularFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
-      final boldFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Bold.ttf');
-      final font = pw.Font.ttf(regularFontData);
-      final boldFont = pw.Font.ttf(boldFontData);
+      final font = await ReportPdfTheme.regularFont();
+      final boldFont = await ReportPdfTheme.boldFont();
       if (!mounted) return;
       await showDialog<void>(
         context: context,

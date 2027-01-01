@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../core/theme.dart';
 import 'app_customizer.dart';
 import 'organization_branding.dart';
 
@@ -884,12 +885,24 @@ class ReportPdfTheme {
     return document.save();
   }
 
-  static Future<pw.Font> regularFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
-  static Future<pw.Font> boldFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansArabic-Bold.ttf'));
-  /// الخط العربي المضمن للمؤسسة، ويستخدم في الجداول والنصوص العربية الطويلة.
-  static Future<pw.Font> naskhFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/AlshaeriArabic-Regular.ttf'));
-  static Future<pw.Font> latinRegularFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
-  static Future<pw.Font> latinBoldFont() async => pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
+  static String _fontAsset(bool bold) {
+    final family = switch (appFontFamily.value) {
+      'NotoSansArabic' => 'NotoSansArabic',
+      'Amiri' => 'Amiri',
+      _ => 'Cairo',
+    };
+    return 'assets/fonts/$family-${bold ? 'Bold' : 'Regular'}.ttf';
+  }
+
+  static Future<pw.Font> regularFont() async =>
+      pw.Font.ttf(await rootBundle.load(_fontAsset(false)));
+  static Future<pw.Font> boldFont() async =>
+      pw.Font.ttf(await rootBundle.load(_fontAsset(true)));
+
+  /// الخط العربي المحدد في إعدادات التطبيق، ويستخدم في ملفات PDF.
+  static Future<pw.Font> naskhFont() async => regularFont();
+  static Future<pw.Font> latinRegularFont() async => regularFont();
+  static Future<pw.Font> latinBoldFont() async => boldFont();
 
   static Future<pw.ThemeData> pdfTheme({pw.Font? base, pw.Font? bold}) async {
     final regular = base ?? await regularFont();

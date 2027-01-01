@@ -1604,12 +1604,8 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         'accounting_system_permissions',
         'بحسب الصلاحيات التي تعتمدها المنشأة',
       );
-      final arabicFont = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
-      );
-      final arabicBoldFont = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/Amiri-Bold.ttf'),
-      );
+      final arabicFont = await ReportPdfTheme.regularFont();
+      final arabicBoldFont = await ReportPdfTheme.boldFont();
       final theme = await ReportPdfTheme.load();
       final pdfTheme = await ReportPdfTheme.pdfTheme(
         base: arabicFont,
