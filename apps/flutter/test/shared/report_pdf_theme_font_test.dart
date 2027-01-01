@@ -5,6 +5,7 @@ import '../../lib/core/theme.dart';
 import '../../lib/shared/report_pdf_theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final originalFamily = appFontFamily.value;
 
   tearDown(() => appFontFamily.value = originalFamily);
