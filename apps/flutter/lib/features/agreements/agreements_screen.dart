@@ -1688,14 +1688,12 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       pw.Widget numberedItem(int number, String text) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 2),
         child: pw.Row(
-          textDirection: pw.TextDirection.rtl,
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.SizedBox(
-              width: 18,
+            pw.Expanded(
               child: pw.Text(
-                '$number.',
-                textDirection: pw.TextDirection.ltr,
+                text,
+                textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
                   font: arabicBoldFont,
@@ -1706,10 +1704,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               ),
             ),
             pw.SizedBox(width: 3),
-            pw.Expanded(
+            pw.SizedBox(
+              width: 18,
               child: pw.Text(
-                text,
-                textDirection: pw.TextDirection.rtl,
+                '$number.',
+                textDirection: pw.TextDirection.ltr,
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
                   font: arabicBoldFont,
