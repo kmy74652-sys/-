@@ -8,12 +8,18 @@ void main() {
       Exception('أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.'),
     );
 
-    expect(message, 'تعذر إرسال الجدول: أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.');
+    expect(
+      message,
+      'تعذر إرسال الجدول: أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.',
+    );
   });
 
   test('preserves safe per-row failure summaries from task dispatch', () {
     final message = taskSubmissionErrorMessage(
-      Exception('تم إرسال 0 مهمة، وتعذر إرسال 1 مهمة:\nالمهمة 1: الموظف غير مرتبط بهذا المسمى الوظيفي.'),
+      Exception(
+        'تم إرسال 0 مهمة، وتعذر إرسال 1 مهمة:\n'
+        'المهمة 1: الموظف غير مرتبط بهذا المسمى الوظيفي.',
+      ),
     );
 
     expect(message, contains('تعذر إرسال 1 مهمة'));
@@ -25,6 +31,9 @@ void main() {
       Exception('TimeoutException: Future not completed'),
     );
 
-    expect(message, 'تعذر إرسال الجدول: تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.');
+    expect(
+      message,
+      'تعذر إرسال الجدول: تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.',
+    );
   });
 }
