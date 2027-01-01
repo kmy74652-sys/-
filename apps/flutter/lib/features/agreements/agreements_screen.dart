@@ -2330,11 +2330,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
     );
   }
 
-  String _arabicDigits(String value) => value.replaceAllMapped(
-    RegExp(r'[0-9]'),
-    (match) => '٠١٢٣٤٥٦٧٨٩'[int.parse(match.group(0)!)],
-  );
-
   Future<String> _nextAgreementNumber() async {
     final organizationId = _value(
       _profile!,
