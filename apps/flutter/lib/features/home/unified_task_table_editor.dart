@@ -10,9 +10,9 @@ import 'package:printing/printing.dart';
 import '../../core/theme.dart';
 import '../../shared/app_customizer.dart';
 import '../../shared/report_pdf_theme.dart';
-import '../../shared/user_error_messages.dart';
 import '../admin/report_designer_field_types.dart';
 import '../admin/report_field_config_editors.dart';
+import 'task_submission_error_message.dart';
 
 class UnifiedTaskTableEditor extends StatefulWidget {
   const UnifiedTaskTableEditor({
@@ -2416,7 +2416,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
       final message = errorText.contains('report_form_snapshot_immutable') ||
               errorText.contains('لا يمكن استبدال قالب تقرير')
           ? 'لا يمكن تغيير قالب تقرير مثبت على مهمة سابقة. أضف صف مهمة جديدًا واختر القالب له؛ تبقى التقارير السابقة محفوظة.'
-          : 'تعذر إرسال الجدول: ${userErrorMessage(error)}';
+          : taskSubmissionErrorMessage(error);
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(content: Text(message, textAlign: TextAlign.right)),
