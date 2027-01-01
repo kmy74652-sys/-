@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -1928,6 +1929,42 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ),
         );
       }
+      Uint8List croppedSignature(Uint8List bytes) {
+        final decoded = img.decodePng(bytes);
+        if (decoded == null) return bytes;
+        var left = decoded.width;
+        var top = decoded.height;
+        var right = -1;
+        var bottom = -1;
+        for (var y = 0; y < decoded.height; y++) {
+          for (var x = 0; x < decoded.width; x++) {
+            final pixel = decoded.getPixel(x, y);
+            if ((pixel.r + pixel.g + pixel.b) / 3 < 248) {
+              if (x < left) left = x;
+              if (x > right) right = x;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+            }
+          }
+        }
+        if (right < left || bottom < top) return bytes;
+        final padding = (decoded.width * .035).round().clamp(8, 28).toInt();
+        left = (left - padding).clamp(0, decoded.width - 1).toInt();
+        top = (top - padding).clamp(0, decoded.height - 1).toInt();
+        right = (right + padding).clamp(0, decoded.width - 1).toInt();
+        bottom = (bottom + padding).clamp(0, decoded.height - 1).toInt();
+        return Uint8List.fromList(
+          img.encodePng(
+            img.copyCrop(
+              decoded,
+              x: left,
+              y: top,
+              width: right - left + 1,
+              height: bottom - top + 1,
+            ),
+          ),
+        );
+      }
       pw.Widget signatureBlock(
         String party,
         String name,
@@ -1962,9 +1999,12 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ),
             if (imageBytes != null)
               pw.Container(
-                height: 34,
+                height: 52,
                 alignment: pw.Alignment.center,
-                child: pw.Image(pw.MemoryImage(imageBytes), fit: pw.BoxFit.contain),
+                child: pw.Image(
+                  pw.MemoryImage(croppedSignature(imageBytes)),
+                  fit: pw.BoxFit.contain,
+                ),
               )
             else
               pw.Container(
