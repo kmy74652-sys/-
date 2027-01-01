@@ -267,15 +267,15 @@ class _AgreementsScreenState extends State<AgreementsScreen>
 
   Widget _agreementSection(int number, String title, List<Widget> fields) =>
       Container(
-        margin: const EdgeInsets.only(bottom: 12),
+        margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x10243C57),
-              blurRadius: 12,
-              offset: Offset(0, 3),
+              color: Color(0x0D162D4D),
+              blurRadius: 10,
+              offset: Offset(0, 2),
             ),
           ],
         ),
@@ -287,28 +287,67 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               ExpansionTileController.new,
             ),
             maintainState: true,
-            tilePadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+            tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 6),
             childrenPadding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 14),
-            title: Text(
-              '$number. $title',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.navy,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
+            title: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: AppColors.navy,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$number. $title',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
             collapsedIconColor: AppColors.navy,
             iconColor: AppColors.navy,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
             ),
             collapsedShape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
             ),
             children: fields,
           ),
         ),
+      );
+
+  Widget _agreementFields(List<Widget> fields, {List<int>? flex}) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth <= 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: fields,
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < fields.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  flex: flex != null && i < flex.length ? flex[i] : 1,
+                  child: fields[i],
+                ),
+              ],
+            ],
+          );
+        },
       );
 
   Widget _choiceField(
@@ -384,14 +423,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
     builder: (state) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           border: Border.all(
             color: state.hasError
                 ? Theme.of(context).colorScheme.error
                 : Theme.of(context).colorScheme.outline,
           ),
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -406,8 +445,8 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ),
             Wrap(
               alignment: WrapAlignment.end,
-              spacing: 3,
-              runSpacing: -8,
+              spacing: 6,
+              runSpacing: 6,
               children: const [
                 ('السبت', 'السبت'),
                 ('الأحد', 'الأحد'),
@@ -416,18 +455,36 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 ('الأربعاء', 'الأربعاء'),
                 ('الخميس', 'الخميس'),
                 ('الجمعة', 'الجمعة'),
-              ].map((day) => FilterChip(
-                label: Text(day.$2, style: const TextStyle(fontSize: 10)),
-                selected: _restDays.contains(day.$1),
-                visualDensity: const VisualDensity(horizontal: -3, vertical: -3),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                onSelected: (selected) => setState(() {
-                  selected ? _restDays.add(day.$1) : _restDays.remove(day.$1);
-                  state.didChange(_restDays);
-                }),
-              )).toList(),
+              ].map((day) {
+                final selected = _restDays.contains(day.$1);
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() {
+                    selected ? _restDays.remove(day.$1) : _restDays.add(day.$1);
+                    state.didChange(_restDays);
+                  }),
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: selected ? AppColors.navy : Colors.white,
+                      border: Border.all(
+                        color: selected ? AppColors.navy : const Color(0xFFDFE5EC),
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      day.$2,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: selected ? Colors.white : AppColors.navy,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
             if (state.hasError)
               Padding(
@@ -545,14 +602,13 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         for (var i = 0; i < fields.length; i += 2) {
           final first = fields[i];
           final pair = <Widget>[
-            Expanded(child: _field(row[first.$1]!, first.$2, maxLines: first.$1 == 'text' ? 2 : 1)),
+            _field(row[first.$1]!, first.$2, maxLines: first.$1 == 'text' ? 2 : 1),
           ];
           if (i + 1 < fields.length) {
             final second = fields[i + 1];
-            pair.add(const SizedBox(width: 6));
-            pair.add(Expanded(child: _field(row[second.$1]!, second.$2)));
+            pair.add(_field(row[second.$1]!, second.$2));
           }
-          children.add(Row(children: pair));
+          children.add(_agreementFields(pair));
         }
         return Column(
           children: [
@@ -2487,9 +2543,9 @@ class _AgreementsScreenState extends State<AgreementsScreen>
     onPressed: onPressed,
     visualDensity: VisualDensity.compact,
     padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
     color: AppColors.navy,
-    iconSize: 21,
+    iconSize: 19,
     icon: Icon(icon),
   );
 
@@ -2497,14 +2553,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
     mainAxisSize: MainAxisSize.min,
     children: [
       _agreementToolbarIcon(
-        icon: Icons.description_outlined,
-        tooltip: 'تعبئة نموذج تجريبي',
-        onPressed: _busy ? null : () => _fillSampleAgreement(),
-      ),
-      _agreementToolbarIcon(
-        icon: Icons.restart_alt,
-        tooltip: 'إعادة تعيين الحقول',
-        onPressed: _busy || _saving ? null : () => _confirmResetAgreement(),
+        icon: Icons.visibility_outlined,
+        tooltip: 'معاينة PDF دون حفظ',
+        onPressed: _busy || _printingAgreement
+            ? null
+            : () => _previewAgreementDraft(),
       ),
       _agreementToolbarIcon(
         icon: Icons.save_outlined,
@@ -2512,11 +2565,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         onPressed: _busy || _saving ? null : () => _create(),
       ),
       _agreementToolbarIcon(
-        icon: Icons.visibility_outlined,
-        tooltip: 'معاينة PDF دون حفظ',
-        onPressed: _busy || _printingAgreement
-            ? null
-            : () => _previewAgreementDraft(),
+        icon: Icons.restart_alt,
+        tooltip: 'إعادة تعيين الحقول',
+        onPressed: _busy || _saving ? null : () => _confirmResetAgreement(),
+      ),
+      _agreementToolbarIcon(
+        icon: Icons.description_outlined,
+        tooltip: 'تعبئة نموذج تجريبي',
+        onPressed: _busy ? null : () => _fillSampleAgreement(),
       ),
     ],
   );
@@ -2530,77 +2586,103 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       titleBarActions: _has('employee_agreements.manage')
           ? _agreementToolbarActions()
           : null,
-      child: Column(
-        children: [
-          if (_error != null || _notice != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 0),
-              child: _error != null
-                  ? _message(_error!, Colors.red)
-                  : _message(_notice!, Colors.green),
+      child: ColoredBox(
+        color: const Color(0xFFF6F8FB),
+        child: Column(
+          children: [
+            if (_error != null || _notice != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 0),
+                child: _error != null
+                    ? _message(_error!, Colors.red)
+                    : _message(_notice!, Colors.green),
+              ),
+            Material(
+              color: Colors.white,
+              child: TabBar(
+                controller: _tabs,
+                labelColor: AppColors.navy,
+                unselectedLabelColor: AppColors.muted,
+                indicatorColor: AppColors.navy,
+                indicatorWeight: 3,
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+                dividerColor: const Color(0xFFDFE5EC),
+                overlayColor: WidgetStateProperty.all(Colors.transparent),
+                tabs: [
+                  Tab(text: _has('employee_agreements.manage') ? 'الاتفاقية' : 'إنشاء اتفاقية'),
+                  const Tab(text: 'المحفوظة'),
+                ],
+              ),
             ),
-          TabBar(
-            controller: _tabs,
-            labelColor: AppColors.navy,
-            unselectedLabelColor: AppColors.muted,
-            indicatorColor: AppColors.navy,
-            indicatorWeight: 3,
-            labelStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
-            dividerColor: const Color(0xFFDCE3EA),
-            overlayColor: WidgetStateProperty.all(Colors.transparent),
-            tabs: [
-              Tab(text: _has('employee_agreements.manage') ? 'الاتفاقية' : 'إنشاء اتفاقية'),
-              const Tab(text: 'المحفوظة'),
-            ],
-          ),
-          Expanded(
-            child: _busy
-                ? const Center(child: CircularProgressIndicator())
-                : TabBarView(
-                    controller: _tabs,
-                    children: [
-                      _has('employee_agreements.manage')
-                          ? RefreshIndicator(
-                              onRefresh: _load,
-                              child: ListView(
-                                padding: const EdgeInsets.all(12),
-                                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                                children: [_createForm()],
-                              ),
-                            )
-                          : const Center(child: Text('لا تملك صلاحية إنشاء اتفاقية عمل.')),
-                      RefreshIndicator(
-                        onRefresh: _load,
-                        child: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            if (_rows.where((e) => e['status'] != 'superseded').isEmpty)
-                              const Card(
-                                child: Padding(
-                                  padding: EdgeInsets.all(18),
-                                  child: Text(
-                                    'لا توجد اتفاقيات محفوظة',
-                                    textAlign: TextAlign.center,
-                                  ),
+            Expanded(
+              child: _busy
+                  ? const Center(child: CircularProgressIndicator())
+                  : TabBarView(
+                      controller: _tabs,
+                      children: [
+                        _has('employee_agreements.manage')
+                            ? RefreshIndicator(
+                                onRefresh: _load,
+                                child: ListView(
+                                  padding: const EdgeInsets.all(14),
+                                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                                  children: [
+                                    Center(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(maxWidth: 760),
+                                        child: _createForm(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : const Center(child: Text('لا تملك صلاحية إنشاء اتفاقية عمل.')),
+                        RefreshIndicator(
+                          onRefresh: _load,
+                          child: ListView(
+                            padding: const EdgeInsets.all(14),
+                            children: [
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 760),
+                                  child: _rows.where((e) => e['status'] != 'superseded').isEmpty
+                                      ? Container(
+                                          padding: const EdgeInsets.all(14),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(16),
+                                            border: Border.all(color: const Color(0xFFDFE5EC)),
+                                          ),
+                                          child: const Text(
+                                            'لا توجد اتفاقيات محفوظة',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(color: AppColors.muted),
+                                          ),
+                                        )
+                                      : Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: _rows
+                                              .where((e) => e['status'] != 'superseded')
+                                              .map(_agreementCard)
+                                              .toList(),
+                                        ),
                                 ),
                               ),
-                            ..._rows
-                                .where((e) => e['status'] != 'superseded')
-                                .map(_agreementCard),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -2663,15 +2745,13 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ),
           _agreementSection(1, 'بيانات صاحب العمل', [
             _extraField('employer_name', 'اسم المنشأة', required: true),
-            Row(children: [
-              Expanded(child: _extraField('employer_registration', 'رقم السجل التجاري', required: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('representative_name', 'اسم الممثل', required: true)),
+            _agreementFields([
+              _extraField('employer_registration', 'رقم السجل التجاري', required: true),
+              _extraField('representative_name', 'اسم الممثل', required: true),
             ]),
-            Row(children: [
-              Expanded(child: _extraField('representative_title', 'صفة الممثل', required: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('employer_phone', 'هاتف المنشأة')),
+            _agreementFields([
+              _extraField('representative_title', 'صفة الممثل', required: true),
+              _extraField('employer_phone', 'هاتف المنشأة'),
             ]),
             _extraField('employer_address', 'عنوان المنشأة', required: true, maxLines: 2),
             _extraField('employer_email', 'بريد المنشأة', validator: (v) => _emailValidator(v)),
@@ -2690,24 +2770,21 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               (v) => setState(() => _nationality = v),
             ),
             if (_nationality == 'أخرى') _extraField('employee_nationality', 'حدد الجنسية', required: true),
-            Row(children: [
-              Expanded(child: _extraField('employee_card_number', 'رقم البطاقة', required: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _dateChoice(_dateOfBirth, 'تاريخ الميلاد', firstDate: DateTime(1900))),
+            _agreementFields([
+              _extraField('employee_card_number', 'رقم البطاقة', required: true),
+              _dateChoice(_dateOfBirth, 'تاريخ الميلاد', firstDate: DateTime(1900)),
             ]),
             _extraField('employee_qualification', 'المؤهل'),
             _extraField('employee_address', 'عنوان الموظف', required: true, maxLines: 2),
-            Row(children: [
-              Expanded(child: _extraField('employee_phone', 'هاتف الموظف', required: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('employee_email', 'البريد الإلكتروني', validator: (v) => _emailValidator(v))),
+            _agreementFields([
+              _extraField('employee_phone', 'هاتف الموظف', required: true),
+              _extraField('employee_email', 'البريد الإلكتروني', validator: (v) => _emailValidator(v)),
             ]),
           ]),
           _agreementSection(3, 'بيانات الاتفاقية', [
-            Row(children: [
-              Expanded(child: _field(_no, 'رقم الاتفاقية (تلقائي)', required: true, readOnly: true, textAlign: TextAlign.center)),
-              const SizedBox(width: 8),
-              Expanded(child: _dateChoice(_documentDate, 'تاريخ التحرير', required: true, validator: (v) => _dateFieldValidator(v))),
+            _agreementFields([
+              _field(_no, 'رقم الاتفاقية (تلقائي)', required: true, readOnly: true, textAlign: TextAlign.center),
+              _dateChoice(_documentDate, 'تاريخ التحرير', required: true, validator: (v) => _dateFieldValidator(v)),
             ]),
             _extraField('agreement_city', 'مدينة التحرير', required: true),
             DropdownButtonFormField<String>(
@@ -2734,10 +2811,9 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ]),
           _agreementSection(4, 'الوظيفة والمهام', [
             _extraField('job_title', 'المسمى الوظيفي', required: true),
-            Row(children: [
-              Expanded(child: _extraField('department', 'القسم أو الإدارة')),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('supervisor', 'المسؤول المباشر')),
+            _agreementFields([
+              _extraField('department', 'القسم أو الإدارة'),
+              _extraField('supervisor', 'المسؤول المباشر'),
             ]),
             _extraField('workplace', 'مكان العمل', required: true),
             _taskListEditor(),
@@ -2750,60 +2826,52 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               _contractType = value;
               if (value == 'indefinite') _to.clear();
             })),
-            Row(children: [
-              Expanded(child: _dateChoice(_from, 'تاريخ البداية', required: true, validator: (v) => _dateFieldValidator(v))),
-              const SizedBox(width: 8),
-              Expanded(child: _dateChoice(_to, 'تاريخ النهاية', required: _contractType == 'fixed', earliest: DateTime.tryParse(_from.text), validator: (v) {
+            _agreementFields([
+              _dateChoice(_from, 'تاريخ البداية', required: true, validator: (v) => _dateFieldValidator(v)),
+              _dateChoice(_to, 'تاريخ النهاية', required: _contractType == 'fixed', earliest: DateTime.tryParse(_from.text), validator: (v) {
                 if (_contractType == 'fixed' && (v == null || v.trim().isEmpty)) return 'تاريخ النهاية مطلوب للعقد المحدد';
                 return _dateFieldValidator(v, after: _from.text);
-              })),
+              }),
             ]),
-            Row(children: [
-              Expanded(child: _extraField('renewal_notice_days', 'إشعار التجديد (أيام)', number: true, integer: true, minimum: 0)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('probation_months', 'مدة التجربة (أشهر)', required: true, number: true, integer: true, minimum: 0)),
+            _agreementFields([
+              _extraField('renewal_notice_days', 'إشعار التجديد (أيام)', number: true, integer: true, minimum: 0),
+              _extraField('probation_months', 'مدة التجربة (أشهر)', required: true, number: true, integer: true, minimum: 0),
             ]),
             _extraField('probation_notice_days', 'إشعار التجربة (أيام)', number: true, integer: true, minimum: 0),
           ]),
           _agreementSection(6, 'الأجر والمزايا', [
-            Row(children: [
-              Expanded(flex: 2, child: _field(_salaryAmount, 'الراتب الأساسي', required: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => _numberValidator(v, required: true, minimum: 0))),
-              const SizedBox(width: 8),
-              Expanded(child: _choiceField('العملة', _currencyCode, const [
+            _agreementFields([
+              _field(_salaryAmount, 'الراتب الأساسي', required: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => _numberValidator(v, required: true, minimum: 0)),
+              _choiceField('العملة', _currencyCode, const [
                 ('YER', 'ر.ي'), ('USD', 'USD'), ('SAR', 'ر.س'),
-              ], (v) => setState(() => _currencyCode = v))),
+              ], (v) => setState(() => _currencyCode = v)),
+            ], flex: const [2, 1]),
+            _agreementFields([
+              _extraField('housing_allowance', 'بدل السكن', number: true, minimum: 0),
+              _extraField('transport_allowance', 'بدل المواصلات', number: true, minimum: 0),
             ]),
-            Row(children: [
-              Expanded(child: _extraField('housing_allowance', 'بدل السكن', number: true, minimum: 0)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('transport_allowance', 'بدل المواصلات', number: true, minimum: 0)),
-            ]),
-            Row(children: [
-              Expanded(child: _extraField('phone_allowance', 'بدل الاتصال', number: true, minimum: 0)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('pay_day', 'يوم الصرف (1–31)', required: true, number: true, integer: true, minimum: 1, maximum: 31)),
+            _agreementFields([
+              _extraField('phone_allowance', 'بدل الاتصال', number: true, minimum: 0),
+              _extraField('pay_day', 'يوم الصرف (1–31)', required: true, number: true, integer: true, minimum: 1, maximum: 31),
             ]),
             _dataRows('بدلات أخرى (الاسم والمبلغ)', _otherAllowances, const [('name', 'اسم البدل'), ('amount', 'المبلغ')]),
-            Row(children: [
-              Expanded(child: _choiceField('طريقة الصرف', _paymentMethod, const [('bank', 'تحويل بنكي'), ('cash', 'نقدًا')], (v) => setState(() => _paymentMethod = v))),
-              const SizedBox(width: 8),
-              Expanded(child: _choiceField('مراجعة الراتب', _salaryReviewCycle, const [('none', 'لا يوجد'), ('quarterly', 'ربع سنوية'), ('semiannual', 'نصف سنوية'), ('annual', 'سنوية')], (v) => setState(() => _salaryReviewCycle = v))),
+            _agreementFields([
+              _choiceField('طريقة الصرف', _paymentMethod, const [('bank', 'تحويل بنكي'), ('cash', 'نقدًا')], (v) => setState(() => _paymentMethod = v)),
+              _choiceField('مراجعة الراتب', _salaryReviewCycle, const [('none', 'لا يوجد'), ('quarterly', 'ربع سنوية'), ('semiannual', 'نصف سنوية'), ('annual', 'سنوية')], (v) => setState(() => _salaryReviewCycle = v)),
             ]),
-            Row(children: [
-              Expanded(child: _extraField('bonus_name', 'المكافأة أو العمولة')),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('bonus_amount', 'مبلغ المكافأة', number: true, minimum: 0)),
+            _agreementFields([
+              _extraField('bonus_name', 'المكافأة أو العمولة'),
+              _extraField('bonus_amount', 'مبلغ المكافأة', number: true, minimum: 0),
             ]),
             _yesNoField('الاشتراك في التأمينات', _socialInsurance, (v) => setState(() => _socialInsurance = v)),
           ]),
           _agreementSection(7, 'الدوام والإجازات', [
-            Row(children: [
-              Expanded(child: _extraField('daily_work_hours', 'ساعات العمل اليومية', required: true, number: true, minimum: 0.1, maximum: 24)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('overtime_rate', 'أجر الإضافي (%)', number: true, minimum: 0)),
+            _agreementFields([
+              _extraField('daily_work_hours', 'ساعات العمل اليومية', required: true, number: true, minimum: 0.1, maximum: 24),
+              _extraField('overtime_rate', 'أجر الإضافي (%)', number: true, minimum: 0),
             ]),
-            Row(children: [
-              Expanded(child: _field(
+            _agreementFields([
+              _field(
                 _extra['work_start_time']!,
                 'بداية الدوام (ص/م)',
                 required: true,
@@ -2816,9 +2884,8 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                   icon: const Icon(Icons.access_time),
                 ),
                 validator: _timeValidator,
-              )),
-              const SizedBox(width: 8),
-              Expanded(child: _field(
+              ),
+              _field(
                 _extra['work_end_time']!,
                 'نهاية الدوام (ص/م)',
                 required: true,
@@ -2831,14 +2898,13 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                   icon: const Icon(Icons.access_time),
                 ),
                 validator: _timeValidator,
-              )),
+              ),
             ]),
             _field(_breakTime, 'وقت الراحة (اختياري)'),
             _restDayPicker(),
-            Row(children: [
-              Expanded(child: _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0))),
-              const SizedBox(width: 8),
-              Expanded(child: _field(_workingDays, 'أيام العمل (اختياري)')),
+            _agreementFields([
+              _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0)),
+              _field(_workingDays, 'أيام العمل (اختياري)'),
             ]),
             _dataRows('إجازات أخرى (النوع والأيام)', _otherLeaves, const [('type', 'نوع الإجازة'), ('days', 'عدد الأيام')]),
           ]),
@@ -2851,27 +2917,24 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               onChanged: (value) => setState(() => _nonCompeteEnabled = value),
             ),
             if (_nonCompeteEnabled) ...[
-              Row(children: [
-                Expanded(child: _extraField('non_compete_years', 'المدة (سنوات)', required: true, number: true, integer: true, minimum: 1)),
-                const SizedBox(width: 8),
-                Expanded(child: _extraField('non_compete_compensation', 'المقابل المالي', required: true, number: true, minimum: 0)),
+              _agreementFields([
+                _extraField('non_compete_years', 'المدة (سنوات)', required: true, number: true, integer: true, minimum: 1),
+                _extraField('non_compete_compensation', 'المقابل المالي', required: true, number: true, minimum: 0),
               ]),
               _extraField('non_compete_scope', 'النطاق الجغرافي والنشاط', required: true, maxLines: 2),
             ],
           ]),
           _agreementSection(9, 'الإنهاء والمستحقات', [
-            Row(children: [
-              Expanded(child: _extraField('mutual_notice_days', 'الإشعار المتبادل (أيام)', required: true, number: true, integer: true, minimum: 0)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('settlement_days', 'تسوية المستحقات (أيام)', required: true, number: true, integer: true, minimum: 0)),
+            _agreementFields([
+              _extraField('mutual_notice_days', 'الإشعار المتبادل (أيام)', required: true, number: true, integer: true, minimum: 0),
+              _extraField('settlement_days', 'تسوية المستحقات (أيام)', required: true, number: true, integer: true, minimum: 0),
             ]),
             _yesNoField('تسليم شهادة الخبرة', _experienceCertificate, (v) => setState(() => _experienceCertificate = v)),
           ]),
           _agreementSection(10, 'النزاعات', [
-            Row(children: [
-              Expanded(child: _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0)),
-              const SizedBox(width: 8),
-              Expanded(child: _extraField('copies_count', 'عدد النسخ', required: true, number: true, integer: true, minimum: 1)),
+            _agreementFields([
+              _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0),
+              _extraField('copies_count', 'عدد النسخ', required: true, number: true, integer: true, minimum: 1),
             ]),
             _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
           ]),
@@ -3359,21 +3422,21 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ? const Color(0xFF8A6500)
             : AppColors.navy;
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFDFE5EC)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0D162D4D),
-            blurRadius: 9,
-            offset: Offset(0, 2),
+            color: Color(0x0A162D4D),
+            blurRadius: 6,
+            offset: Offset(0, 1),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           decoration: const BoxDecoration(
             border: BorderDirectional(
@@ -3384,7 +3447,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 14, 0),
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 12, 0),
                 child: Row(
                   children: [
                     Expanded(
@@ -3395,14 +3458,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                         textAlign: TextAlign.right,
                         style: const TextStyle(
                           color: AppColors.navy,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: statusColor,
                         borderRadius: BorderRadius.circular(999),
@@ -3420,26 +3483,26 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(12, 3, 14, 0),
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 1, 12, 0),
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 9,
+                  spacing: 8,
                   children: [
-                    Text('رقم ${a['agreement_no'] ?? '—'}'),
+                    Text('رقم ${a['agreement_no'] ?? '—'}', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                     const Text('•', style: TextStyle(color: Color(0xFFC9A24B))),
-                    if (jobTitle.isNotEmpty) Text(jobTitle),
+                    if (jobTitle.isNotEmpty) Text(jobTitle, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                     if (jobTitle.isNotEmpty)
                       const Text('•', style: TextStyle(color: Color(0xFFC9A24B))),
-                    Text(_date(documentDate)),
+                    Text(_date(documentDate), style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                   ],
                 ),
               ),
               if (actions.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
                   child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
+                    alignment: WrapAlignment.end,
                     runAlignment: WrapAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
@@ -3449,14 +3512,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
-                  tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 0),
-                  childrenPadding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 10),
+                  tilePadding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 0),
+                  childrenPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
                   title: const Text(
                     'تفاصيل الاتفاقية',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       color: AppColors.navy,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -3488,8 +3551,10 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         color: danger ? const Color(0xFFF3D2D2) : const Color(0xFFDFE5EC),
       ),
       visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      minimumSize: const Size(0, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),
   );
 
