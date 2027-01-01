@@ -1579,6 +1579,20 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 .where((item) => item.isNotEmpty)
                 .toList()
           : <String>[];
+      final cleanResponsibilities = responsibilities
+          .map((item) => item.replaceFirst(RegExp(r'^\s*[0-9٠-٩]+\s*[-.)]\s*'), '').trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
+      final rawPermissions = value(
+        job,
+        'accounting_system_permissions',
+        'بحسب الصلاحيات التي تعتمدها المنشأة',
+      );
+      final permissions = rawPermissions
+          .split(RegExp(r'\r?\n|[,،;؛]+|(?=\s*[0-9٠-٩]+\s*[-.)]\s*)'))
+          .map((item) => item.replaceFirst(RegExp(r'^\s*[0-9٠-٩]+\s*[-.)]\s*'), '').trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
       final arabicFont = pw.Font.ttf(
         await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
       );
@@ -2164,13 +2178,24 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               variable(value(job, 'direct_supervisor', '—')),
               plain('، ويكون مقر عمله '),
               variable(value(job, 'workplace')),
-              plain('. ويلتزم بأداء المهام التالية بحسب البيانات المعتمدة: '),
-              variable(responsibilities.isEmpty
-                  ? 'وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة'
-                  : responsibilities.join('، ')),
-              plain('. وتكون صلاحياته في النظام المحاسبي بالقدر المحدد الآتي: '),
-              variable(value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
               plain('.'),
+            ]),
+            contractParagraph([
+              plain('ويلتزم بأداء المهام التالية بحسب البيانات المعتمدة:'),
+              if (cleanResponsibilities.isEmpty)
+                plain('\n1- وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
+              else
+                for (var index = 0; index < cleanResponsibilities.length; index++) ...[
+                  plain('\n${index + 1}- '),
+                  variable(cleanResponsibilities[index]),
+                ],
+            ]),
+            contractParagraph([
+              plain('وتكون صلاحياته في النظام المحاسبي بالقدر المحدد الآتي:'),
+              for (var index = 0; index < permissions.length; index++) ...[
+                plain('\n${index + 1}- '),
+                variable(permissions[index]),
+              ],
             ]),
             sectionTitle('المادة الثانية: مدة العقد وفترة التجربة'),
             contractParagraph([
@@ -3625,35 +3650,40 @@ class _SignaturePadState extends State<_SignaturePad> {
                       ),
                     ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            padSize = constraints.biggest;
-                            return ClipRect(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onPanStart: (details) => setDialogState(
-                                  () => points.add(Offset(
-                                    (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
-                                    (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
-                                  )),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: AspectRatio(
+                            aspectRatio: 4,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                padSize = constraints.biggest;
+                                return ClipRect(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onPanStart: (details) => setDialogState(
+                                      () => points.add(Offset(
+                                        (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
+                                        (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
+                                      )),
+                                    ),
+                                    onPanUpdate: (details) => setDialogState(
+                                      () => points.add(Offset(
+                                        (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
+                                        (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
+                                      )),
+                                    ),
+                                    onPanEnd: (_) => setDialogState(() => points.add(null)),
+                                    child: CustomPaint(
+                                      size: padSize,
+                                      painter: _SignaturePainter(points),
+                                      child: const SizedBox.expand(),
+                                    ),
+                                  ),
                                 ),
-                                onPanUpdate: (details) => setDialogState(
-                                  () => points.add(Offset(
-                                    (details.localPosition.dx / padSize.width).clamp(0, 1).toDouble(),
-                                    (details.localPosition.dy / padSize.height).clamp(0, 1).toDouble(),
-                                  )),
-                                ),
-                                onPanEnd: (_) => setDialogState(() => points.add(null)),
-                                child: CustomPaint(
-                                  size: padSize,
-                                  painter: _SignaturePainter(points),
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
-                            );
-                          },
+                              },
+                            ),
+                          ),
                         ),
                       ),
                     ),
