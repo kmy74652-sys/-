@@ -26,6 +26,17 @@ void main() {
     expect(message, contains('الموظف غير مرتبط بهذا المسمى الوظيفي'));
   });
 
+  test('preserves Arabic validation detail for an individual task row', () {
+    final detail = taskSubmissionErrorDetail(
+      Exception('الصف 1 (المهمة): أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.'),
+    );
+
+    expect(
+      detail,
+      'الصف 1 (المهمة): أضف حقلًا واحدًا على الأقل إلى نموذج التقرير.',
+    );
+  });
+
   test('maps technical timeout details to the standard network message', () {
     final message = taskSubmissionErrorMessage(
       Exception('TimeoutException: Future not completed'),

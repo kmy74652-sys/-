@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/app_shell.dart';
-import '../../shared/user_error_messages.dart';
 import '../../shared/task_schedule_order.dart';
 import '../../shared/task_time_format.dart';
+import 'task_submission_error_message.dart';
 import '../admin/report_designer_field_types.dart';
 import 'unified_task_report_rpc_params.dart';
 import 'unified_task_table_editor.dart';
@@ -1409,10 +1409,22 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
     if (text.contains('no_employee_for_role')) {
       return 'الموظف غير مرتبط بهذا المسمى الوظيفي';
     }
+    if (text.contains('invalid_task_role')) {
+      return 'المسمى الوظيفي المختار غير صالح لهذه المهمة؛ اختر المسمى من القائمة.';
+    }
+    if (text.contains('invalid_task_branch')) {
+      return 'الفرع المحدد غير متاح؛ حدّث قائمة الفروع ثم أعد الإرسال.';
+    }
+    if (text.contains('task_report_required_without_fields')) {
+      return 'أضف حقول نموذج التقرير المطلوب قبل إرسال المهمة، أو ألغِ اشتراط التقرير.';
+    }
     if (text.contains('invalid_task_priority')) {
       return 'الأولوية غير صالحة';
     }
-    return userErrorMessage(error, fallback: 'تعذر إرسال المهام. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.');
+    return taskSubmissionErrorDetail(
+      error,
+      fallback: 'تعذر إرسال المهام. تحقق من البيانات والصلاحيات ثم حاول مرة أخرى.',
+    );
   }
 
   Future<bool> _confirmDiscardChanges() async {
