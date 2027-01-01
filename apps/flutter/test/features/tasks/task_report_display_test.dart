@@ -532,4 +532,17 @@ void main() {
     expect(employeeReportChoiceValue(field, ' مؤجلة '), 'مؤجلة');
     expect(employeeReportChoiceValue(field, 'غير موجودة'), isNull);
   });
+
+  test('restores exact stored option including trailing whitespace', () {
+    final field = {
+      'options': ['مكتملة ', 'غير مكتملة '],
+    };
+
+    expect(employeeReportChoiceOptions(field).first['value'], 'مكتملة');
+    expect(employeeReportStoredChoiceValue(field, 'مكتملة'), 'مكتملة ');
+    expect(
+      employeeReportStoredChoiceValue(field, 'غير مكتملة'),
+      'غير مكتملة ',
+    );
+  });
 }

@@ -968,6 +968,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final type = '${field['type'] ?? ''}';
     if (type == 'calculated') return _calculatedValue(field, snapshotId);
     if (raw.isEmpty) return null;
+    if (type == 'select') {
+      return employeeReportStoredChoiceValue(field, raw) ?? raw;
+    }
     if (type == 'date' || type == 'datetime') {
       return _canonicalDateValue(raw, type) ?? raw;
     }
@@ -983,6 +986,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ].contains(type)) {
       try {
         final decoded = jsonDecode(raw);
+        if (type == 'multiselect' && decoded is List) {
+          return decoded
+              .map(
+                (item) =>
+                    employeeReportStoredChoiceValue(field, item) ?? item,
+              )
+              .toList();
+        }
         if (type == 'table' && decoded is List) {
           final columns = _cols(field);
           return decoded.map((entry) {
@@ -990,6 +1001,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             final row = Map<String, dynamic>.from(entry);
             for (final column in columns) {
               final key = '${column['key']}';
+              if (column['type'] == 'select' && row[key] != null) {
+                row[key] =
+                    employeeReportStoredChoiceValue(column, row[key]) ??
+                    row[key];
+              }
               if ({
                     'number',
                     'integer',

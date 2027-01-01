@@ -15,4 +15,13 @@ void main() {
       'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.',
     );
   });
+
+  test('invalid report choice is explained without a generic fallback', () {
+    expect(
+      userErrorMessage(
+        Exception('invalid_report_table_option:التقرير، الحالة'),
+      ),
+      'إحدى قيم القوائم في نموذج التقرير لا تطابق خيارات القالب المعتمد. اختر الخيار مجددًا ثم أعد الإرسال.',
+    );
+  });
 }

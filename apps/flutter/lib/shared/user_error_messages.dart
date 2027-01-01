@@ -83,6 +83,11 @@ String userErrorMessage(Object error, {String fallback = 'تعذر إكمال ا
   if (text.contains('task_report_required')) {
     return 'أكمل التقرير المطلوب وأرسله قبل إنهاء المهمة.';
   }
+  if (text.contains('invalid_report_table_option') ||
+      text.contains('invalid_report_field_option') ||
+      text.contains('duplicate_report_field_option')) {
+    return 'إحدى قيم القوائم في نموذج التقرير لا تطابق خيارات القالب المعتمد. اختر الخيار مجددًا ثم أعد الإرسال.';
+  }
   if (text.contains('duplicate') || text.contains('23505')) {
     return 'هذه البيانات موجودة مسبقًا. راجع القيم ثم حاول مرة أخرى.';
   }

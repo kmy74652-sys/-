@@ -480,6 +480,43 @@ List<Map<String, String>> employeeReportChoiceOptions(
   return options;
 }
 
+/// Returns the exact value stored in the published schema, preserving spaces.
+/// The UI may display a trimmed label, but RPC validation compares the value
+/// against the original JSON option and therefore requires an exact match.
+String? employeeReportStoredChoiceValue(
+  Map<String, dynamic> field,
+  Object? rawValue,
+) {
+  final config = _stringKeyedMap(field['config']);
+  final rawOptions = field['options'] is List
+      ? field['options'] as List
+      : config['options'] is List
+      ? config['options'] as List
+      : const <dynamic>[];
+  final rawCandidate = rawValue is Map
+      ? rawValue['value'] ??
+            rawValue['key'] ??
+            rawValue['code'] ??
+            rawValue['id'] ??
+            rawValue['label']
+      : rawValue;
+  final candidate = rawCandidate?.toString().trim() ?? '';
+  if (candidate.isEmpty) return null;
+  for (final item in rawOptions) {
+    if (item is String && item.trim() == candidate) return item;
+    if (item is Map) {
+      final row = _stringKeyedMap(item);
+      final stored =
+          '${row['value'] ?? row['key'] ?? row['code'] ?? row['id'] ?? ''}';
+      final label = '${row['label'] ?? row['name'] ?? row['title'] ?? ''}';
+      if (stored.trim() == candidate || label.trim() == candidate) {
+        return stored.isEmpty ? null : stored;
+      }
+    }
+  }
+  return null;
+}
+
 String? employeeReportChoiceValue(
   Map<String, dynamic> field,
   Object? rawValue,
