@@ -1520,7 +1520,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       final compensation = group('compensation');
       final schedule = group('schedule');
       final confidentiality = group('confidentiality');
-      final performance = group('performance_training');
       final termination = group('termination');
       final disputes = group('disputes');
       final appendices = group('appendices');
@@ -1684,6 +1683,43 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 ),
             ],
           ),
+        ),
+      );
+      pw.Widget numberedItem(int number, String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
+        child: pw.Row(
+          textDirection: pw.TextDirection.rtl,
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              width: 18,
+              child: pw.Text(
+                '$number.',
+                textDirection: pw.TextDirection.ltr,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: arabicBoldFont,
+                  fontSize: 9.5,
+                  lineSpacing: 1.35,
+                  color: legalInk,
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 3),
+            pw.Expanded(
+              child: pw.Text(
+                text,
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  font: arabicBoldFont,
+                  fontSize: 9.5,
+                  lineSpacing: 1.35,
+                  color: legalInk,
+                ),
+              ),
+            ),
+          ],
         ),
       );
       (String, bool) plain(String text) => (text, false);
@@ -2011,7 +2047,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             theme: pdfTheme,
           ),
           textDirection: pw.TextDirection.rtl,
-          header: (_) => pw.Column(
+          header: (context) => context.pageNumber == 1 ? pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Row(
@@ -2079,7 +2115,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               pw.SizedBox(height: 6),
               pw.Container(height: .7, color: legalNavy),
             ],
-          ),
+          ) : pw.SizedBox.shrink(),
           footer: (context) => pw.Column(
             mainAxisSize: pw.MainAxisSize.min,
             children: [
@@ -2182,21 +2218,17 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ]),
             contractParagraph([
               plain('ويلتزم بأداء المهام التالية بحسب البيانات المعتمدة:'),
-              if (cleanResponsibilities.isEmpty)
-                plain('\n1- وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
-              else
-                for (var index = 0; index < cleanResponsibilities.length; index++) ...[
-                  plain('\n${index + 1}- '),
-                  variable(cleanResponsibilities[index]),
-                ],
             ]),
+            if (cleanResponsibilities.isEmpty)
+              numberedItem(1, 'وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
+            else
+              for (var index = 0; index < cleanResponsibilities.length; index++)
+                numberedItem(index + 1, cleanResponsibilities[index]),
             contractParagraph([
               plain('وتكون صلاحياته في النظام المحاسبي بالقدر المحدد الآتي:'),
-              for (var index = 0; index < permissions.length; index++) ...[
-                plain('\n${index + 1}- '),
-                variable(permissions[index]),
-              ],
             ]),
+            for (var index = 0; index < permissions.length; index++)
+              numberedItem(index + 1, permissions[index]),
             sectionTitle('المادة الثانية: مدة العقد وفترة التجربة'),
             contractParagraph([
               plain('هذا العقد '),
@@ -2247,7 +2279,16 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                       : 'غير محدد'),
               plain('.'),
             ]),
-            dataTable('البدلات الأخرى', const ['اسم البدل', 'المبلغ'], otherAllowances, const ['name', 'amount']),
+            if (otherAllowances.isNotEmpty) ...[
+              contractParagraph([
+                plain('وتشمل البدلات الأخرى ما يأتي:'),
+              ]),
+              for (var index = 0; index < otherAllowances.length; index++)
+                numberedItem(
+                  index + 1,
+                  '${value(otherAllowances[index], 'name')} بمبلغ ${value(otherAllowances[index], 'amount', '0')} $currency',
+                ),
+            ],
             sectionTitle('المادة الرابعة: ساعات العمل والإجازات'),
             contractParagraph([
               plain('تحدد ساعات العمل اليومية بـ '),
@@ -2266,7 +2307,16 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               variable(value(schedule, 'annual_leave_days', detail('annual_leave'))),
               plain(' يوماً.'),
             ]),
-            dataTable('الإجازات الأخرى', const ['نوع الإجازة', 'الأيام'], otherLeaves, const ['type', 'days']),
+            if (otherLeaves.isNotEmpty) ...[
+              contractParagraph([
+                plain('وتشمل الإجازات الأخرى ما يأتي:'),
+              ]),
+              for (var index = 0; index < otherLeaves.length; index++)
+                numberedItem(
+                  index + 1,
+                  '${value(otherLeaves[index], 'type')}، ومدتها ${value(otherLeaves[index], 'days')} يوماً',
+                ),
+            ],
             sectionTitle('المادة الخامسة: السرية وعدم المنافسة'),
             contractParagraph([
               plain('يلتزم الطرف الثاني بالمحافظة على سرية بيانات ومعلومات الطرف الأول وعملائه وعدم إفشائها أو استخدامها خارج أغراض العمل طوال مدة الاتفاقية ولمدة '),
@@ -2283,21 +2333,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               ],
               plain('. ويخضع تطبيق هذا البند للأنظمة واجبة التطبيق.'),
             ]),
-            sectionTitle('المادة السادسة: تقييم الأداء والتدريب'),
-            contractParagraph([
-              plain('يخضع أداء الطرف الثاني للتقييم كل '),
-              variable(value(performance, 'evaluation_cycle_months', '—')),
-              plain(' شهراً. وتحمّل الطرف الأول تكلفة التدريب: '),
-              variable(performance['training_cost_covered_by_employer'] == true
-                  ? 'نعم'
-                  : performance['training_cost_covered_by_employer'] == false
-                      ? 'لا'
-                      : 'غير محدد'),
-              plain('، ويلتزم الطرف الثاني بعد إتمام التدريب بما يلي: '),
-              variable(value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')),
-              plain('.'),
-            ]),
-            sectionTitle('المادة السابعة: إنهاء العقد والمستحقات وتسوية النزاعات'),
+            sectionTitle('المادة السادسة: إنهاء العقد والمستحقات وتسوية النزاعات'),
             contractParagraph([
               plain('تكون مدة الإشعار المتبادل لإنهاء الاتفاقية '),
               variable(value(termination, 'mutual_notice_days', detail('termination_notice'))),
@@ -2315,7 +2351,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
               variable(value(disputes, 'competent_authority_and_city')),
               plain('.'),
             ]),
-            sectionTitle('المادة الثامنة: أحكام عامة'),
+            sectionTitle('المادة السابعة: أحكام عامة'),
             contractParagraph([
               plain('تطبق ترتيبات العمل المعتمدة خلال المواسم والعطل الرسمية وفق ما يأتي: '),
               variable(detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')),
@@ -2803,12 +2839,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             _extraField('non_compete_scope', 'النطاق الجغرافي والنشاط', required: true, maxLines: 2),
           ],
 
-          _sectionTitle('9. الأداء والتدريب'),
-          _extraField('evaluation_months', 'دورية التقييم (أشهر)', number: true, integer: true, minimum: 1),
-          _yesNoField('تحمل المنشأة تكلفة التدريب', _trainingCovered, (v) => setState(() => _trainingCovered = v)),
-          _extraField('training_retention', 'الالتزام بالبقاء بعد التدريب', maxLines: 2),
-
-          _sectionTitle('10. الإنهاء والمستحقات'),
+          _sectionTitle('9. الإنهاء والمستحقات'),
           Row(children: [
             Expanded(child: _extraField('mutual_notice_days', 'الإشعار المتبادل (أيام)', required: true, number: true, integer: true, minimum: 0)),
             const SizedBox(width: 8),
@@ -2816,7 +2847,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ]),
           _yesNoField('تسليم شهادة الخبرة', _experienceCertificate, (v) => setState(() => _experienceCertificate = v)),
 
-          _sectionTitle('11. النزاعات'),
+          _sectionTitle('10. النزاعات'),
           Row(children: [
             Expanded(child: _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0)),
             const SizedBox(width: 8),
@@ -2824,7 +2855,7 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ]),
           _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
 
-          _sectionTitle('12. الملحقات'),
+          _sectionTitle('11. الملحقات'),
           _dataRows('جدول العهدة', _custodyItems, const [
             ('item', 'البند'), ('condition', 'الحالة'), ('delivery_date', 'تاريخ التسليم'), ('receiver_signature', 'توقيع/اسم المستلم'),
           ]),
