@@ -122,6 +122,7 @@ class ReportPdfTheme {
   final pw.Font latinBold;
 
   static Future<ReportPdfTheme> load() async {
+    await loadAppFontFamilyPreference();
     final settings = AppCustomizer.instance;
     await settings.load();
     final organizationBranding = await OrganizationBrandingStore.instance.forSession();

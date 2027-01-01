@@ -25,6 +25,7 @@ import '../admin/report_designer_field_types.dart';
 import '../../shared/task_time_format.dart';
 import '../../shared/report_pdf_theme.dart';
 import 'task_report_display.dart';
+import 'task_report_rpc_params.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({super.key, required this.taskId});
@@ -392,11 +393,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         );
         await Supabase.instance.client.rpc(
           'mobile_submit_task_report',
-          params: {
-            'p_task_id': widget.taskId,
-            'p_values': values,
-            'p_idempotency_key': idempotencyKey,
-          },
+          params: buildLegacyTaskReportRpcParams(
+            taskId: widget.taskId,
+            values: values,
+          ),
         );
         await _load();
         if (mounted)
@@ -1537,14 +1537,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           (form) => '${form['id']}' == snapshotId,
           orElse: () => <String, dynamic>{'title': 'نموذج تقرير'},
         );
-        await _shareSnapshotPdf(
-          title: _taskTitle(),
-          reportTitle: '${currentForm['title'] ?? 'نموذج تقرير'}',
-          schema: schema,
-          values: values,
-          status: 'مرسل للمراجعة',
-          dateValue: '${currentForm['submitted_at'] ?? ''}',
-        );
+        try {
+          await _shareSnapshotPdf(
+            title: _taskTitle(),
+            reportTitle: '${currentForm['title'] ?? 'نموذج تقرير'}',
+            schema: schema,
+            values: values,
+            status: 'مرسل للمراجعة',
+            dateValue: '${currentForm['submitted_at'] ?? ''}',
+          );
+        } catch (_) {
+          // PDF sharing is an optional follow-up; it must not undo or mask
+          // the successful report submission.
+        }
         await _load();
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(

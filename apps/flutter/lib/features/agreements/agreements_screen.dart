@@ -1660,9 +1660,9 @@ class _AgreementsScreenState extends State<AgreementsScreen>
         'accounting_system_permissions',
         'بحسب الصلاحيات التي تعتمدها المنشأة',
       );
+      final theme = await ReportPdfTheme.load();
       final arabicFont = await ReportPdfTheme.regularFont();
       final arabicBoldFont = await ReportPdfTheme.boldFont();
-      final theme = await ReportPdfTheme.load();
       final pdfTheme = await ReportPdfTheme.pdfTheme(
         base: arabicFont,
         bold: arabicBoldFont,
@@ -2008,24 +2008,35 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                             children: [
-                              pw.Text(
-                                brandName,
-                                textDirection: pw.TextDirection.rtl,
-                                textAlign: pw.TextAlign.right,
-                                style: pw.TextStyle(
-                                  font: arabicBoldFont,
-                                  fontSize: 12,
-                                  color: legalNavy,
+                              pw.FittedBox(
+                                fit: pw.BoxFit.scaleDown,
+                                alignment: pw.Alignment.centerRight,
+                                child: pw.Text(
+                                  brandName,
+                                  textDirection: pw.TextDirection.rtl,
+                                  textAlign: pw.TextAlign.right,
+                                  maxLines: 1,
+                                  style: pw.TextStyle(
+                                    font: arabicBoldFont,
+                                    fontSize: 12,
+                                    color: legalNavy,
+                                  ),
                                 ),
                               ),
-                              pw.Text(
-                                englishBrandName,
-                                textDirection: pw.TextDirection.ltr,
-                                textAlign: pw.TextAlign.right,
-                                style: pw.TextStyle(
-                                  font: theme.latinBold,
-                                  fontSize: 7.5,
-                                  color: legalMuted,
+                              pw.SizedBox(height: 2),
+                              pw.FittedBox(
+                                fit: pw.BoxFit.scaleDown,
+                                alignment: pw.Alignment.centerRight,
+                                child: pw.Text(
+                                  englishBrandName,
+                                  textDirection: pw.TextDirection.ltr,
+                                  textAlign: pw.TextAlign.right,
+                                  maxLines: 1,
+                                  style: pw.TextStyle(
+                                    font: theme.latinBold,
+                                    fontSize: 7.5,
+                                    color: legalMuted,
+                                  ),
                                 ),
                               ),
                             ],

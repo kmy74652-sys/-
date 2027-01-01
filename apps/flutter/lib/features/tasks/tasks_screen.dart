@@ -24,6 +24,7 @@ import '../../shared/employee_screen_access.dart';
 import '../../shared/user_error_messages.dart';
 import '../../shared/form_widgets.dart';
 import '../../shared/report_pdf_theme.dart';
+import 'task_route_filter.dart';
 
 String _displayTaskTableTime(Object? raw) {
   final value = raw?.toString().trim() ?? '';
@@ -208,6 +209,37 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     'high': 'عالية',
     'urgent': 'عاجلة',
   };
+
+  @override
+  void didUpdateWidget(covariant TasksScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialStatus == widget.initialStatus &&
+        oldWidget.initialView == widget.initialView &&
+        oldWidget.showAllEmployees == widget.showAllEmployees) {
+      return;
+    }
+    final resolved = resolveTaskRouteFilter(
+      previousView: _view,
+      previousStatus: _statusFilterByView[_view] ?? 'all',
+      requestedView: widget.initialView,
+      requestedStatus: widget.initialStatus,
+    );
+    final changed = resolved.view != _view ||
+        resolved.status != (_statusFilterByView[resolved.view] ?? 'all') ||
+        (widget.showAllEmployees && _employeeFilter.isNotEmpty);
+    if (!changed) return;
+    setState(() {
+      _view = resolved.view;
+      _statusFilterByView[_view] = resolved.status;
+      if (widget.showAllEmployees) _employeeFilter = '';
+      if (widget.initialStatus != null || widget.initialView != null) {
+        _search = '';
+        _searchController.clear();
+        _priorityFilter = 'all';
+      }
+    });
+    unawaited(_load());
+  }
 
   @override
   void initState() {
