@@ -3680,7 +3680,7 @@ class _SignaturePadState extends State<_SignaturePad> {
                                       child: const SizedBox.expand(),
                                     ),
                                   ),
-                                ),
+                                );
                               },
                             ),
                           ),
