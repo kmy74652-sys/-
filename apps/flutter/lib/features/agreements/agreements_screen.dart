@@ -135,6 +135,8 @@ class _AgreementsScreenState extends State<AgreementsScreen>
   bool _loadingAgreementNumber = false;
   bool _printingAgreement = false;
   int _signaturePadEpoch = 0;
+  bool _showAllAgreementSections = false;
+  final Map<int, ExpansionTileController> _agreementSectionControllers = {};
 
   bool _has(String permission) =>
       ((_profile?['permissions'] as List?) ?? []).contains(permission);
@@ -263,33 +265,51 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             : null),
   );
 
-  Widget _sectionTitle(String title) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 3),
-    child: Row(
-      children: [
-        Container(
-          width: 4,
-          height: 22,
-          decoration: BoxDecoration(
-            color: AppColors.navy,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: AppColors.navy,
+  Widget _agreementSection(int number, String title, List<Widget> fields) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x10243C57),
+              blurRadius: 12,
+              offset: Offset(0, 3),
             ),
+          ],
+        ),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            controller: _agreementSectionControllers.putIfAbsent(
+              number,
+              ExpansionTileController.new,
+            ),
+            maintainState: true,
+            tilePadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+            childrenPadding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 14),
+            title: Text(
+              '$number. $title',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            collapsedIconColor: AppColors.navy,
+            iconColor: AppColors.navy,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            collapsedShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            children: fields,
           ),
         ),
-      ],
-    ),
-  );
+      );
 
   Widget _choiceField(
     String label,
@@ -2410,23 +2430,109 @@ class _AgreementsScreenState extends State<AgreementsScreen>
     });
   }
 
+  Future<void> _previewAgreementDraft() async {
+    final employee = _members.firstWhere(
+      (member) => member['id']?.toString() == _membershipId,
+      orElse: () => <String, dynamic>{'display_name': 'غير محدد'},
+    );
+    final terms = _agreementTerms(employee);
+    await _printAgreement({
+      'id': _editingAgreementId ?? 'draft-preview',
+      'agreement_no': _no.text.trim(),
+      'status': 'draft',
+      'membership_id': _membershipId,
+      'effective_from': _from.text.trim(),
+      'effective_to': _to.text.trim().isEmpty ? null : _to.text.trim(),
+      'version': {
+        'title': _extra['job_title']!.text.trim(),
+        'terms': terms,
+        'responsibilities': List<String>.from(_tasks),
+      },
+    });
+  }
+
+  Future<void> _confirmResetAgreement() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعادة تعيين الاتفاقية'),
+        content: const Text(
+          'سيتم مسح الحقول والتواقيع الحالية والبدء باتفاقية جديدة. هل تريد المتابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _resetAgreementForm();
+      _showAllAgreementSections = false;
+    });
+    for (final controller in _agreementSectionControllers.values) {
+      controller.collapse();
+    }
+    await _prepareAgreementNumber();
+  }
+
+  Widget _agreementToolbarIcon({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    visualDensity: VisualDensity.compact,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+    color: AppColors.navy,
+    iconSize: 21,
+    icon: Icon(icon),
+  );
+
+  Widget _agreementToolbarActions() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _agreementToolbarIcon(
+        icon: Icons.description_outlined,
+        tooltip: 'تعبئة نموذج تجريبي',
+        onPressed: _busy ? null : () => _fillSampleAgreement(),
+      ),
+      _agreementToolbarIcon(
+        icon: Icons.restart_alt,
+        tooltip: 'إعادة تعيين الحقول',
+        onPressed: _busy || _saving ? null : () => _confirmResetAgreement(),
+      ),
+      _agreementToolbarIcon(
+        icon: Icons.save_outlined,
+        tooltip: 'حفظ الاتفاقية كمسودة',
+        onPressed: _busy || _saving ? null : () => _create(),
+      ),
+      _agreementToolbarIcon(
+        icon: Icons.visibility_outlined,
+        tooltip: 'معاينة PDF دون حفظ',
+        onPressed: _busy || _printingAgreement
+            ? null
+            : () => _previewAgreementDraft(),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: AppShell(
-      title: 'اتفاقيات الموظفين',
-      subtitle: 'العقود والاتفاقيات والردود',
+      title: 'اتفاقية العمل',
+      subtitle: null,
       titleBarActions: _has('employee_agreements.manage')
-          ? TextButton.icon(
-              onPressed: _busy ? null : _fillSampleAgreement,
-              icon: const Icon(Icons.description_outlined, size: 18),
-              label: const Text('نموذج'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.navy,
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-            )
+          ? _agreementToolbarActions()
           : null,
       child: Column(
         children: [
@@ -2440,9 +2546,22 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           TabBar(
             controller: _tabs,
             labelColor: AppColors.navy,
+            unselectedLabelColor: AppColors.muted,
+            indicatorColor: AppColors.navy,
+            indicatorWeight: 3,
+            labelStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+            ),
+            dividerColor: const Color(0xFFDCE3EA),
+            overlayColor: WidgetStateProperty.all(Colors.transparent),
             tabs: [
-              Tab(text: _has('employee_agreements.manage') ? 'اتفاقية العمل' : 'إنشاء اتفاقية'),
-              const Tab(text: 'الاتفاقيات المحفوظة'),
+              Tab(text: _has('employee_agreements.manage') ? 'الاتفاقية' : 'إنشاء اتفاقية'),
+              const Tab(text: 'المحفوظة'),
             ],
           ),
           Expanded(
@@ -2505,260 +2624,307 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionTitle('1. بيانات صاحب العمل'),
-          _extraField('employer_name', 'اسم المنشأة', required: true),
-          Row(children: [
-            Expanded(child: _extraField('employer_registration', 'رقم السجل التجاري', required: true)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('representative_name', 'اسم الممثل', required: true)),
-          ]),
-          Row(children: [
-            Expanded(child: _extraField('representative_title', 'صفة الممثل', required: true)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('employer_phone', 'هاتف المنشأة')),
-          ]),
-          _extraField('employer_address', 'عنوان المنشأة', required: true, maxLines: 2),
-          _extraField('employer_email', 'بريد المنشأة', validator: (v) => _emailValidator(v)),
-
-          _sectionTitle('2. بيانات الموظف'),
-          _requiredChoiceField(
-            'الاسم الكامل',
-            _membershipId,
-            _members.map((m) => (m['id'].toString(), '${m['display_name']}${m['employee_no'] == null ? '' : ' · ${m['employee_no']}'}')).toList(),
-            (v) => setState(() => _membershipId = v),
-          ),
-          _requiredChoiceField(
-            'الجنسية',
-            _nationality,
-            const [('يمني', 'يمني'), ('سعودي', 'سعودي'), ('أخرى', 'أخرى')],
-            (v) => setState(() => _nationality = v),
-          ),
-          if (_nationality == 'أخرى') _extraField('employee_nationality', 'حدد الجنسية', required: true),
-          Row(children: [
-            Expanded(child: _extraField('employee_card_number', 'رقم البطاقة', required: true)),
-            const SizedBox(width: 8),
-            Expanded(child: _dateChoice(_dateOfBirth, 'تاريخ الميلاد', firstDate: DateTime(1900))),
-          ]),
-          _extraField('employee_qualification', 'المؤهل'),
-          _extraField('employee_address', 'عنوان الموظف', required: true, maxLines: 2),
-          Row(children: [
-            Expanded(child: _extraField('employee_phone', 'هاتف الموظف', required: true)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('employee_email', 'البريد الإلكتروني', validator: (v) => _emailValidator(v))),
-          ]),
-
-          _sectionTitle('3. بيانات الاتفاقية'),
-          Row(children: [
-            Expanded(child: _field(_no, 'رقم الاتفاقية (تلقائي)', required: true, readOnly: true, textAlign: TextAlign.center)),
-            const SizedBox(width: 8),
-            Expanded(child: _dateChoice(_documentDate, 'تاريخ التحرير', required: true, validator: (v) => _dateFieldValidator(v))),
-          ]),
-          _extraField('agreement_city', 'مدينة التحرير', required: true),
-          DropdownButtonFormField<String>(
-            value: 'draft',
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'حالة الاتفاقية',
-              isDense: true,
-              border: OutlineInputBorder(),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'أقسام الاتفاقية · 12',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _showAllAgreementSections
+                      ? 'طي جميع الأقسام'
+                      : 'إظهار جميع الأقسام',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    final expand = !_showAllAgreementSections;
+                    setState(() => _showAllAgreementSections = expand);
+                    for (final controller
+                        in _agreementSectionControllers.values) {
+                      if (expand) {
+                        controller.expand();
+                      } else {
+                        controller.collapse();
+                      }
+                    }
+                  },
+                  icon: Icon(
+                    _showAllAgreementSections
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: AppColors.navy,
+                  ),
+                ),
+              ],
             ),
-            items: const [
-              DropdownMenuItem(value: 'draft', child: Text('مسودة')),
-              DropdownMenuItem(value: 'signed', child: Text('موقعة')),
-              DropdownMenuItem(value: 'active', child: Text('سارية')),
-              DropdownMenuItem(value: 'expired', child: Text('منتهية')),
-            ],
-            onChanged: null,
           ),
-          const Text('تتغير الحالة وفق مسار الاعتماد والقبول؛ لا يمكن تجاوز مراحله يدويًا.', textAlign: TextAlign.right, style: TextStyle(fontSize: 11)),
-
-          _sectionTitle('4. الوظيفة والمهام'),
-          _extraField('job_title', 'المسمى الوظيفي', required: true),
-          Row(children: [
-            Expanded(child: _extraField('department', 'القسم أو الإدارة')),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('supervisor', 'المسؤول المباشر')),
-          ]),
-          _extraField('workplace', 'مكان العمل', required: true),
-          _taskListEditor(),
-          _extraField('accounting_permissions', 'الصلاحيات المحاسبية (الترقيم يدوي)', maxLines: 2),
-
-          _sectionTitle('5. المدة والتجربة'),
-          _choiceField('نوع العقد', _contractType, const [
-            ('fixed', 'محدد المدة'), ('indefinite', 'غير محدد'),
-          ], (value) => setState(() {
-            _contractType = value;
-            if (value == 'indefinite') _to.clear();
-          })),
-          Row(children: [
-            Expanded(child: _dateChoice(_from, 'تاريخ البداية', required: true, validator: (v) => _dateFieldValidator(v))),
-            const SizedBox(width: 8),
-            Expanded(child: _dateChoice(_to, 'تاريخ النهاية', required: _contractType == 'fixed', earliest: DateTime.tryParse(_from.text), validator: (v) {
-              if (_contractType == 'fixed' && (v == null || v.trim().isEmpty)) return 'تاريخ النهاية مطلوب للعقد المحدد';
-              return _dateFieldValidator(v, after: _from.text);
-            })),
-          ]),
-          Row(children: [
-            Expanded(child: _extraField('renewal_notice_days', 'إشعار التجديد (أيام)', number: true, integer: true, minimum: 0)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('probation_months', 'مدة التجربة (أشهر)', required: true, number: true, integer: true, minimum: 0)),
-          ]),
-          _extraField('probation_notice_days', 'إشعار التجربة (أيام)', number: true, integer: true, minimum: 0),
-
-          _sectionTitle('6. الأجر والمزايا'),
-          Row(children: [
-            Expanded(flex: 2, child: _field(_salaryAmount, 'الراتب الأساسي', required: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => _numberValidator(v, required: true, minimum: 0))),
-            const SizedBox(width: 8),
-            Expanded(child: _choiceField('العملة', _currencyCode, const [
-              ('YER', 'ر.ي'), ('USD', 'USD'), ('SAR', 'ر.س'),
-            ], (v) => setState(() => _currencyCode = v))),
-          ]),
-          Row(children: [
-            Expanded(child: _extraField('housing_allowance', 'بدل السكن', number: true, minimum: 0)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('transport_allowance', 'بدل المواصلات', number: true, minimum: 0)),
-          ]),
-          Row(children: [
-            Expanded(child: _extraField('phone_allowance', 'بدل الاتصال', number: true, minimum: 0)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('pay_day', 'يوم الصرف (1–31)', required: true, number: true, integer: true, minimum: 1, maximum: 31)),
-          ]),
-          _dataRows('بدلات أخرى (الاسم والمبلغ)', _otherAllowances, const [('name', 'اسم البدل'), ('amount', 'المبلغ')]),
-          Row(children: [
-            Expanded(child: _choiceField('طريقة الصرف', _paymentMethod, const [('bank', 'تحويل بنكي'), ('cash', 'نقدًا')], (v) => setState(() => _paymentMethod = v))),
-            const SizedBox(width: 8),
-            Expanded(child: _choiceField('مراجعة الراتب', _salaryReviewCycle, const [('none', 'لا يوجد'), ('quarterly', 'ربع سنوية'), ('semiannual', 'نصف سنوية'), ('annual', 'سنوية')], (v) => setState(() => _salaryReviewCycle = v))),
-          ]),
-          Row(children: [
-            Expanded(child: _extraField('bonus_name', 'المكافأة أو العمولة')),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('bonus_amount', 'مبلغ المكافأة', number: true, minimum: 0)),
-          ]),
-          _yesNoField('الاشتراك في التأمينات', _socialInsurance, (v) => setState(() => _socialInsurance = v)),
-
-          _sectionTitle('7. الدوام والإجازات'),
-          Row(children: [
-            Expanded(child: _extraField('daily_work_hours', 'ساعات العمل اليومية', required: true, number: true, minimum: 0.1, maximum: 24)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('overtime_rate', 'أجر الإضافي (%)', number: true, minimum: 0)),
-          ]),
-          Row(children: [
-            Expanded(child: _field(
-              _extra['work_start_time']!,
-              'بداية الدوام (ص/م)',
-              required: true,
-              readOnly: true,
-              textAlign: TextAlign.center,
-              onTap: () => _pickWorkTime(_extra['work_start_time']!),
-              suffixIcon: IconButton(
-                tooltip: 'اختيار وقت البداية',
-                onPressed: () => _pickWorkTime(_extra['work_start_time']!),
-                icon: const Icon(Icons.access_time),
-              ),
-              validator: _timeValidator,
-            )),
-            const SizedBox(width: 8),
-            Expanded(child: _field(
-              _extra['work_end_time']!,
-              'نهاية الدوام (ص/م)',
-              required: true,
-              readOnly: true,
-              textAlign: TextAlign.center,
-              onTap: () => _pickWorkTime(_extra['work_end_time']!),
-              suffixIcon: IconButton(
-                tooltip: 'اختيار وقت النهاية',
-                onPressed: () => _pickWorkTime(_extra['work_end_time']!),
-                icon: const Icon(Icons.access_time),
-              ),
-              validator: _timeValidator,
-            )),
-          ]),
-          _field(_breakTime, 'وقت الراحة (اختياري)'),
-          _restDayPicker(),
-          Row(children: [
-            Expanded(child: _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0))),
-            const SizedBox(width: 8),
-            Expanded(child: _field(_workingDays, 'أيام العمل (اختياري)')),
-          ]),
-          _dataRows('إجازات أخرى (النوع والأيام)', _otherLeaves, const [('type', 'نوع الإجازة'), ('days', 'عدد الأيام')]),
-
-          _sectionTitle('8. السرية وعدم المنافسة'),
-          _extraField('confidentiality_years', 'مدة السرية (سنوات)', required: true, number: true, integer: true, minimum: 0),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('تفعيل بند عدم المنافسة'),
-            value: _nonCompeteEnabled,
-            onChanged: (value) => setState(() => _nonCompeteEnabled = value),
-          ),
-          if (_nonCompeteEnabled) ...[
+          _agreementSection(1, 'بيانات صاحب العمل', [
+            _extraField('employer_name', 'اسم المنشأة', required: true),
             Row(children: [
-              Expanded(child: _extraField('non_compete_years', 'المدة (سنوات)', required: true, number: true, integer: true, minimum: 1)),
+              Expanded(child: _extraField('employer_registration', 'رقم السجل التجاري', required: true)),
               const SizedBox(width: 8),
-              Expanded(child: _extraField('non_compete_compensation', 'المقابل المالي', required: true, number: true, minimum: 0)),
+              Expanded(child: _extraField('representative_name', 'اسم الممثل', required: true)),
             ]),
-            _extraField('non_compete_scope', 'النطاق الجغرافي والنشاط', required: true, maxLines: 2),
-          ],
-
-          _sectionTitle('9. الإنهاء والمستحقات'),
-          Row(children: [
-            Expanded(child: _extraField('mutual_notice_days', 'الإشعار المتبادل (أيام)', required: true, number: true, integer: true, minimum: 0)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('settlement_days', 'تسوية المستحقات (أيام)', required: true, number: true, integer: true, minimum: 0)),
+            Row(children: [
+              Expanded(child: _extraField('representative_title', 'صفة الممثل', required: true)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('employer_phone', 'هاتف المنشأة')),
+            ]),
+            _extraField('employer_address', 'عنوان المنشأة', required: true, maxLines: 2),
+            _extraField('employer_email', 'بريد المنشأة', validator: (v) => _emailValidator(v)),
           ]),
-          _yesNoField('تسليم شهادة الخبرة', _experienceCertificate, (v) => setState(() => _experienceCertificate = v)),
-
-          _sectionTitle('10. النزاعات'),
-          Row(children: [
-            Expanded(child: _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0)),
-            const SizedBox(width: 8),
-            Expanded(child: _extraField('copies_count', 'عدد النسخ', required: true, number: true, integer: true, minimum: 1)),
+          _agreementSection(2, 'بيانات الموظف', [
+            _requiredChoiceField(
+              'الاسم الكامل',
+              _membershipId,
+              _members.map((m) => (m['id'].toString(), '${m['display_name']}${m['employee_no'] == null ? '' : ' · ${m['employee_no']}'}')).toList(),
+              (v) => setState(() => _membershipId = v),
+            ),
+            _requiredChoiceField(
+              'الجنسية',
+              _nationality,
+              const [('يمني', 'يمني'), ('سعودي', 'سعودي'), ('أخرى', 'أخرى')],
+              (v) => setState(() => _nationality = v),
+            ),
+            if (_nationality == 'أخرى') _extraField('employee_nationality', 'حدد الجنسية', required: true),
+            Row(children: [
+              Expanded(child: _extraField('employee_card_number', 'رقم البطاقة', required: true)),
+              const SizedBox(width: 8),
+              Expanded(child: _dateChoice(_dateOfBirth, 'تاريخ الميلاد', firstDate: DateTime(1900))),
+            ]),
+            _extraField('employee_qualification', 'المؤهل'),
+            _extraField('employee_address', 'عنوان الموظف', required: true, maxLines: 2),
+            Row(children: [
+              Expanded(child: _extraField('employee_phone', 'هاتف الموظف', required: true)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('employee_email', 'البريد الإلكتروني', validator: (v) => _emailValidator(v))),
+            ]),
           ]),
-          _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
-
-          _sectionTitle('11. الملحقات'),
-          _dataRows('جدول العهدة', _custodyItems, const [
-            ('item', 'البند'), ('condition', 'الحالة'), ('delivery_date', 'تاريخ التسليم'), ('receiver_signature', 'توقيع/اسم المستلم'),
+          _agreementSection(3, 'بيانات الاتفاقية', [
+            Row(children: [
+              Expanded(child: _field(_no, 'رقم الاتفاقية (تلقائي)', required: true, readOnly: true, textAlign: TextAlign.center)),
+              const SizedBox(width: 8),
+              Expanded(child: _dateChoice(_documentDate, 'تاريخ التحرير', required: true, validator: (v) => _dateFieldValidator(v))),
+            ]),
+            _extraField('agreement_city', 'مدينة التحرير', required: true),
+            DropdownButtonFormField<String>(
+              value: 'draft',
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'حالة الاتفاقية',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'draft', child: Text('مسودة')),
+                DropdownMenuItem(value: 'signed', child: Text('موقعة')),
+                DropdownMenuItem(value: 'active', child: Text('سارية')),
+                DropdownMenuItem(value: 'expired', child: Text('منتهية')),
+              ],
+              onChanged: null,
+            ),
+            const Text(
+              'تتغير الحالة وفق مسار الاعتماد والقبول؛ لا يمكن تجاوز مراحله يدويًا.',
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11),
+            ),
           ]),
-          _field(_seasonalTerms, 'أحكام المواسم (اختياري)', maxLines: 2),
-          _field(_additionalConditions, 'شروط إضافية', maxLines: 2),
-          _sectionTitle('التوقيع'),
-          _SignaturePad(
-            key: ValueKey('employer-signature-$_signaturePadEpoch'),
-            title: 'توقيع المنشأة *',
-            onChanged: (bytes) => setState(() {
-              _employerSignature = bytes;
-              _signatureError = null;
-            }),
-          ),
-          _dateChoice(_employerSignatureDate, 'تاريخ توقيع المنشأة', required: true, validator: _signatureDateValidator),
-          if (!_editingAcceptedAgreement) ...[
+          _agreementSection(4, 'الوظيفة والمهام', [
+            _extraField('job_title', 'المسمى الوظيفي', required: true),
+            Row(children: [
+              Expanded(child: _extraField('department', 'القسم أو الإدارة')),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('supervisor', 'المسؤول المباشر')),
+            ]),
+            _extraField('workplace', 'مكان العمل', required: true),
+            _taskListEditor(),
+            _extraField('accounting_permissions', 'الصلاحيات المحاسبية (الترقيم يدوي)', maxLines: 2),
+          ]),
+          _agreementSection(5, 'المدة والتجربة', [
+            _choiceField('نوع العقد', _contractType, const [
+              ('fixed', 'محدد المدة'), ('indefinite', 'غير محدد'),
+            ], (value) => setState(() {
+              _contractType = value;
+              if (value == 'indefinite') _to.clear();
+            })),
+            Row(children: [
+              Expanded(child: _dateChoice(_from, 'تاريخ البداية', required: true, validator: (v) => _dateFieldValidator(v))),
+              const SizedBox(width: 8),
+              Expanded(child: _dateChoice(_to, 'تاريخ النهاية', required: _contractType == 'fixed', earliest: DateTime.tryParse(_from.text), validator: (v) {
+                if (_contractType == 'fixed' && (v == null || v.trim().isEmpty)) return 'تاريخ النهاية مطلوب للعقد المحدد';
+                return _dateFieldValidator(v, after: _from.text);
+              })),
+            ]),
+            Row(children: [
+              Expanded(child: _extraField('renewal_notice_days', 'إشعار التجديد (أيام)', number: true, integer: true, minimum: 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('probation_months', 'مدة التجربة (أشهر)', required: true, number: true, integer: true, minimum: 0)),
+            ]),
+            _extraField('probation_notice_days', 'إشعار التجربة (أيام)', number: true, integer: true, minimum: 0),
+          ]),
+          _agreementSection(6, 'الأجر والمزايا', [
+            Row(children: [
+              Expanded(flex: 2, child: _field(_salaryAmount, 'الراتب الأساسي', required: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => _numberValidator(v, required: true, minimum: 0))),
+              const SizedBox(width: 8),
+              Expanded(child: _choiceField('العملة', _currencyCode, const [
+                ('YER', 'ر.ي'), ('USD', 'USD'), ('SAR', 'ر.س'),
+              ], (v) => setState(() => _currencyCode = v))),
+            ]),
+            Row(children: [
+              Expanded(child: _extraField('housing_allowance', 'بدل السكن', number: true, minimum: 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('transport_allowance', 'بدل المواصلات', number: true, minimum: 0)),
+            ]),
+            Row(children: [
+              Expanded(child: _extraField('phone_allowance', 'بدل الاتصال', number: true, minimum: 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('pay_day', 'يوم الصرف (1–31)', required: true, number: true, integer: true, minimum: 1, maximum: 31)),
+            ]),
+            _dataRows('بدلات أخرى (الاسم والمبلغ)', _otherAllowances, const [('name', 'اسم البدل'), ('amount', 'المبلغ')]),
+            Row(children: [
+              Expanded(child: _choiceField('طريقة الصرف', _paymentMethod, const [('bank', 'تحويل بنكي'), ('cash', 'نقدًا')], (v) => setState(() => _paymentMethod = v))),
+              const SizedBox(width: 8),
+              Expanded(child: _choiceField('مراجعة الراتب', _salaryReviewCycle, const [('none', 'لا يوجد'), ('quarterly', 'ربع سنوية'), ('semiannual', 'نصف سنوية'), ('annual', 'سنوية')], (v) => setState(() => _salaryReviewCycle = v))),
+            ]),
+            Row(children: [
+              Expanded(child: _extraField('bonus_name', 'المكافأة أو العمولة')),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('bonus_amount', 'مبلغ المكافأة', number: true, minimum: 0)),
+            ]),
+            _yesNoField('الاشتراك في التأمينات', _socialInsurance, (v) => setState(() => _socialInsurance = v)),
+          ]),
+          _agreementSection(7, 'الدوام والإجازات', [
+            Row(children: [
+              Expanded(child: _extraField('daily_work_hours', 'ساعات العمل اليومية', required: true, number: true, minimum: 0.1, maximum: 24)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('overtime_rate', 'أجر الإضافي (%)', number: true, minimum: 0)),
+            ]),
+            Row(children: [
+              Expanded(child: _field(
+                _extra['work_start_time']!,
+                'بداية الدوام (ص/م)',
+                required: true,
+                readOnly: true,
+                textAlign: TextAlign.center,
+                onTap: () => _pickWorkTime(_extra['work_start_time']!),
+                suffixIcon: IconButton(
+                  tooltip: 'اختيار وقت البداية',
+                  onPressed: () => _pickWorkTime(_extra['work_start_time']!),
+                  icon: const Icon(Icons.access_time),
+                ),
+                validator: _timeValidator,
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: _field(
+                _extra['work_end_time']!,
+                'نهاية الدوام (ص/م)',
+                required: true,
+                readOnly: true,
+                textAlign: TextAlign.center,
+                onTap: () => _pickWorkTime(_extra['work_end_time']!),
+                suffixIcon: IconButton(
+                  tooltip: 'اختيار وقت النهاية',
+                  onPressed: () => _pickWorkTime(_extra['work_end_time']!),
+                  icon: const Icon(Icons.access_time),
+                ),
+                validator: _timeValidator,
+              )),
+            ]),
+            _field(_breakTime, 'وقت الراحة (اختياري)'),
+            _restDayPicker(),
+            Row(children: [
+              Expanded(child: _field(_annualLeave, 'الإجازة السنوية (أيام)', required: true, keyboardType: TextInputType.number, validator: (v) => _numberValidator(v, required: true, integer: true, minimum: 0))),
+              const SizedBox(width: 8),
+              Expanded(child: _field(_workingDays, 'أيام العمل (اختياري)')),
+            ]),
+            _dataRows('إجازات أخرى (النوع والأيام)', _otherLeaves, const [('type', 'نوع الإجازة'), ('days', 'عدد الأيام')]),
+          ]),
+          _agreementSection(8, 'السرية وعدم المنافسة', [
+            _extraField('confidentiality_years', 'مدة السرية (سنوات)', required: true, number: true, integer: true, minimum: 0),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('تفعيل بند عدم المنافسة'),
+              value: _nonCompeteEnabled,
+              onChanged: (value) => setState(() => _nonCompeteEnabled = value),
+            ),
+            if (_nonCompeteEnabled) ...[
+              Row(children: [
+                Expanded(child: _extraField('non_compete_years', 'المدة (سنوات)', required: true, number: true, integer: true, minimum: 1)),
+                const SizedBox(width: 8),
+                Expanded(child: _extraField('non_compete_compensation', 'المقابل المالي', required: true, number: true, minimum: 0)),
+              ]),
+              _extraField('non_compete_scope', 'النطاق الجغرافي والنشاط', required: true, maxLines: 2),
+            ],
+          ]),
+          _agreementSection(9, 'الإنهاء والمستحقات', [
+            Row(children: [
+              Expanded(child: _extraField('mutual_notice_days', 'الإشعار المتبادل (أيام)', required: true, number: true, integer: true, minimum: 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('settlement_days', 'تسوية المستحقات (أيام)', required: true, number: true, integer: true, minimum: 0)),
+            ]),
+            _yesNoField('تسليم شهادة الخبرة', _experienceCertificate, (v) => setState(() => _experienceCertificate = v)),
+          ]),
+          _agreementSection(10, 'النزاعات', [
+            Row(children: [
+              Expanded(child: _extraField('amicable_days', 'التسوية الودية (أيام)', number: true, integer: true, minimum: 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _extraField('copies_count', 'عدد النسخ', required: true, number: true, integer: true, minimum: 1)),
+            ]),
+            _extraField('jurisdiction', 'الجهة المختصة / المدينة', required: true),
+          ]),
+          _agreementSection(11, 'الملحقات', [
+            _dataRows('جدول العهدة', _custodyItems, const [
+              ('item', 'البند'), ('condition', 'الحالة'), ('delivery_date', 'تاريخ التسليم'), ('receiver_signature', 'توقيع/اسم المستلم'),
+            ]),
+            _field(_seasonalTerms, 'أحكام المواسم (اختياري)', maxLines: 2),
+            _field(_additionalConditions, 'شروط إضافية', maxLines: 2),
+          ]),
+          _agreementSection(12, 'التوقيع والحفظ', [
             _SignaturePad(
-              key: ValueKey('employee-signature-$_signaturePadEpoch'),
-              title: 'توقيع الموظف *',
+              key: ValueKey('employer-signature-$_signaturePadEpoch'),
+              title: 'توقيع المنشأة *',
               onChanged: (bytes) => setState(() {
-                _employeeSignature = bytes;
+                _employerSignature = bytes;
                 _signatureError = null;
               }),
             ),
-            _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الموظف', required: true, validator: _signatureDateValidator),
-          ] else
-            const Text(
-              'يُطلب توقيع الموظف على النسخة المقترحة بعد مراجعتها من حسابه.',
-              textAlign: TextAlign.right,
-              style: TextStyle(color: AppColors.navy),
+            _dateChoice(_employerSignatureDate, 'تاريخ توقيع المنشأة', required: true, validator: _signatureDateValidator),
+            if (!_editingAcceptedAgreement) ...[
+              _SignaturePad(
+                key: ValueKey('employee-signature-$_signaturePadEpoch'),
+                title: 'توقيع الموظف *',
+                onChanged: (bytes) => setState(() {
+                  _employeeSignature = bytes;
+                  _signatureError = null;
+                }),
+              ),
+              _dateChoice(_employeeSignatureDate, 'تاريخ توقيع الموظف', required: true, validator: _signatureDateValidator),
+            ] else
+              const Text(
+                'يُطلب توقيع الموظف على النسخة المقترحة بعد مراجعتها من حسابه.',
+                textAlign: TextAlign.right,
+                style: TextStyle(color: AppColors.navy),
+              ),
+            if (_signatureError != null) _message(_signatureError!, Colors.red),
+            FilledButton.icon(
+              onPressed: _saving || _loadingAgreementNumber ? null : _create,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(
+                _editingAcceptedAgreement
+                    ? 'إرسال طلب التعديل للموظف'
+                    : _editingAgreementId != null
+                        ? 'حفظ تعديل المسودة'
+                        : 'حفظ الاتفاقية كمسودة',
+              ),
             ),
-          if (_signatureError != null) _message(_signatureError!, Colors.red),
-          FilledButton.icon(
-            onPressed: _saving || _loadingAgreementNumber ? null : _create,
-            icon: const Icon(Icons.save_outlined),
-            label: Text(
-              _editingAcceptedAgreement
-                  ? 'إرسال طلب التعديل للموظف'
-                  : _editingAgreementId != null
-                      ? 'حفظ تعديل المسودة'
-                      : 'حفظ الاتفاقية كمسودة',
-            ),
-          ),
+          ]),
         ],
       ),
     ),
@@ -3094,6 +3260,244 @@ class _AgreementsScreenState extends State<AgreementsScreen>
   }
 
   Widget _agreementCard(Map<String, dynamic> a) {
+    final status = a['status']?.toString() ?? 'draft';
+    final version = a['version'] is Map
+        ? Map<String, dynamic>.from(a['version'])
+        : <String, dynamic>{};
+    final terms = version['terms'] is Map
+        ? Map<String, dynamic>.from(version['terms'])
+        : <String, dynamic>{};
+    Map<String, dynamic> group(String key) {
+      final value = terms[key];
+      return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+    }
+    final employee = group('employee');
+    final job = group('job');
+    final document = group('document');
+    final employeeName = employee['name']?.toString().trim().isNotEmpty == true
+        ? employee['name'].toString()
+        : a['title']?.toString() ?? 'اتفاقية عمل';
+    final jobTitle = job['title']?.toString().trim() ?? '';
+    final documentDate = document['document_date'] ?? a['effective_from'];
+    final changeRequests = a['change_requests'] is List
+        ? (a['change_requests'] as List)
+              .whereType<Map>()
+              .map((request) => Map<String, dynamic>.from(request))
+              .toList()
+        : <Map<String, dynamic>>[];
+    final hasPendingChange = changeRequests.any(
+      (request) => request['status'] == 'pending_employee',
+    );
+    final canManage = _has('employee_agreements.manage');
+    final actions = <Widget>[];
+    if (version.isNotEmpty) {
+      actions.add(_agreementQuickAction(
+        'معاينة',
+        Icons.visibility_outlined,
+        _printingAgreement ? null : () => _printAgreement(a),
+      ));
+    }
+    if (canManage && status == 'draft') {
+      actions.add(_agreementQuickAction(
+        'تعديل',
+        Icons.edit_outlined,
+        _saving ? null : () => _startEditing(a, amendment: false),
+      ));
+      actions.add(_agreementQuickAction(
+        'حذف',
+        Icons.delete_outline,
+        _saving ? null : () => _archiveUnacceptedAgreement(a),
+        danger: true,
+      ));
+    } else if (canManage && status == 'pending_approval') {
+      actions.add(_agreementQuickAction(
+        'إلغاء الاعتماد',
+        Icons.undo,
+        _saving ? null : () => _cancelApproval(a),
+      ));
+      actions.add(_agreementQuickAction(
+        'حذف',
+        Icons.delete_outline,
+        _saving ? null : () => _archiveUnacceptedAgreement(a),
+        danger: true,
+      ));
+    } else if (canManage && status == 'accepted' && !hasPendingChange) {
+      actions.add(_agreementQuickAction(
+        'تعديل',
+        Icons.edit_outlined,
+        _saving || !_changeFlowAvailable
+            ? null
+            : () => _startEditing(a, amendment: true),
+      ));
+      actions.add(_agreementQuickAction(
+        'إلغاء الاعتماد',
+        Icons.cancel_outlined,
+        _saving || !_changeFlowAvailable
+            ? null
+            : () => _requestApprovedAgreementAction(a, 'revocation'),
+      ));
+      actions.add(_agreementQuickAction(
+        'حذف',
+        Icons.delete_outline,
+        _saving || !_changeFlowAvailable
+            ? null
+            : () => _requestApprovedAgreementAction(a, 'deletion'),
+        danger: true,
+      ));
+    } else if (canManage &&
+        (status == 'published' || status == 'rejected')) {
+      actions.add(_agreementQuickAction(
+        'أرشفة',
+        Icons.archive_outlined,
+        _saving ? null : () => _archiveUnacceptedAgreement(a),
+      ));
+    }
+    final statusColor = status == 'accepted'
+        ? const Color(0xFFDFF3E4)
+        : status == 'pending_approval' || status == 'published'
+            ? const Color(0xFFFFF4D6)
+            : const Color(0xFFEEF2F7);
+    final statusTextColor = status == 'accepted'
+        ? const Color(0xFF1E6B34)
+        : status == 'pending_approval' || status == 'published'
+            ? const Color(0xFF8A6500)
+            : AppColors.navy;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFDFE5EC)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D162D4D),
+            blurRadius: 9,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          decoration: const BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(color: Color(0xFFC9A24B), width: 3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 14, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        employeeName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _status(status),
+                        style: TextStyle(
+                          color: statusTextColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 3, 14, 0),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 9,
+                  children: [
+                    Text('رقم ${a['agreement_no'] ?? '—'}'),
+                    const Text('•', style: TextStyle(color: Color(0xFFC9A24B))),
+                    if (jobTitle.isNotEmpty) Text(jobTitle),
+                    if (jobTitle.isNotEmpty)
+                      const Text('•', style: TextStyle(color: Color(0xFFC9A24B))),
+                    Text(_date(documentDate)),
+                  ],
+                ),
+              ),
+              if (actions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runAlignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: actions,
+                  ),
+                ),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 0),
+                  childrenPadding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 10),
+                  title: const Text(
+                    'تفاصيل الاتفاقية',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  collapsedIconColor: AppColors.navy,
+                  iconColor: AppColors.navy,
+                  children: [_agreementDetailsCard(a)],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _agreementQuickAction(
+    String label,
+    IconData icon,
+    VoidCallback? onPressed, {
+    bool danger = false,
+  }) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 16),
+    label: Text(label),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: danger ? const Color(0xFFD9534F) : AppColors.navy,
+      backgroundColor: danger ? const Color(0xFFFFF6F6) : const Color(0xFFF8FAFD),
+      side: BorderSide(
+        color: danger ? const Color(0xFFF3D2D2) : const Color(0xFFDFE5EC),
+      ),
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+  );
+
+  Widget _agreementDetailsCard(Map<String, dynamic> a) {
     final id = a['id'].toString(), status = a['status'].toString();
     final version = a['version'] is Map
         ? Map<String, dynamic>.from(a['version'])
@@ -3158,35 +3562,11 @@ class _AgreementsScreenState extends State<AgreementsScreen>
       _ => value?.toString() ?? '',
     };
     final note = _notes.putIfAbsent(id, TextEditingController.new);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
+    return Padding(
+      padding: const EdgeInsets.all(6),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              a['title']?.toString() ?? 'اتفاقية',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.navy,
-              ),
-            ),
-            Text(
-              'الحالة: ${_status(status)} · رقم الاتفاقية: ${a['agreement_no']} · الإصدار ${a['current_version_no']}',
-              textAlign: TextAlign.right,
-            ),
-            Text(
-              'سارية من ${_date(a['effective_from'])}${a['effective_to'] == null ? '' : ' إلى ${_date(a['effective_to'])}'}',
-              textAlign: TextAlign.right,
-            ),
-            if (version != null)
-              OutlinedButton.icon(
-                onPressed: _printingAgreement ? null : () => _printAgreement(a),
-                icon: const Icon(Icons.print_outlined),
-                label: Text(_printingAgreement ? 'جارٍ تجهيز الاتفاقية' : 'طباعة الاتفاقية'),
-              ),
             if (version != null) ...[
               if (duties.isNotEmpty)
                 const Text(
@@ -3345,89 +3725,14 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 child: const Text('رفض الاتفاقية'),
               ),
             ],
-            if (_has('employee_agreements.manage') && status == 'draft')
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _startEditing(a, amendment: false),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('تعديل المسودة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('حذف'),
-                  ),
-                ],
-              ),
-            if (_has('employee_agreements.manage') && status == 'pending_approval')
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _cancelApproval(a),
-                    icon: const Icon(Icons.undo, size: 18),
-                    label: const Text('إلغاء الاعتماد'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('حذف'),
-                  ),
-                ],
-              ),
             if (_has('employee_agreements.manage') &&
-                (status == 'published' || status == 'rejected'))
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: OutlinedButton.icon(
-                  onPressed: _saving ? null : () => _archiveUnacceptedAgreement(a),
-                  icon: const Icon(Icons.archive_outlined, size: 18),
-                  label: const Text('أرشفة الاتفاقية'),
-                ),
+                status == 'accepted' &&
+                hasPendingChange)
+              const Text(
+                'يوجد طلب تغيير بانتظار الموظف؛ تبقى النسخة المعتمدة الحالية سارية.',
+                textAlign: TextAlign.right,
+                style: TextStyle(color: AppColors.navy),
               ),
-            if (_has('employee_agreements.manage') && status == 'accepted') ...[
-              if (hasPendingChange)
-                const Text(
-                  'يوجد طلب تغيير بانتظار الموظف؛ تبقى النسخة المعتمدة الحالية سارية.',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(color: AppColors.navy),
-                )
-              else
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _saving || !_changeFlowAvailable
-                          ? null
-                          : () => _startEditing(a, amendment: true),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('طلب تعديل'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _saving || !_changeFlowAvailable
-                          ? null
-                          : () => _requestApprovedAgreementAction(a, 'revocation'),
-                      icon: const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text('إلغاء الاعتماد'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _saving || !_changeFlowAvailable
-                          ? null
-                          : () => _requestApprovedAgreementAction(a, 'deletion'),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('حذف'),
-                    ),
-                  ],
-                ),
-            ],
             if (changeRequests.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text('طلبات تغيير الاتفاقية', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -3437,7 +3742,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ],
           ],
         ),
-      ),
     );
   }
 
