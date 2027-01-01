@@ -1137,7 +1137,9 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
 
   String? _validateDraftForSend(UnifiedTaskTableDraft draft) {
     if (draft.rows.isEmpty) return 'أضف مهمة واحدة على الأقل قبل الإرسال.';
-    if (draft.role.trim().isEmpty) return 'حدد المسمى الوظيفي قبل الإرسال.';
+    if (draft.role.trim().isEmpty && draft.employeeUserId.trim().isEmpty) {
+      return 'حدد اسم الموظف أو المسمى الوظيفي قبل الإرسال.';
+    }
     for (var index = 0; index < draft.rows.length; index++) {
       final row = draft.rows[index];
       final rowNumber = index + 1;
@@ -1242,7 +1244,8 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'عمال التحميل': 'warehouse_worker',
       'عامل تحميل': 'warehouse_worker',
     };
-    final roleCode = roleMap[draft.role.trim()] ?? draft.role.trim();
+    final roleName = draft.role.trim();
+    final roleCode = roleName.isEmpty ? null : roleMap[roleName] ?? roleName;
     const validRoles = {
       'owner',
       'admin_followup',
@@ -1250,7 +1253,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
       'warehouse_keeper',
       'warehouse_worker',
     };
-    if (!validRoles.contains(roleCode)) {
+    if (roleCode != null && !validRoles.contains(roleCode)) {
       throw Exception('المسمى الوظيفي غير معروف.');
     }
     final branchId = draft.branchId ?? _defaultBranchId;
@@ -1272,7 +1275,7 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           organizationId: organizationId,
           userId: userId,
           branchId: branchId ?? '',
-          roleCode: roleCode,
+          roleCode: roleCode ?? '',
           startDate: draft.startDate,
           reportVersionId: draft.reportMode == 'none'
               ? ''
@@ -1299,11 +1302,11 @@ class _UnifiedTaskTableScreenState extends State<UnifiedTaskTableScreen> {
           continue;
         }
         final description = [
-          'الجدول الموحد الرسمي: ${draft.role}',
+          'الجدول الموحد الرسمي${roleName.isEmpty ? '' : ': $roleName'}',
           'صف الجدول: ${row.time.isEmpty ? 'غير محدد' : row.time} | ${row.task} | ${row.output.isEmpty ? '—' : row.output}',
           if (row.extras.isNotEmpty)
             'الأعمدة الإضافية: ${row.extras.entries.map((entry) => '${entry.key}: ${entry.value.isEmpty ? '—' : entry.value}').join(' · ')}',
-          'المسمى الوظيفي: ${draft.role}',
+          if (roleName.isNotEmpty) 'المسمى الوظيفي: $roleName',
       'موعد المهمة: ${row.appointmentDate.isEmpty ? draft.startDate : row.appointmentDate}',
           'الأولوية: ${row.priority}',
           if (draft.branch.isNotEmpty) 'الفرع: ${draft.branch}',

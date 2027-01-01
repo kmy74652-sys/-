@@ -761,15 +761,15 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
         );
 
   Widget _roleField() => DropdownButtonFormField<String>(
-    value: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].contains(_role.text) ? _role.text : null,
+    value: const ['', 'المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة'].contains(_role.text) ? _role.text : '',
     isExpanded: true,
     style: _flatInputStyle,
-    decoration: const InputDecoration(labelText: 'اسم الوظيفة', isDense: true),
-    items: const ['المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة']
+    decoration: const InputDecoration(labelText: 'اسم الوظيفة (اختياري)', isDense: true),
+    items: const ['', 'المحاسب', 'أمين مخزن', 'عامل تحميل', 'المدير التنفيذي', 'صاحب المؤسسة']
         .map((value) => DropdownMenuItem(
               value: value,
               child: Text(
-                value,
+                value.isEmpty ? 'بدون تحديد' : value,
                 style: widget.flatStyle
                     ? const TextStyle(color: Colors.black)
                     : null,
@@ -780,7 +780,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     onChanged: (value) {
       if (value == null) return;
       setState(() => _role.text = value);
-      _suggestReportForRole(value);
+      if (value.isNotEmpty) _suggestReportForRole(value);
     },
   );
 
@@ -2324,8 +2324,17 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
             ))
         .toList();
     tasks.addAll(exceptionTasks);
-    if (_employee.text.trim().isEmpty || _role.text.trim().isEmpty) {
-      messenger.showSnackBar(const SnackBar(content: Text('اختر اسم الموظف واكتب اسم الوظيفة قبل الإرسال.', textAlign: TextAlign.right)));
+    if (_employee.text.trim().isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('اختر اسم الموظف قبل الإرسال.', textAlign: TextAlign.right)));
+      return;
+    }
+    final selectedEmployeeUserId = widget.employees
+        .where((item) => item.name == _employee.text.trim())
+        .map((item) => item.userId)
+        .firstWhere((id) => id.isNotEmpty, orElse: () => '');
+    if (_role.text.trim().isEmpty &&
+        (widget.onSave != null || selectedEmployeeUserId.isEmpty)) {
+      messenger.showSnackBar(const SnackBar(content: Text('حدد المسمى الوظيفي للحفظ أو للإرسال الجماعي، أو اختر موظفًا محددًا للإرسال دونه.', textAlign: TextAlign.right)));
       return;
     }
     if (_reportMode == 'general') {
@@ -2365,10 +2374,7 @@ class _UnifiedTaskTableEditorState extends State<UnifiedTaskTableEditor> {
     try {
       final draft = UnifiedTaskTableDraft(
         employee: _employee.text.trim(),
-        employeeUserId: widget.employees
-            .where((item) => item.name == _employee.text.trim())
-            .map((item) => item.userId)
-            .firstWhere((id) => id.isNotEmpty, orElse: () => ''),
+        employeeUserId: selectedEmployeeUserId,
         role: _role.text.trim(),
         branch: _branch.text.trim(),
         branchId: widget.branches
