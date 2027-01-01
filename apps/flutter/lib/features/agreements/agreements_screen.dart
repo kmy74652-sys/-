@@ -1651,6 +1651,29 @@ class _AgreementsScreenState extends State<AgreementsScreen>
           ),
         ),
       );
+      pw.Widget contractParagraph(List<(String, bool)> fragments) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 5),
+        child: pw.RichText(
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          text: pw.TextSpan(
+            children: [
+              for (final fragment in fragments)
+                pw.TextSpan(
+                  text: fragment.$1,
+                  style: pw.TextStyle(
+                    font: fragment.$2 ? arabicBoldFont : arabicFont,
+                    fontSize: 9.5,
+                    lineSpacing: 1.35,
+                    color: legalInk,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      (String, bool) plain(String text) => (text, false);
+      (String, bool) variable(String text) => (text, true);
       pw.Widget sectionTitle(String title) => pw.Container(
         alignment: pw.Alignment.centerRight,
         margin: const pw.EdgeInsets.only(top: 10, bottom: 5),
@@ -1672,10 +1695,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             color: legalNavy,
           ),
         ),
-      );
-      pw.Widget section(String title, String body) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [sectionTitle(title), paragraph(body)],
       );
       pw.Widget factCell(String label, String value) {
         final text = value.trim().isEmpty ? '—' : value.trim();
@@ -1704,112 +1723,6 @@ class _AgreementsScreenState extends State<AgreementsScreen>
                 ),
               ],
             ),
-          ),
-        );
-      }
-      pw.Widget factsSection(String title, List<(String, String)> fields) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          sectionTitle(title),
-          for (final field in fields) factCell(field.$1, field.$2),
-          pw.SizedBox(height: 3),
-        ],
-      );
-      pw.Widget responsibilityLine(int index, String text) {
-        final cleanText = text
-            .replaceFirst(RegExp(r'^\s*[0-9٠-٩]+[.)\-ـ:：]\s*'), '')
-            .trim();
-        return pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 1),
-          child: pw.Directionality(
-            textDirection: pw.TextDirection.rtl,
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Container(
-                  width: 24,
-                  alignment: pw.Alignment.topCenter,
-                  child: pw.Text(
-                    '${index + 1}.',
-                    textDirection: pw.TextDirection.ltr,
-                    textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(
-                      font: arabicBoldFont,
-                      fontSize: 9,
-                      color: legalNavy,
-                    ),
-                  ),
-                ),
-                pw.SizedBox(width: 4),
-                pw.Expanded(
-                  child: pw.Text(
-                    cleanText,
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      font: arabicFont,
-                      fontSize: 9,
-                      lineSpacing: 1.2,
-                      color: legalInk,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-      pw.Widget permissionDetails(String raw) {
-        final entries = raw
-            .split(RegExp(r'[,،;؛]+'))
-            .map((entry) => entry.trim())
-            .where((entry) => entry.isNotEmpty)
-            .toList();
-        return pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              pw.RichText(
-                textDirection: pw.TextDirection.rtl,
-                textAlign: pw.TextAlign.right,
-                text: pw.TextSpan(
-                  children: [
-                    pw.TextSpan(
-                      text: 'الصلاحيات في النظام المحاسبي: ',
-                      style: pw.TextStyle(
-                        font: arabicBoldFont,
-                        fontSize: 9,
-                        color: legalNavy,
-                      ),
-                    ),
-                    if (entries.isNotEmpty)
-                      pw.TextSpan(
-                        text: entries.first,
-                        style: pw.TextStyle(
-                          font: arabicFont,
-                          fontSize: 9,
-                          color: legalInk,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              for (final entry in entries.skip(1))
-                pw.Padding(
-                  padding: const pw.EdgeInsets.only(right: 8, top: 1),
-                  child: pw.Text(
-                    '– $entry',
-                    textDirection: pw.TextDirection.rtl,
-                    textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(
-                      font: arabicFont,
-                      fontSize: 9,
-                      color: legalInk,
-                    ),
-                  ),
-                ),
-            ],
           ),
         );
       }
@@ -2195,94 +2108,198 @@ class _AgreementsScreenState extends State<AgreementsScreen>
             ),
             pw.Container(height: .8, color: legalBorder),
             pw.SizedBox(height: 7),
-            paragraph('حُررت هذه الاتفاقية في مدينة ${value(document, 'city')} بتاريخ ${_pdfDate(document['document_date'])}، وتم الاتفاق والتراضي بين الطرفين الآتيين على الشروط والأحكام الواردة أدناه.'),
-            factsSection('أولاً: بيانات الطرفين — الطرف الأول: صاحب العمل', [
-              ('اسم المنشأة', value(employer, 'name')),
-              ('اسم الممثل', value(employer, 'representative_name')),
-              ('صفة الممثل', value(employer, 'representative_title')),
-              ('العنوان', value(employer, 'address')),
-              ('رقم السجل التجاري', value(employer, 'commercial_registration', '—')),
-              ('الهاتف', value(employer, 'phone', '—')),
-              ('البريد الإلكتروني', value(employer, 'email', '—')),
+            contractParagraph([
+              plain('حُررت هذه الاتفاقية في مدينة '),
+              variable(value(document, 'city')),
+              plain(' بتاريخ '),
+              variable(_pdfDate(document['document_date'])),
+              plain('.'),
             ]),
-            factsSection('الطرف الثاني: الموظف', [
-              ('الاسم الكامل', employeeName.isEmpty ? 'غير محدد' : employeeName),
-              ('الجنسية', value(employee, 'nationality')),
-              ('رقم البطاقة', value(employee, 'identity_number')),
-              ('تاريخ الميلاد', _pdfDate(employee['birth_date'])),
-              ('المؤهل', value(employee, 'qualification', '—')),
-              ('العنوان', value(employee, 'address')),
-              ('الهاتف', value(employee, 'phone')),
-              ('البريد الإلكتروني', value(employee, 'email', '—')),
+            sectionTitle('التمهيد: الطرف الأول (صاحب العمل)'),
+            contractParagraph([
+              plain('الطرف الأول (صاحب العمل): '),
+              variable(value(employer, 'name')),
+              plain('، سجل تجاري رقم ('),
+              variable(value(employer, 'commercial_registration', '—')),
+              plain(')، ومقره '),
+              variable(value(employer, 'address')),
+              plain('، ويمثله '),
+              variable(value(employer, 'representative_name')),
+              plain(' بصفته '),
+              variable(value(employer, 'representative_title')),
+              plain('، هاتف ('),
+              variable(value(employer, 'phone', '—')),
+              plain(')، والبريد الإلكتروني ('),
+              variable(value(employer, 'email', '—')),
+              plain(')، ويُشار إليه في هذه الاتفاقية بـ«الطرف الأول».'),
             ]),
-            factsSection('ثانياً: الوظيفة والمهام', [
-              ('المسمى الوظيفي', agreementTitle),
-              ('القسم أو الإدارة', value(job, 'department', '—')),
-              ('المسؤول المباشر', value(job, 'direct_supervisor', '—')),
-              ('مكان العمل', value(job, 'workplace')),
+            sectionTitle('التمهيد: الطرف الثاني (الموظف)'),
+            contractParagraph([
+              plain('الطرف الثاني (الموظف): '),
+              variable(employeeName.isEmpty ? 'غير محدد' : employeeName),
+              plain('، '),
+              variable(value(employee, 'nationality')),
+              plain(' الجنسية، ويحمل البطاقة الشخصية رقم ('),
+              variable(value(employee, 'identity_number')),
+              plain(')، من مواليد '),
+              variable(_pdfDate(employee['birth_date'])),
+              plain('، ومؤهله '),
+              variable(value(employee, 'qualification', '—')),
+              plain('، ومقيم في '),
+              variable(value(employee, 'address')),
+              plain('، هاتف ('),
+              variable(value(employee, 'phone')),
+              plain(')، والبريد الإلكتروني ('),
+              variable(value(employee, 'email', '—')),
+              plain(')، ويُشار إليه في هذه الاتفاقية بـ«الطرف الثاني».'),
             ]),
-            permissionDetails(value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
-            if (responsibilities.isEmpty)
-              paragraph('المهام: وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة.')
-            else
-              for (var index = 0; index < responsibilities.length; index++)
-                responsibilityLine(index, responsibilities[index]),
-            factsSection('ثالثاً: مدة العقد وفترة التجربة', [
-              ('نوع العقد', contractTypeLabel),
-              ('تاريخ البداية', effectiveFrom),
-              ('تاريخ النهاية', effectiveTo ?? 'غير محدد (عقد غير محدد المدة)'),
-              ('إشعار التجديد بالأيام', value(term, 'renewal_notice_days', '—')),
-              ('مدة التجربة بالأشهر', value(term, 'probation_months')),
-              ('إشعار الإنهاء في التجربة بالأيام', value(term, 'probation_termination_notice_days', '—')),
+            paragraph('وبعد إقرار الطرفين بأهليتهما القانونية الكاملة للتعاقد، اتفقا على ما يأتي، ويُعد هذا التمهيد جزءاً لا يتجزأ من الاتفاقية.'),
+            sectionTitle('المادة الأولى: الوظيفة والمهام ومكان العمل'),
+            contractParagraph([
+              plain('يوافق الطرف الثاني على العمل لدى الطرف الأول بوظيفة '),
+              variable(agreementTitle),
+              plain(' في '),
+              variable(value(job, 'department', '—')),
+              plain('، ويخضع إدارياً لإشراف '),
+              variable(value(job, 'direct_supervisor', '—')),
+              plain('، ويكون مقر عمله '),
+              variable(value(job, 'workplace')),
+              plain('. ويلتزم بأداء المهام التالية بحسب البيانات المعتمدة: '),
+              variable(responsibilities.isEmpty
+                  ? 'وفق ما تكلف به الإدارة ضمن طبيعة الوظيفة'
+                  : responsibilities.join('، ')),
+              plain('. وتكون صلاحياته في النظام المحاسبي بالقدر المحدد الآتي: '),
+              variable(value(job, 'accounting_system_permissions', 'بحسب الصلاحيات التي تعتمدها المنشأة')),
+              plain('.'),
             ]),
-            factsSection('رابعاً: الأجر والمزايا', [
-              ('الراتب الأساسي', '${value(compensation, 'base_salary', detail('salary_amount'))} $currency'),
-              ('دورية الصرف', paymentCycle),
-              ('يوم الصرف الشهري', value(compensation, 'monthly_pay_day')),
-              ('طريقة الصرف', compensation['payment_method'] == 'cash' ? 'نقدًا' : compensation['payment_method'] == 'bank' ? 'تحويل بنكي' : 'غير محددة'),
-              ('بدل السكن', '${value(compensation, 'housing_allowance', '0')} $currency'),
-              ('بدل المواصلات', '${value(compensation, 'transport_allowance', '0')} $currency'),
-              ('بدل الاتصال', '${value(compensation, 'phone_allowance', '0')} $currency'),
-              ('المكافأة أو العمولة', '${value(compensation, 'bonus_name', '—')} · ${value(compensation, 'bonus_amount', '0')} $currency'),
-              ('دورية مراجعة الراتب', salaryReviewCycleLabel(value(compensation, 'salary_review_cycle', ''))),
-              ('الاشتراك في التأمينات', compensation['social_insurance'] == true ? 'نعم' : compensation['social_insurance'] == false ? 'لا' : 'غير محدد'),
+            sectionTitle('المادة الثانية: مدة العقد وفترة التجربة'),
+            contractParagraph([
+              plain('هذا العقد '),
+              variable(contractTypeLabel),
+              plain('، ويسري اعتباراً من '),
+              variable(effectiveFrom),
+              plain('، وينتهي في '),
+              variable(effectiveTo ?? 'غير محدد (عقد غير محدد المدة)'),
+              plain('، ما لم يتم تجديده باتفاق الطرفين أو إنهاؤه وفق أحكام هذه الاتفاقية. ويلتزم الطرف الراغب في التجديد أو عدمه بتوجيه إشعار قبل انتهاء المدة بـ '),
+              variable(value(term, 'renewal_notice_days', '—')),
+              plain(' يوماً على الأقل. ويخضع الطرف الثاني لفترة تجربة مدتها '),
+              variable(value(term, 'probation_months')),
+              plain(' شهراً تبدأ من تاريخ مباشرة العمل، ويجوز لأي من الطرفين إنهاء العقد خلالها بموجب إشعار خطي مدته '),
+              variable(value(term, 'probation_termination_notice_days', '—')),
+              plain(' يوماً، دون تعويض للطرف الآخر، مع حفظ أجر الأيام التي عملها الطرف الثاني فعلياً.'),
+            ]),
+            sectionTitle('المادة الثالثة: الأجر والمزايا المالية'),
+            contractParagraph([
+              plain('يلتزم الطرف الأول بدفع راتب أساسي للطرف الثاني قدره '),
+              variable('${value(compensation, 'base_salary', detail('salary_amount'))} $currency'),
+              plain('، بدورية صرف '),
+              variable(paymentCycle),
+              plain('، ويكون يوم الصرف الشهري '),
+              variable(value(compensation, 'monthly_pay_day')),
+              plain('، وبطريقة '),
+              variable(compensation['payment_method'] == 'cash'
+                  ? 'نقداً'
+                  : compensation['payment_method'] == 'bank'
+                      ? 'تحويل بنكي'
+                      : 'غير محددة'),
+              plain('. كما يستحق الطرف الثاني بدل سكن قدره '),
+              variable('${value(compensation, 'housing_allowance', '0')} $currency'),
+              plain('، وبدل مواصلات قدره '),
+              variable('${value(compensation, 'transport_allowance', '0')} $currency'),
+              plain('، وبدل اتصال قدره '),
+              variable('${value(compensation, 'phone_allowance', '0')} $currency'),
+              plain('، إضافة إلى '),
+              variable(value(compensation, 'bonus_name', '—')),
+              plain(' بمبلغ '),
+              variable('${value(compensation, 'bonus_amount', '0')} $currency'),
+              plain('. وتكون مراجعة الراتب '),
+              variable(salaryReviewCycleLabel(value(compensation, 'salary_review_cycle', ''))),
+              plain('، والاشتراك في التأمينات الاجتماعية: '),
+              variable(compensation['social_insurance'] == true
+                  ? 'نعم'
+                  : compensation['social_insurance'] == false
+                      ? 'لا'
+                      : 'غير محدد'),
+              plain('.'),
             ]),
             dataTable('البدلات الأخرى', const ['اسم البدل', 'المبلغ'], otherAllowances, const ['name', 'amount']),
-            factsSection('خامساً: ساعات العمل والإجازات', [
-              ('ساعات العمل اليومية', value(schedule, 'daily_hours', 'غير محددة')),
-              ('وقت البداية', _pdfTime(value(schedule, 'start_time'))),
-              ('وقت النهاية', _pdfTime(value(schedule, 'end_time'))),
-              ('أيام الراحة الأسبوعية', restDays),
-              ('نسبة أجر العمل الإضافي', '${value(schedule, 'overtime_rate', '—')}%'),
-              ('الإجازة السنوية بالأيام', value(schedule, 'annual_leave_days', detail('annual_leave'))),
-              ('وقت الراحة اليومي', _pdfTimeRange(detail('break_time', 'وفق جدول العمل'))),
+            sectionTitle('المادة الرابعة: ساعات العمل والإجازات'),
+            contractParagraph([
+              plain('تحدد ساعات العمل اليومية بـ '),
+              variable(value(schedule, 'daily_hours', 'غير محددة')),
+              plain(' ساعة، من '),
+              variable(_pdfTime(value(schedule, 'start_time'))),
+              plain(' إلى '),
+              variable(_pdfTime(value(schedule, 'end_time'))),
+              plain('، ويتخللها وقت راحة يومي من '),
+              variable(_pdfTimeRange(detail('break_time', 'وفق جدول العمل'))),
+              plain('. وتكون أيام الراحة الأسبوعية '),
+              variable(restDays),
+              plain('. ويحسب أجر العمل الإضافي بنسبة '),
+              variable('${value(schedule, 'overtime_rate', '—')}%'),
+              plain(' من أجر الساعة العادية، وتبلغ الإجازة السنوية '),
+              variable(value(schedule, 'annual_leave_days', detail('annual_leave'))),
+              plain(' يوماً.'),
             ]),
             dataTable('الإجازات الأخرى', const ['نوع الإجازة', 'الأيام'], otherLeaves, const ['type', 'days']),
-            factsSection('سادساً: السرية وعدم المنافسة', [
-              ('مدة السرية بعد الانتهاء بالسنوات', value(confidentiality, 'duration_years')),
-              ('بند عدم المنافسة', confidentiality['non_compete_enabled'] == true ? 'مفعّل' : 'غير مفعّل'),
+            sectionTitle('المادة الخامسة: السرية وعدم المنافسة'),
+            contractParagraph([
+              plain('يلتزم الطرف الثاني بالمحافظة على سرية بيانات ومعلومات الطرف الأول وعملائه وعدم إفشائها أو استخدامها خارج أغراض العمل طوال مدة الاتفاقية ولمدة '),
+              variable(value(confidentiality, 'duration_years')),
+              plain(' سنوات بعد انتهائها. وحالة بند عدم المنافسة في هذه الاتفاقية: '),
+              variable(confidentiality['non_compete_enabled'] == true ? 'مفعّل' : 'غير مفعّل'),
               if (confidentiality['non_compete_enabled'] == true) ...[
-                ('مدة عدم المنافسة', value(confidentiality, 'non_compete_years')),
-                ('النطاق الجغرافي والنشاط', value(confidentiality, 'non_compete_scope')),
-                ('المقابل المالي', '${value(confidentiality, 'non_compete_compensation')} $currency'),
+                plain('، ومدته '),
+                variable(value(confidentiality, 'non_compete_years')),
+                plain('، ونطاقه الجغرافي والنشاط المشمول به '),
+                variable(value(confidentiality, 'non_compete_scope')),
+                plain('، ومقابله المالي '),
+                variable('${value(confidentiality, 'non_compete_compensation')} $currency'),
               ],
+              plain('. ويخضع تطبيق هذا البند للأنظمة واجبة التطبيق.'),
             ]),
-            paragraph('يلتزم الموظف بحماية أسرار المنشأة وعملائها وعدم إفشائها أو استخدامها خارج أغراض العمل، ويخضع تطبيق شرط عدم المنافسة للأنظمة واجبة التطبيق.'),
-            factsSection('سابعاً: الأداء والتدريب', [
-              ('دورية تقييم الأداء بالأشهر', value(performance, 'evaluation_cycle_months', '—')),
-              ('تحمّل المنشأة تكلفة التدريب', performance['training_cost_covered_by_employer'] == true ? 'نعم' : performance['training_cost_covered_by_employer'] == false ? 'لا' : 'غير محدد'),
-              ('الالتزام بالبقاء بعد التدريب', value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')),
+            sectionTitle('المادة السادسة: تقييم الأداء والتدريب'),
+            contractParagraph([
+              plain('يخضع أداء الطرف الثاني للتقييم كل '),
+              variable(value(performance, 'evaluation_cycle_months', '—')),
+              plain(' شهراً. وتحمّل الطرف الأول تكلفة التدريب: '),
+              variable(performance['training_cost_covered_by_employer'] == true
+                  ? 'نعم'
+                  : performance['training_cost_covered_by_employer'] == false
+                      ? 'لا'
+                      : 'غير محدد'),
+              plain('، ويلتزم الطرف الثاني بعد إتمام التدريب بما يلي: '),
+              variable(value(performance, 'post_training_retention', 'لا يوجد شرط إضافي')),
+              plain('.'),
             ]),
-            factsSection('ثامناً: الإنهاء والمستحقات وتسوية النزاعات', [
-              ('مدة الإشعار المتبادل بالأيام', value(termination, 'mutual_notice_days', detail('termination_notice'))),
-              ('مهلة تسوية المستحقات بالأيام', value(termination, 'settlement_days')),
-              ('تسليم شهادة الخبرة', termination['experience_certificate'] == true ? 'نعم' : termination['experience_certificate'] == false ? 'لا' : 'غير محدد'),
-              ('التسوية الودية (أيام)', value(disputes, 'amicable_settlement_days', '—')),
-              ('الجهة المختصة / المدينة', value(disputes, 'competent_authority_and_city')),
-              ('عدد النسخ', value(document, 'copies_count', '2')),
+            sectionTitle('المادة السابعة: إنهاء العقد والمستحقات وتسوية النزاعات'),
+            contractParagraph([
+              plain('تكون مدة الإشعار المتبادل لإنهاء الاتفاقية '),
+              variable(value(termination, 'mutual_notice_days', detail('termination_notice'))),
+              plain(' يوماً. ويلتزم الطرف الأول بتسوية مستحقات الطرف الثاني خلال '),
+              variable(value(termination, 'settlement_days')),
+              plain(' يوماً من انتهاء العلاقة وتسليم العهدة، وتسليمه شهادة خبرة: '),
+              variable(termination['experience_certificate'] == true
+                  ? 'نعم'
+                  : termination['experience_certificate'] == false
+                      ? 'لا'
+                      : 'غير محدد'),
+              plain('. ويسعى الطرفان إلى تسوية أي نزاع ودياً خلال '),
+              variable(value(disputes, 'amicable_settlement_days', '—')),
+              plain(' يوماً، وعند تعذر ذلك يكون الاختصاص لـ '),
+              variable(value(disputes, 'competent_authority_and_city')),
+              plain('.'),
             ]),
-            section('تاسعاً: أحكام عامة',
-                '${detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')}. ${detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')} وتُعد الملاحق جزءًا من الاتفاقية. تفسر وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام.'),
+            sectionTitle('المادة الثامنة: أحكام عامة'),
+            contractParagraph([
+              plain('تطبق ترتيبات العمل المعتمدة خلال المواسم والعطل الرسمية وفق ما يأتي: '),
+              variable(detail('seasonal_terms', 'تسري ترتيبات العمل في المواسم والعطل وفق الجدول المعتمد لدى المنشأة.')),
+              plain('. كما تطبق الشروط الإضافية الآتية: '),
+              variable(detail('additional_conditions', 'يخضع الموظف للسياسات والتعليمات الداخلية المعتمدة.')),
+              plain('. وتعد الملاحق المرفقة، بما فيها جداول العهدة والتعديلات، جزءاً من الاتفاقية، ولا يعتد بأي تعديل إلا إذا كان مكتوباً وموقعاً من الطرفين. وتفسر الاتفاقية وتنفذ وفق الأنظمة النافذة لدى جهة الاختصاص المبينة أعلاه، وعند التعارض تسود أحكام النظام. وقد حررت من '),
+              variable(value(document, 'copies_count', '2')),
+              plain(' نسخ أصلية، بيد كل طرف نسخة للعمل بموجبها.'),
+            ]),
             custodyTable(),
             dataTable('ملحقات التعديل', const ['نص التعديل', 'التاريخ', 'توقيع الطرف الأول', 'توقيع الطرف الثاني'], amendments, const ['text', 'date', 'party_one_signature', 'party_two_signature']),
             pw.Inseparable(
